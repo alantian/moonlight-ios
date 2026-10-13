@@ -57,6 +57,7 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;
+@property (nonatomic) BOOL pencilAsPen;
 
 - (id) initFromSettings:(Settings*)settings;
 
