@@ -28,6 +28,9 @@ static const float PEN_MIN_PRESSURE = 0.001f;
 // Floor for sin(altitude) when converting force to axial pressure (sin 15 degrees)
 static const float PEN_MIN_SIN_ALTITUDE = 0.2588f;
 
+// How long to wait before believing a hover ended instead of becoming a pen contact
+static const double PEN_HOVER_LEAVE_DELAY = 0.03;
+
 // Upper bound on coalesced pen samples sent per touchesMoved
 static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
 #endif
@@ -71,6 +74,9 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
     UITouch* activePenTouch;
     BOOL penHovering;
     BOOL penHoverLeavePending;
+    NSUInteger penHoverGeneration;
+    NSMapTable<UITouch*, NSValue*>* lastFingerPoints;
+    BOOL fingerSendFailed;
     BOOL penEraserActive;
     BOOL penSecondaryArmed;
 #endif
@@ -88,6 +94,7 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
     absoluteTouchMode = settings.absoluteTouchMode;
     pencilAsPen = settings.pencilAsPen;
     nativeFingerIds = [NSMapTable strongToStrongObjectsMapTable];
+    lastFingerPoints = [NSMapTable strongToStrongObjectsMapTable];
 #endif
     
     keysDown = [[NSMutableSet alloc] init];
@@ -359,6 +366,7 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
                        0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
         activePenTouch = nil;
         penSecondaryArmed = NO;
+        penHoverLeavePending = NO;
     }
     
     for (UITouch* touch in [[nativeFingerIds keyEnumerator] allObjects]) {
@@ -366,6 +374,7 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
             LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL, [nativeFingerIds objectForKey:touch].unsignedIntValue,
                              0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
             [nativeFingerIds removeObjectForKey:touch];
+            [lastFingerPoints removeObjectForKey:touch];
         }
     }
 }
@@ -380,6 +389,10 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
             
             // Palm rejection: the pen wins over any fingers that are already down
             [self cancelNativeFingers];
+            
+            // A hover leave that's still waiting would lift the pen we're about to put down
+            penHoverGeneration++;
+            penHoverLeavePending = NO;
             
             activePenTouch = touch;
             [self sendPenEventType:LI_TOUCH_EVENT_DOWN forTouch:touch];
@@ -488,11 +501,33 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
     // Send the final position with the UP too, since moves are unreliable
     CGPoint location;
     [self normalizeLocation:[touch locationInView:self] into:&location];
-    LiSendTouchEvent(type, pointerId.unsignedIntValue, location.x, location.y,
-                     0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+    
+    // Touch packets aren't batched by the host connection, so don't spend queue space
+    // on moves that didn't go anywhere.
+    if (type == LI_TOUCH_EVENT_MOVE) {
+        NSValue* lastPoint = [lastFingerPoints objectForKey:touch];
+        if (lastPoint != nil && CGPointEqualToPoint(lastPoint.CGPointValue, location)) {
+            return;
+        }
+    }
+    [lastFingerPoints setObject:[NSValue valueWithCGPoint:location] forKey:touch];
+    
+    int err = LiSendTouchEvent(type, pointerId.unsignedIntValue, location.x, location.y,
+                               0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+    if (err < 0 && type != LI_TOUCH_EVENT_MOVE) {
+        // The queue was full and a reliable event got dropped, so the host may think a
+        // contact is still down. Clear everything once our fingers are up.
+        fingerSendFailed = YES;
+    }
     
     if (type == LI_TOUCH_EVENT_UP || type == LI_TOUCH_EVENT_CANCEL) {
         [nativeFingerIds removeObjectForKey:touch];
+        [lastFingerPoints removeObjectForKey:touch];
+        
+        if (fingerSendFailed && nativeFingerIds.count == 0) {
+            fingerSendFailed = NO;
+            LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+        }
     }
 }
 
@@ -502,13 +537,17 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
                          0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
     }
     [nativeFingerIds removeAllObjects];
+    [lastFingerPoints removeAllObjects];
 }
 
 - (void)cancelAllNativeTouches {
-    if (nativeFingerIds.count > 0) {
+    if (nativeFingerIds.count > 0 || fingerSendFailed) {
         LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
         [nativeFingerIds removeAllObjects];
+        [lastFingerPoints removeAllObjects];
+        fingerSendFailed = NO;
     }
+    penHoverGeneration++;
     
     if (activePenTouch != nil) {
         LiSendPenEvent(LI_TOUCH_EVENT_CANCEL, [self currentPenTool], 0, 0.0f, 0.0f, 0.0f,
@@ -552,16 +591,24 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
 }
 
 - (void)pencilDidTap {
-    // Switching tools in the middle of a stroke would confuse the host
+    // Always allow switching back from the eraser, but honor Ignore for switching to it
     if (!penEraserActive && UIPencilInteraction.preferredTapAction == UIPencilPreferredActionIgnore) {
         return;
     }
-    if (activePenTouch == nil) {
+    
+    // Switching tools in the middle of a stroke or a hover would confuse the host
+    if (activePenTouch == nil && !penHovering) {
         penEraserActive = !penEraserActive;
     }
 }
 
 - (void)pencilDidSqueeze {
+    if (@available(iOS 17.5, *)) {
+        if (UIPencilInteraction.preferredSqueezeAction == UIPencilPreferredActionIgnore) {
+            return;
+        }
+    }
+    
     if (![self isNativePenActive] || (activePenTouch == nil && !penHovering)) {
         // Arm it for the next stroke
         penSecondaryArmed = [self isNativePenActive];
@@ -604,6 +651,7 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
             }
             type = LI_TOUCH_EVENT_HOVER;
             penHovering = YES;
+            penHoverGeneration++;
             break;
 
         case UIGestureRecognizerStateEnded:
@@ -616,14 +664,29 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
                 return;
             }
             
-            // A squeeze while hovering holds the button, so let go of it
-            if (penSecondaryArmed) {
-                penSecondaryArmed = NO;
-                LiSendPenEvent(LI_TOUCH_EVENT_BUTTON_ONLY, [self currentPenTool], 0,
-                               0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+            // The hover recognizer can end just before the touch that ends the hover is
+            // delivered to us, so wait a moment to see if a pen contact follows.
+            {
+                CGPoint leaveLocation;
+                [self normalizeLocation:[gesture locationInView:self] into:&leaveLocation];
+                NSUInteger generation = ++penHoverGeneration;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PEN_HOVER_LEAVE_DELAY * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    if (generation != self->penHoverGeneration || self->activePenTouch != nil || self->penHovering) {
+                        return;
+                    }
+                    
+                    // A squeeze while hovering holds the button, so let go of it
+                    if (self->penSecondaryArmed) {
+                        self->penSecondaryArmed = NO;
+                        LiSendPenEvent(LI_TOUCH_EVENT_BUTTON_ONLY, [self currentPenTool], 0,
+                                       0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+                    }
+                    LiSendPenEvent(LI_TOUCH_EVENT_HOVER_LEAVE, [self currentPenTool], 0, leaveLocation.x, leaveLocation.y,
+                                   0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+                });
             }
-            type = LI_TOUCH_EVENT_HOVER_LEAVE;
-            break;
+            return;
 
         default:
             return;
@@ -689,7 +752,22 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
 }
 
 - (void)toggleKeyboardIfThreeTouches:(UIEvent*)event {
-    if ([[event allTouches] count] == 3) {
+    NSUInteger touchCount = [[event allTouches] count];
+#if !TARGET_OS_TV
+    if ([self isNativePenActive]) {
+        // Don't count the pen, and don't let a palm resting next to it open the keyboard
+        if (activePenTouch != nil || penHovering) {
+            return;
+        }
+        touchCount = 0;
+        for (UITouch* touch in [event allTouches]) {
+            if (touch.type != UITouchTypePencil) {
+                touchCount++;
+            }
+        }
+    }
+#endif
+    if (touchCount == 3) {
         if (isInputingText) {
             Log(LOG_D, @"Closing the keyboard");
             [keyInputField resignFirstResponder];
@@ -847,6 +925,9 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
 #if !TARGET_OS_TV
+    // Native touches skip the legacy path below, but still count as user interaction
+    hasUserInteracted = YES;
+    
     touches = [self processNativeTouches:touches withEvent:event];
     if (touches.count == 0) {
         return;
