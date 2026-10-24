@@ -498,6 +498,12 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
+
+        if (host.canSleep) {
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Mettre en veille" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                [self confirmSleepHost:host];
+            }]];
+        }
         
 #if !TARGET_OS_TV
         if (host.isNvidiaServerSoftware) {
@@ -563,6 +569,80 @@ static NSMutableSet* hostList;
     
     longClickAlert.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0); // center of the view
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
+}
+
+- (void) confirmSleepHost:(TemporaryHost *)host {
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Mettre %@ en veille ?", host.name]
+                                                                     message:@"Tu pourras le réveiller depuis Penumbra avec « Wake PC »."
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Mettre en veille" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self sleepHost:host];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+}
+
+// Paired-client sleep: fetch a one-time token, then post it. Never retried
+// automatically, a new attempt needs a new confirmation and a new token.
+- (void) sleepHost:(TemporaryHost *)host {
+    [self showLoadingFrame:^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+
+            HttpResponse* capabilities = [[HttpResponse alloc] init];
+            [hMan executeRequestSynchronously:[HttpRequest requestForResponse:capabilities withUrlRequest:[hMan newPowerActionsRequest]]];
+            NSString* token = [[capabilities getStringTag:@"SleepToken"] trim];
+
+            NSString* title;
+            NSString* message;
+            if (![capabilities isStatusOk] || token.length == 0) {
+                title = @"Mise en veille impossible";
+                message = capabilities.statusCode == 403 ? @"Cet appareil n'est plus autorisé à mettre le PC en veille."
+                                                         : @"Le PC n'a pas répondu à la demande.";
+            }
+            else if ([[[capabilities getStringTag:@"SleepAvailable"] trim] intValue] != 1) {
+                title = @"Mise en veille impossible";
+                message = @"Le PC est occupé. Ferme d'abord le jeu ou la session en cours (y compris Remote Monitor et Remote Input).";
+            }
+            else {
+                HttpResponse* sleepResp = [[HttpResponse alloc] init];
+                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:sleepResp withUrlRequest:[hMan newSleepRequestWithToken:token]]];
+
+                switch (sleepResp.statusCode) {
+                    case 202:
+                        title = @"Mise en veille demandée";
+                        message = [NSString stringWithFormat:@"%@ va se mettre en veille.", host.name];
+                        break;
+                    case 409:
+                        title = @"Mise en veille impossible";
+                        message = @"Le PC est occupé. Ferme d'abord le jeu ou la session en cours.";
+                        break;
+                    case 401:
+                    case 403:
+                        title = @"Mise en veille impossible";
+                        message = @"Cet appareil n'est pas autorisé à mettre le PC en veille.";
+                        break;
+                    case 501:
+                        title = @"Mise en veille impossible";
+                        message = @"Ce PC ne prend pas en charge la mise en veille.";
+                        break;
+                    default:
+                        // The request may have reached the PC before the answer got lost
+                        title = @"Résultat inconnu";
+                        message = @"Le PC a peut-être reçu la demande. Vérifie son état avant de réessayer.";
+                        break;
+                }
+            }
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame:^{
+                    UIAlertController* result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+                    [result addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:result animated:YES completion:nil];
+                }];
+            });
+        });
+    }];
 }
 
 - (void) addHostClicked {
@@ -1383,7 +1463,7 @@ static NSMutableSet* hostList;
         }
         _sortedAppList = visibleAppList;
     }
-    
+
     [hostScrollView removeFromSuperview];
     [self.collectionView reloadData];
 }

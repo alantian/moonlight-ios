@@ -49,5 +49,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property NSString* clientName;    // sent as clientName when non-empty
 @property BOOL clientVrrRequested;
 @property int playStationGamepadMask; // psmap; 0 = not sent
+// The host advertised hardware metrics v1 (CPU/GPU load during the stream)
+@property BOOL hostMetricsSupported;
 
 @end

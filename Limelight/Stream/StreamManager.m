@@ -223,6 +223,7 @@
     }
     
     [self resolveVirtualDisplayOptions:serverInfoResp];
+    _config.hostMetricsSupported = [[serverInfoResp getStringTag:@"HardwareMetricsVersion"] intValue] == 1;
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;

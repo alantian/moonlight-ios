@@ -111,6 +111,11 @@
     host.virtualDisplayCapable = [self getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
     host.virtualDisplayDriverReady = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY];
     host.virtualDisplayHdrCapable = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE];
+
+    // Host extension: paired-client sleep, only offered when advertised, supported and allowed
+    host.canSleep = [[[self getStringTag:@"PowerActionVersion"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"SleepSupported"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"SleepAllowed"] trim] intValue] == 1;
 }
 
 - (BOOL) isPyroWaveAdvertised {
