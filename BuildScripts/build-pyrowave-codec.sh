@@ -1,39 +1,91 @@
 #!/bin/bash
 set -euo pipefail
 
-qt="$1"
+codec="$1"
 output="$2"
-codec="$qt/pyrowave/pyrowave"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+framing="$root/Limelight/Stream/pyrowaveframing"
 granite="$codec/Granite"
 jobs="$(sysctl -n hw.ncpu 2>/dev/null || printf 4)"
 
+
+sources=(
+    "$codec/pyrowave_c.cpp"
+    "$codec/pyrowave_common.cpp"
+    "$codec/pyrowave_decoder.cpp"
+    "$codec/pyrowave_encoder.cpp"
+    "$granite/video/scaler.cpp"
+    "$granite/third_party/volk/volk.c"
+    "$granite/math/aabb.cpp"
+    "$granite/math/frustum.cpp"
+    "$granite/math/interpolation.cpp"
+    "$granite/math/math.cpp"
+    "$granite/math/muglm/muglm.cpp"
+    "$granite/math/transforms.cpp"
+    "$granite/util/aligned_alloc.cpp"
+    "$granite/util/arena_allocator.cpp"
+    "$granite/util/cli_parser.cpp"
+    "$granite/util/dynamic_library.cpp"
+    "$granite/util/environment.cpp"
+    "$granite/util/logging.cpp"
+    "$granite/util/message_queue.cpp"
+    "$granite/util/slab_allocator.cpp"
+    "$granite/util/string_helpers.cpp"
+    "$granite/util/thread_id.cpp"
+    "$granite/util/thread_name.cpp"
+    "$granite/util/thread_priority.cpp"
+    "$granite/util/timeline_trace_file.cpp"
+    "$granite/util/timer.cpp"
+    "$granite/vulkan/breadcrumbs.cpp"
+    "$granite/vulkan/buffer.cpp"
+    "$granite/vulkan/buffer_pool.cpp"
+    "$granite/vulkan/command_buffer.cpp"
+    "$granite/vulkan/command_pool.cpp"
+    "$granite/vulkan/context.cpp"
+    "$granite/vulkan/cookie.cpp"
+    "$granite/vulkan/descriptor_set.cpp"
+    "$granite/vulkan/device.cpp"
+    "$granite/vulkan/event_manager.cpp"
+    "$granite/vulkan/fence.cpp"
+    "$granite/vulkan/fence_manager.cpp"
+    "$granite/vulkan/image.cpp"
+    "$granite/vulkan/indirect_layout.cpp"
+    "$granite/vulkan/memory_allocator.cpp"
+    "$granite/vulkan/pipeline_cache.cpp"
+    "$granite/vulkan/pipeline_event.cpp"
+    "$granite/vulkan/query_pool.cpp"
+    "$granite/vulkan/render_pass.cpp"
+    "$granite/vulkan/renderdoc_capture.cpp"
+    "$granite/vulkan/rtas.cpp"
+    "$granite/vulkan/sampler.cpp"
+    "$granite/vulkan/semaphore.cpp"
+    "$granite/vulkan/semaphore_manager.cpp"
+    "$granite/vulkan/shader.cpp"
+    "$granite/vulkan/texture/texture_format.cpp"
+    "$granite/vulkan/wsi.cpp"
+    "$granite/vulkan/wsi_pacer.cpp"
+    "$framing.cpp"
+)
+
 compile() {
-    local path="$1"
-    local object="$objects/${path##*/}.o"
-    case "$path" in
-        */lz4.c)
-            "$clang" -x c -target "$target" -isysroot "$sysroot" -O2 -c "$path" -o "$object"
-            ;;
-        *)
-            # Keep volk's Vulkan pointers in a C++ namespace so they cannot
-            # collide with the entry points from the static MoltenVK library.
-            "$clang" -x c++ -std=c++17 -target "$target" -isysroot "$sysroot" \
-                -O2 -DNDEBUG -DVOLK_NAMESPACE -DGRANITE_SHIPPING -DGRANITE_RENDERDOC_CAPTURE \
-                -DPYROWAVE_PRECISION=1 -fvisibility=hidden -fvisibility-inlines-hidden \
-                ${architecture_flags[@]+"${architecture_flags[@]}"} \
-                -I"$codec" -I"$codec/shaders" -I"$granite/video" -I"$granite/vulkan" -I"$granite/util" \
-                -I"$granite/math" -I"$granite/application/global" -I"$granite/third_party/volk" \
-                -I"$granite/third_party/renderdoc" -I"$granite/third_party/khronos/vulkan-headers/include" \
-                -I"$qt/pyrowave/compression" -I"$qt/third-party/lz4" \
-                -c "$path" -o "$object"
-            ;;
-    esac
+    local source_file="$1"
+    local object="$objects/${source_file##*/}.o"
+    # Namespace volk's Vulkan pointers to avoid colliding with MoltenVK.
+    "$clang" -x c++ -std=c++17 -target "$target" -isysroot "$sysroot" \
+        -O2 -DNDEBUG -DVOLK_NAMESPACE -DGRANITE_SHIPPING -DGRANITE_RENDERDOC_CAPTURE \
+        -DPYROWAVE_PRECISION=1 -fvisibility=hidden -fvisibility-inlines-hidden \
+        ${architecture_flags[@]+"${architecture_flags[@]}"} \
+        -I"$codec" -I"$codec/shaders" -I"$granite/video" -I"$granite/vulkan" -I"$granite/util" \
+        -I"$granite/math" -I"$granite/application/global" -I"$granite/third_party/volk" \
+        -I"$granite/third_party/renderdoc" -I"$granite/third_party/khronos/vulkan-headers/include" \
+        -c "$source_file" -o "$object"
 }
 
 for sdk in appletvos appletvsimulator; do
     libdir="$output/$sdk"
     if [[ -s "$libdir/libpyrowave.a" && "$libdir/libpyrowave.a" -nt "$0" && \
-          "$libdir/libpyrowave.a" -nt "$qt/pyrowave/pyrowave.pri" ]]; then
+          "$libdir/libpyrowave.a" -nt "$codec/.prepared" &&
+          "$libdir/libpyrowave.a" -nt "$framing.h" && "$libdir/libpyrowave.a" -nt "$framing.cpp" ]]; then
         continue
     fi
     mkdir -p "$libdir"
@@ -56,25 +108,14 @@ for sdk in appletvos appletvsimulator; do
         objects="$scratch/$arch"
         mkdir "$objects"
         pids=()
-        while IFS= read -r path; do
-            compile "$path" &
+        for source_file in "${sources[@]}"; do
+            compile "$source_file" &
             pids+=("$!")
             if [[ ${#pids[@]} -ge "$jobs" ]]; then
                 for pid in "${pids[@]}"; do wait "$pid"; done
                 pids=()
             fi
-        done < <(
-            # Use the same standalone codec source list as Moonlight Qt.
-            awk '/^SOURCES \+= / { in_sources=1; next } in_sources && NF == 0 { exit } in_sources { print $1 }' \
-                "$qt/pyrowave/pyrowave.pri" |
-                sed -e "s|^\\\$\\\$PW_DIR/|$codec/|" \
-                    -e "s|^\\\$\\\$GRANITE_DIR/|$granite/|" \
-                    -e "s|^\\\$\\\$PWD/|$qt/pyrowave/|"
-            printf '%s\n' \
-                "$qt/pyrowave/compression/pyrowavecompression.cpp" \
-                "$qt/app/streaming/video/pyrowave/pyrowaveframing.cpp" \
-                "$qt/third-party/lz4/lz4.c"
-        )
+        done
         for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid"; done
         xcrun libtool -static -o "$scratch/$arch.a" "$objects"/*.o
     done

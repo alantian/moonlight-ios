@@ -1001,9 +1001,8 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/Build/PyroWave/common/src",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/app/streaming/video/pyrowave",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/pyrowave/pyrowave",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/pyrowave/pyrowave/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
@@ -1074,9 +1073,8 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/Build/PyroWave/common/src",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/app/streaming/video/pyrowave",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/pyrowave/pyrowave",
-					"$(PROJECT_DIR)/Build/PyroWave/qt/pyrowave/pyrowave/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
