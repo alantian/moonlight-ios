@@ -214,6 +214,7 @@ BOOL isCustomResolution(CGSize res) {
         [self.resolutionSelector setEnabled:NO forSegmentAtIndex:3];
     }
     switch (currentSettings.preferredCodec) {
+        case CODEC_PREF_PYROWAVE:
         case CODEC_PREF_AUTO:
             [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 1];
             break;

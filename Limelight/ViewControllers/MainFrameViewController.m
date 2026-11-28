@@ -671,6 +671,10 @@ static NSMutableSet* hostList;
 #endif
             // Fall-through
             
+        case CODEC_PREF_PYROWAVE:
+            _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
+            _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
+            // Fall-through
         case CODEC_PREF_AUTO:
         case CODEC_PREF_HEVC:
             if (VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {

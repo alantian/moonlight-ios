@@ -17,6 +17,10 @@ typedef struct {
     int totalFrames;
     int receivedFrames;
     int networkDroppedFrames;
+#if TARGET_OS_TV
+    BOOL isPyroWave;
+    int pyroWavePartialFrames;
+#endif
     int totalHostProcessingLatency;
     int framesWithHostProcessingLatency;
     int maxHostProcessingLatency;

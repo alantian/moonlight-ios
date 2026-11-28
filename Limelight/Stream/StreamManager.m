@@ -19,6 +19,10 @@
 
 #include <Limelight.h>
 
+#if TARGET_OS_TV
+#import "PyroWaveRenderer.h"
+#endif
+
 @implementation StreamManager {
     StreamConfiguration* _config;
 
@@ -80,6 +84,29 @@
     // Populate the config's version fields from serverinfo
     _config.appVersion = appversion;
     _config.gfeVersion = gfeVersion;
+
+#if TARGET_OS_TV
+    NSString* codecSupport = [serverInfoResp getStringTag:@"ServerCodecModeSupport"];
+    if (codecSupport != nil) {
+        _config.serverCodecModeSupport = codecSupport.intValue;
+    }
+    PyroWaveRenderer* pyroWaveRenderer = nil;
+    if (_config.pyroWaveBitrate > 0) {
+        if (codecSupport.intValue & SCM_PYROWAVE) {
+            pyroWaveRenderer = [[PyroWaveRenderer alloc] initWithWidth:_config.width
+                                                               height:_config.height
+                                                        holdLastFrame:_config.pyroWaveHoldLastFrame];
+        }
+        if (pyroWaveRenderer != nil) {
+            // The PyroWave display path uses SDR Rec. 709.
+            _config.supportedVideoFormats &= ~VIDEO_FORMAT_MASK_10BIT;
+            _config.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE;
+            _config.bitRate = _config.pyroWaveBitrate;
+        } else {
+            Log(LOG_W, @"PyroWave unavailable on the host or Apple TV. Using the standard codec and bitrate.");
+        }
+    }
+#endif
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
@@ -102,6 +129,9 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         VideoDecoderRenderer* renderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height useFramePacing:self->_config.useFramePacing];
         self->_renderer = renderer;
+#if TARGET_OS_TV
+        [renderer setPyroWaveRenderer:pyroWaveRenderer];
+#endif
         self->_connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
         NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
         [opQueue addOperation:self->_connection];
@@ -186,13 +216,21 @@
         hostProcessingString = @"";
     }
     
+    NSString* packetLossString = @"";
+#if TARGET_OS_TV
+    if (stats.isPyroWave) {
+        packetLossString = [NSString stringWithFormat:@"\nPyroWave frames with missing packets: %d/%d",
+                            stats.pyroWavePartialFrames, stats.receivedFrames];
+    }
+#endif
     float interval = stats.endTime - stats.startTime;
-    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%\nAverage network latency: %@%@",
+    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@",
             _config.width,
             _config.height,
             stats.totalFrames / interval,
             [_connection getActiveCodecName],
             stats.networkDroppedFrames / interval,
+            packetLossString,
             latencyString,
             hostProcessingString];
 }
