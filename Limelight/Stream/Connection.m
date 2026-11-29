@@ -10,9 +10,7 @@
 #import "Utils.h"
 
 #import <VideoToolbox/VideoToolbox.h>
-#if TARGET_OS_TV
 #import <Network/Network.h>
-#endif
 
 #define SDL_MAIN_HANDLED
 #import <SDL.h>
@@ -37,9 +35,7 @@ static OpusMSDecoder* opusDecoder;
 static id<ConnectionCallbacks> _callbacks;
 static int lastFrameNumber;
 static int activeVideoFormat;
-#if TARGET_OS_TV
 static int activeSupportedVideoFormats;
-#endif
 static video_stats_t currentVideoStats;
 static video_stats_t lastVideoStats;
 static NSLock* videoStatsLock;
@@ -51,7 +47,6 @@ static int audioFrameSize;
 
 static VideoDecoderRenderer* renderer;
 
-#if TARGET_OS_TV
 static int PyroWaveEthernetLinkMbps(const char* host, const char* rtspSessionUrl)
 {
     NSNumber* rtspPort = [NSURLComponents componentsWithString:@(rtspSessionUrl)].port;
@@ -68,7 +63,7 @@ static int PyroWaveEthernetLinkMbps(const char* host, const char* rtspSessionUrl
             nw_connection_t activeConnection = weakConnection;
             nw_path_t path = activeConnection ? nw_connection_copy_current_path(activeConnection) : nil;
             if (path && nw_path_uses_interface_type(path, nw_interface_type_wired)) {
-                // Advertise the Apple TV Ethernet port's line-rate ceiling.
+                // Wired path (Apple TV Ethernet port or a USB Ethernet adapter): advertise a 1 Gbps line-rate ceiling.
                 linkMbps = 1000;
             }
         } else if (state != nw_connection_state_failed) {
@@ -83,7 +78,6 @@ static int PyroWaveEthernetLinkMbps(const char* host, const char* rtspSessionUrl
     nw_connection_cancel(connection);
     return result;
 }
-#endif
 
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
 {
@@ -93,7 +87,6 @@ int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void*
     }
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
-#if TARGET_OS_TV
     if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         // The PyroWave bitstream has no version field; the host advertises the codec revision.
         const char* hostBitstream = LiGetHostPyroWaveBitstreamId();
@@ -103,7 +96,6 @@ int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void*
             Log(LOG_W, @"PyroWave bitstream mismatch: host %s, client %s. Frames may not decode.", hostBitstream, PYROWAVE_BITSTREAM_ID);
         }
     }
-#endif
     memset(&currentVideoStats, 0, sizeof(currentVideoStats));
     memset(&lastVideoStats, 0, sizeof(lastVideoStats));
     return 0;
@@ -138,10 +130,8 @@ void DrStop(void)
 {
     switch (activeVideoFormat)
     {
-#if TARGET_OS_TV
         case VIDEO_FORMAT_PYROWAVE:
             return @"PyroWave";
-#endif
         case VIDEO_FORMAT_H264:
             return @"H.264";
         case VIDEO_FORMAT_H264_HIGH8_444:
@@ -198,9 +188,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
         // Flip stats roughly every second
         if (now - currentVideoStats.startTime >= 1.0f) {
             currentVideoStats.endTime = now;
-#if TARGET_OS_TV
             currentVideoStats.isPyroWave = (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) != 0;
-#endif
             
             [videoStatsLock lock];
             lastVideoStats = currentVideoStats;
@@ -232,13 +220,11 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     currentVideoStats.receivedFrames++;
     currentVideoStats.totalFrames++;
 
-#if TARGET_OS_TV
     if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         currentVideoStats.pyroWavePartialFrames += [renderer submitPyroWaveDecodeUnit:decodeUnit];
         // Every PyroWave frame is independent.
         return DR_OK;
     }
-#endif
 
     int offset = 0;
     int ret;
@@ -387,13 +373,11 @@ void ClStageComplete(int stage)
 
 void ClStageFailed(int stage, int errorCode)
 {
-#if TARGET_OS_TV
     // The launch format is locked to PyroWave alone when it was chosen (see StreamManager)
     if (stage == STAGE_RTSP_HANDSHAKE && (activeSupportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
         !LiIsHostPyroWaveCapable()) {
         Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another codec for this host.");
     }
-#endif
     [_callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:LiGetPortFlagsFromStage(stage)];
 }
 
@@ -516,16 +500,12 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.fps = config.frameRate;
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
-#if TARGET_OS_TV
     activeSupportedVideoFormats = config.supportedVideoFormats;
-#endif
     _streamConfig.audioConfiguration = config.audioConfiguration;
-#if TARGET_OS_TV
     if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
         _streamConfig.colorSpace = COLORSPACE_REC_709;
         _streamConfig.colorRange = COLOR_RANGE_LIMITED;
     }
-#endif
     
     // Since we require iOS 12 or above, we're guaranteed to be running
     // on a 64-bit device with ARMv8 crypto instructions, so we don't
@@ -581,13 +561,11 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
 -(void) main
 {
-#if TARGET_OS_TV
     if ((_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
         _streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
         _streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(_hostString, _rtspSessionUrl);
         Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps", _streamConfig.pyrowaveLinkMbps);
     }
-#endif
     [initLock lock];
     LiStartConnection(&_serverInfo,
                       &_streamConfig,

@@ -26,9 +26,7 @@
 
 - (int)submitDecodeBuffer:(unsigned char *)data length:(int)length bufferType:(int)bufferType decodeUnit:(PDECODE_UNIT)du;
 
-#if TARGET_OS_TV
 - (void)setPyroWaveRenderer:(PyroWaveRenderer*)renderer;
 - (BOOL)submitPyroWaveDecodeUnit:(PDECODE_UNIT)decodeUnit;
-#endif
 
 @end

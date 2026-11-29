@@ -19,9 +19,7 @@
 
 #include <Limelight.h>
 
-#if TARGET_OS_TV
 #import "PyroWaveRenderer.h"
-#endif
 
 @implementation StreamManager {
     StreamConfiguration* _config;
@@ -85,7 +83,6 @@
     _config.appVersion = appversion;
     _config.gfeVersion = gfeVersion;
 
-#if TARGET_OS_TV
     NSString* codecSupport = [serverInfoResp getStringTag:@"ServerCodecModeSupport"];
     if (codecSupport != nil) {
         _config.serverCodecModeSupport = codecSupport.intValue;
@@ -113,7 +110,6 @@
             _config.bitRate = _config.pyroWaveBitrate;
         }
     }
-#endif
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
@@ -136,9 +132,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         VideoDecoderRenderer* renderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height useFramePacing:self->_config.useFramePacing];
         self->_renderer = renderer;
-#if TARGET_OS_TV
         [renderer setPyroWaveRenderer:pyroWaveRenderer];
-#endif
         self->_connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
         NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
         [opQueue addOperation:self->_connection];
@@ -224,12 +218,10 @@
     }
     
     NSString* packetLossString = @"";
-#if TARGET_OS_TV
     if (stats.isPyroWave) {
         packetLossString = [NSString stringWithFormat:@"\nPyroWave frames with missing packets: %d/%d",
                             stats.pyroWavePartialFrames, stats.receivedFrames];
     }
-#endif
     float interval = stats.endTime - stats.startTime;
     return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@",
             _config.width,

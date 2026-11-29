@@ -67,7 +67,7 @@ struct Decoder {
         if (width <= 0 || height <= 0 || width % 2 || height % 2) return false;
         geometry = {width, height, false};
         applicationInfo.apiVersion = VK_API_VERSION_1_2;
-        applicationInfo.pApplicationName = "Moonlight TV";
+        applicationInfo.pApplicationName = "Moonlight";
         instanceInfo.pApplicationInfo = &applicationInfo;
         if (vkCreateInstance(&instanceInfo, nullptr, &instance) != VK_SUCCESS) return false;
 

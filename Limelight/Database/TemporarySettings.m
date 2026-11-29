@@ -87,6 +87,17 @@
     self.btMouseSupport = settings.btMouseSupport;
     self.absoluteTouchMode = settings.absoluteTouchMode;
     self.statsOverlay = settings.statsOverlay;
+    
+    // PyroWave settings live in NSUserDefaults (same keys as the tvOS Settings.bundle)
+    // rather than in the Core Data model, so no model migration is needed. Choosing
+    // PyroWave keeps CODEC_PREF_AUTO in Core Data as the stock-codec fallback.
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    [defaults registerDefaults:@{ @"pyroWaveBitrate": @150000 }];
+    if ([defaults boolForKey:@"preferPyroWave"]) {
+        self.preferredCodec = CODEC_PREF_PYROWAVE;
+    }
+    self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
+    self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
 #endif
     self.uniqueId = settings.uniqueId;
     

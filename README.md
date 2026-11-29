@@ -19,10 +19,10 @@ app every 7 days).
 ## What this fork adds over upstream
 
 - Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
-- **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV — from
-  [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) (Yanghua Jin). Opt-in: *Settings → Apps →
-  Moonlight → Preferred Codec → PyroWave*, with its own bitrate (100–800 Mbps) and an optional "hold last good
-  frame". Used only when the host unambiguously advertises PyroWave; otherwise the normal codec and bitrate
+- **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV, iPhone and iPad — Apple TV
+  support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) (Yanghua Jin), extended to
+  iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
+  the in-app settings), with its own bitrate (100–800 Mbps) and an optional "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise the normal codec and bitrate
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).

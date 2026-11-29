@@ -9,9 +9,7 @@
 #import "VideoDecoderRenderer.h"
 #import "StreamView.h"
 
-#if TARGET_OS_TV
 #import "PyroWaveRenderer.h"
-#endif
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/cbs.h>
@@ -39,12 +37,10 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     
     CADisplayLink* _displayLink;
     BOOL framePacing;
-#if TARGET_OS_TV
     PyroWaveRenderer* _pyroWaveRenderer;
     dispatch_group_t _pyroWaveVideoWorker;
     CMSampleBufferRef _pendingPyroWaveSample;
     BOOL _pyroWaveContentShown;
-#endif
 }
 
 - (void)layoutDisplayLayer
@@ -121,7 +117,6 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     return self;
 }
 
-#if TARGET_OS_TV
 - (void)setPyroWaveRenderer:(PyroWaveRenderer*)renderer
 {
     _pyroWaveRenderer = renderer;
@@ -137,7 +132,7 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 
     if (_pyroWaveRenderer && _view.window) {
         id<AVQueuedSampleBufferRendering> target;
-        if (@available(tvOS 17.0, *)) {
+        if (@available(iOS 17.0, tvOS 17.0, *)) {
             if (displayLayer.sampleBufferRenderer.status == AVQueuedSampleBufferRenderingStatusFailed) {
                 Log(LOG_E, @"PyroWave display failed: %@", displayLayer.sampleBufferRenderer.error);
                 [self reinitializeDisplayLayer];
@@ -181,11 +176,9 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     }
     return hasMissingPackets;
 }
-#endif
 
 - (int)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate
 {
-#if TARGET_OS_TV
     if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         if (videoFormat != VIDEO_FORMAT_PYROWAVE ||
             ![_pyroWaveRenderer matchesWidth:videoWidth height:videoHeight]) {
@@ -195,7 +188,6 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     } else {
         _pyroWaveRenderer = nil;
     }
-#endif
     self->videoFormat = videoFormat;
     self->frameRate = frameRate;
     return 0;
@@ -205,7 +197,6 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 
 - (void)start
 {
-#if TARGET_OS_TV
     if (_pyroWaveRenderer != nil) {
         // Decode off the main queue and hand complete samples to the display layer.
         _pyroWaveVideoWorker = dispatch_group_create();
@@ -220,7 +211,6 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         });
         return;
     }
-#endif
     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkCallback:)];
     if (@available(iOS 15.0, tvOS 15.0, *)) {
         _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(self->frameRate, self->frameRate, self->frameRate);
@@ -260,7 +250,6 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 - (void)stop
 {
     [_displayLink invalidate];
-#if TARGET_OS_TV
     if (_pyroWaveVideoWorker != nil) {
         LiWakeWaitForVideoFrame();
         dispatch_group_wait(_pyroWaveVideoWorker, DISPATCH_TIME_FOREVER);
@@ -269,7 +258,6 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             self->_pyroWaveRenderer = nil;
         });
     }
-#endif
 }
 
 #define NALU_START_PREFIX_SIZE 3

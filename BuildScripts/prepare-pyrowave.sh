@@ -11,8 +11,8 @@ vulkan_headers_revision=6802bb4733b63ed5efd3adb308a6c885ef180ea1
 moltenvk_version=v1.4.2
 moltenvk_sha256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
 
-# Usage: prepare-pyrowave-tvos.sh [path/to/static/MoltenVK.xcframework]
-# Env: PYROWAVE_SDKS - SDKs to build for (default: appletvos appletvsimulator).
+# Usage: prepare-pyrowave.sh [path/to/static/MoltenVK.xcframework]
+# Env: PYROWAVE_SDKS - SDKs to build for (default: appletvos appletvsimulator iphoneos iphonesimulator).
 # Idempotent and cached under Build/PyroWave: re-runs only redo what changed, so the
 # Xcode "Prepare PyroWave" build phase runs it on every build. Produces
 # Build/PyroWave/<sdk>/libpyrowave.a and Build/PyroWave/<sdk>/libMoltenVK.a.
@@ -20,12 +20,12 @@ if [[ $# -gt 1 ]]; then
     echo "Usage: $0 [path/to/static/MoltenVK.xcframework]" >&2
     exit 2
 fi
-read -r -a sdks <<< "${PYROWAVE_SDKS:-appletvos appletvsimulator}"
+read -r -a sdks <<< "${PYROWAVE_SDKS:-appletvos appletvsimulator iphoneos iphonesimulator}"
 
 mkdir -p "$deps"
 codec="$deps/source"
 patches=("$root/ThirdParty/PyroWave/patches/"*.patch)
-source_key="$(cat "$root/BuildScripts/prepare-pyrowave-tvos.sh" "${patches[@]}" | shasum -a 256 | cut -d ' ' -f 1)"
+source_key="$(cat "$root/BuildScripts/prepare-pyrowave.sh" "${patches[@]}" | shasum -a 256 | cut -d ' ' -f 1)"
 
 unpack_source() {
     local repo="$1" revision="$2" checksum="$3" destination="$4"

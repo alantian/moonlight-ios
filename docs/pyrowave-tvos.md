@@ -1,4 +1,7 @@
-# PyroWave on Apple TV
+# PyroWave on Apple TV, iPhone and iPad
+
+On iPhone and iPad the same options are in Moonlight's own settings: **Preferred Codec → PyroWave**, **PyroWave Bitrate** and **Hold Last Good PyroWave Frame** (at the bottom). Everything below applies to both; use a wired connection (e.g. a USB Ethernet adapter) for higher bitrates.
+
 
 The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight uses PyroWave only when the host advertises it unambiguously (its `/serverinfo` carries a PyroWave key or an unambiguous PyroWave codec bit); otherwise it falls back to a standard codec and bitrate. When PyroWave is used, Moonlight requests it alone: if the host then does not confirm PyroWave during the RTSP handshake, the connection fails instead of streaming another codec at the PyroWave bitrate — choose another codec for that host.
 
