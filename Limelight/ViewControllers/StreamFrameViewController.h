@@ -23,4 +23,8 @@
 
 -(void)updatePreferredDisplayMode:(BOOL)streamActive;
 
+// YES from the stream view's creation until it is removed (incl. a pending reconnect).
+// moonlight:// links are refused meanwhile. Main thread only.
++ (BOOL)isStreamActive;
+
 @end

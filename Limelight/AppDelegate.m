@@ -7,6 +7,9 @@
 //
 
 #import "AppDelegate.h"
+#import "StreamFrameViewController.h"
+
+NSString* const MLDeepLinkReceivedNotification = @"MLDeepLinkReceivedNotification";
 
 #if TARGET_OS_TV
 // tvOS 27's SDK enforces the UIScene lifecycle, so provide a minimal window-scene
@@ -28,6 +31,13 @@ API_AVAILABLE(tvos(13.0))
     window.rootViewController = [storyboard instantiateInitialViewController];
     self.window = window;
     [window makeKeyAndVisible];
+
+    // moonlight:// link used to launch the app
+    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:connectionOptions.URLContexts];
+}
+
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
+    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:URLContexts];
 }
 @end
 #endif
@@ -54,6 +64,41 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
     }
 #endif
     return YES;
+}
+
+// Any web page or app can open a moonlight:// link. Only remember it here; the main
+// frame validates it (stream links only, locally paired hosts only) and asks the user
+// before anything contacts the host. Never while a stream is running.
+- (void)handleOpenedURLs:(NSSet<UIOpenURLContext*>*)URLContexts {
+    NSURL* url = nil;
+    for (UIOpenURLContext* context in URLContexts) {
+        if ([context.URL.scheme caseInsensitiveCompare:@"moonlight"] == NSOrderedSame) {
+            url = context.URL;
+            break;
+        }
+    }
+    if (url == nil) {
+        return;
+    }
+
+    if ([StreamFrameViewController isStreamActive]) {
+        Log(LOG_W, @"Ignoring moonlight:// link while a stream is running");
+        UIViewController* top = UIApplication.sharedApplication.keyWindow.rootViewController;
+        while (top.presentedViewController != nil) {
+            top = top.presentedViewController;
+        }
+        if (top != nil && ![top isKindOfClass:[UIAlertController class]]) {
+            UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Cannot Open Link"
+                                                                           message:@"A stream is already running. End it before opening a moonlight:// link."
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [top presentViewController:alert animated:YES completion:nil];
+        }
+        return;
+    }
+
+    self.pendingDeepLink = url;
+    [[NSNotificationCenter defaultCenter] postNotificationName:MLDeepLinkReceivedNotification object:nil];
 }
 
 #if !TARGET_OS_TV
@@ -261,6 +306,13 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
     self.window.rootViewController = [storyboard instantiateInitialViewController];
     appDelegate.window = self.window;
     [self.window makeKeyAndVisible];
+
+    // moonlight:// link used to launch the app
+    [appDelegate handleOpenedURLs:connectionOptions.URLContexts];
+}
+
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
+    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:URLContexts];
 }
 
 - (void)windowScene:(UIWindowScene *)windowScene performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL succeeded))completionHandler {

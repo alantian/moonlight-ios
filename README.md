@@ -93,6 +93,10 @@ Settings and paired PCs are kept across refreshes and updates.
   it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*).
+- `moonlight://stream?host=<name|uuid|address>&app=<app>` links (iPhone/iPad and Apple TV) start a stream on an
+  already paired host after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
+  contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
+  [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)).
 
 *In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
