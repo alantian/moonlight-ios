@@ -59,6 +59,8 @@ Settings and paired PCs are kept across refreshes and updates.
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
   at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
   hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own.
+- **[PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md)**: settings, link calibration, overlay and troubleshooting, shared by the
+  iOS/tvOS, PC and Android forks.
 - **Vibeshine canary client items:** an RTSP 400 during the handshake on a non-GFE host adds a hint that the
   host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
   stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts

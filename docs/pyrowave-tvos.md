@@ -1,9 +1,13 @@
 # PyroWave on Apple TV, iPhone and iPad
 
+> The complete guide for all alantian Moonlight clients is the **[PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md)**: every setting
+> (with its iPhone/iPad and Apple TV labels), link calibration, the overlay and the packet-loss warning, and
+> troubleshooting. This page keeps the Apple TV install steps and a short summary.
+
 On iPhone and iPad the same options are in Moonlight's own settings: **Preferred Codec → PyroWave**, **PyroWave Bitrate** and **Hold Last Good PyroWave Frame** (at the bottom). Everything below applies to both; use a wired connection (e.g. a USB Ethernet adapter) for higher bitrates.
 
 
-The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight uses PyroWave only when the host advertises it unambiguously (its `/serverinfo` carries a PyroWave key or an unambiguous PyroWave codec bit); otherwise it falls back to a standard codec and bitrate. When PyroWave is used, Moonlight requests it alone: if the host then does not confirm PyroWave during the RTSP handshake, the connection fails instead of streaming another codec at the PyroWave bitrate — choose another codec for that host.
+The **Moonlight TV** target supports PyroWave. The native Metal decoder (A12 or later) also does 10-bit HDR and YUV 4:4:4 (**YUV 4:4:4 (PyroWave)**); older devices decode 8-bit 4:2:0 through MoltenVK. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight uses PyroWave only when the host advertises it unambiguously (its `/serverinfo` carries a PyroWave key or an unambiguous PyroWave codec bit); otherwise it falls back to a standard codec and bitrate. When PyroWave is used, Moonlight requests it alone: if the host then does not confirm PyroWave during the RTSP handshake, the connection fails instead of streaming another codec at the PyroWave bitrate — choose another codec for that host.
 
 ## Enable PyroWave
 
