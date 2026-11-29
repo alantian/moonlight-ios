@@ -26,6 +26,10 @@ app every 7 days).
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
+- **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
+  [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
+  at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
+  hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own.
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
   Apple TV), each sent only to hosts that support it:
   - *Virtual Display* (Host Decides / Always / Never) and *Host Display Scale*, sent only when the host
