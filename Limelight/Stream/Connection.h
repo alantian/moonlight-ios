@@ -10,6 +10,7 @@
 #import "StreamConfiguration.h"
 
 #define CONN_TEST_SERVER "ios.conntest.moonlight-stream.org"
+#define CAPTURE_LATENCY_MAX_SAMPLES 512
 
 typedef struct {
     CFTimeInterval startTime;
@@ -23,6 +24,10 @@ typedef struct {
     int framesWithHostProcessingLatency;
     int maxHostProcessingLatency;
     int minHostProcessingLatency;
+    // Host capture start to display submission (Vibeshine capture timing only)
+    int captureLatencySamples;
+    uint32_t captureLatencyUs[CAPTURE_LATENCY_MAX_SAMPLES];
+    uint32_t captureClockUncertaintyUs;
 } video_stats_t;
 
 @interface Connection : NSOperation <NSStreamDelegate>
