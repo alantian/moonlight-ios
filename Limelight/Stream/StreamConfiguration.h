@@ -16,6 +16,10 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 
 @interface StreamConfiguration : NSObject
 
+// Bitrate the stream runs at once the codec is negotiated: pyroWaveFallbackBitrate
+// when PyroWave was offered with a standard codec and the host chose the latter
+- (int) negotiatedBitrate;
+
 @property NSString* host;
 @property unsigned short httpsPort;
 @property NSString* appVersion;
@@ -29,6 +33,9 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int frameRate;
 @property int bitRate;
 @property int pyroWaveBitrate;
+// Standard-codec bitrate offered alongside PyroWave (moonlight-common-c
+// pyrowaveFallbackBitrate); 0 when PyroWave is not offered with a fallback
+@property int pyroWaveFallbackBitrate;
 @property BOOL pyroWaveHoldLastFrame;
 // VIDEO_FORMAT_PYROWAVE* the user allows (HDR10 / 4:4:4 per the HDR and YUV 4:4:4 settings)
 @property int pyroWaveVideoFormats;

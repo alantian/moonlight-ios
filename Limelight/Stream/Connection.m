@@ -506,10 +506,12 @@ void ClStageComplete(int stage)
 
 void ClStageFailed(int stage, int errorCode)
 {
-    // The launch format is locked to PyroWave alone when it was chosen (see StreamManager)
+    // PyroWave is normally offered with the standard codecs (see StreamManager); only
+    // without any of them can a host lacking the PyroWave DESCRIBE markers fail this way
     if (stage == STAGE_RTSP_HANDSHAKE && (activeSupportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
+        !(activeSupportedVideoFormats & ~VIDEO_FORMAT_MASK_PYROWAVE) &&
         !LiIsHostPyroWaveCapable()) {
-        Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another codec for this host.");
+        Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another video codec for this host.");
     }
     [_callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:LiGetPortFlagsFromStage(stage)];
 }
@@ -669,6 +671,8 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.height = config.height;
     _streamConfig.fps = config.frameRate;
     _streamConfig.bitrate = config.bitRate;
+    // Standard-codec bitrate if PyroWave is offered but not negotiated (0 = off)
+    _streamConfig.pyrowaveFallbackBitrate = config.pyroWaveFallbackBitrate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     activeSupportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;

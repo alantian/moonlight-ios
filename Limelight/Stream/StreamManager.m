@@ -239,6 +239,7 @@
         _config.serverCodecModeSupport = codecSupport.intValue;
     }
     PyroWaveRenderer* pyroWaveRenderer = nil;
+    _config.pyroWaveFallbackBitrate = 0;
     if (_config.pyroWaveBitrate > 0) {
         // SCM_PYROWAVE alone is SCM_MPEG2 on stock Sunshine, so require an
         // unambiguous advertisement before switching to PyroWave and its bitrate.
@@ -254,10 +255,11 @@
                 codecSupport.intValue);
         }
         if (pyroWaveRenderer != nil) {
-            // Request PyroWave alone: a host whose RTSP DESCRIBE lacks the PyroWave markers
-            // then fails the handshake instead of negotiating a stock codec at the PyroWave
-            // bitrate. 8-bit 4:2:0 is always offered; common-c picks the best of the allowed
-            // HDR10 / 4:4:4 variants that the host advertises (as Moonlight Qt).
+            // Offer PyroWave plus the standard codecs this launch would use without it: a host
+            // can advertise PyroWave in serverinfo yet leave it out of its RTSP DESCRIBE
+            // response. moonlight-common-c then negotiates a standard codec and switches to the
+            // standard bitrate (pyrowaveFallbackBitrate). 8-bit 4:2:0 is always offered; common-c
+            // picks the best of the allowed HDR10 / 4:4:4 variants that the host advertises (as Moonlight Qt).
             const int decodable = [pyroWaveRenderer supportedVideoFormats];
             const int wanted = _config.pyroWaveVideoFormats | VIDEO_FORMAT_PYROWAVE;
             // Warn only for the PyroWave-specific 4:4:4 setting; the general HDR setting is often on
@@ -268,7 +270,17 @@
             if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
                 Log(LOG_W, @"PyroWave HDR (10-bit) unavailable with this device's PyroWave decoder; using 8-bit");
             }
-            _config.supportedVideoFormats = wanted & decodable;
+            int stockFormats = _config.supportedVideoFormats & ~VIDEO_FORMAT_MASK_PYROWAVE;
+            if (!((wanted & decodable) & VIDEO_FORMAT_MASK_10BIT)) {
+                // The launch HDR mode follows the offered formats; keep it as for PyroWave alone
+                stockFormats &= ~VIDEO_FORMAT_MASK_10BIT;
+            }
+            if (stockFormats != 0) {
+                _config.pyroWaveFallbackBitrate = _config.bitRate;
+                Log(LOG_I, @"PyroWave requested with standard codec fallback 0x%x at %d Kbps",
+                    stockFormats, _config.pyroWaveFallbackBitrate);
+            }
+            _config.supportedVideoFormats = (wanted & decodable) | stockFormats;
             _config.bitRate = _config.pyroWaveBitrate;
         }
     }
