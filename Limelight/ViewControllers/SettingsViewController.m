@@ -22,6 +22,7 @@
     UISegmentedControl* _virtualDisplaySelector;
     UILabel* _virtualDisplayScaleLabel;
     UISlider* _virtualDisplayScaleSlider;
+    UITextField* _clientNameField;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -306,6 +307,11 @@ BOOL isCustomResolution(CGSize res) {
             ((UISegmentedControl*)control).selectedSegmentTintColor = self.statsOverlaySelector.selectedSegmentTintColor;
         }
     }
+    else if ([control isKindOfClass:[UITextField class]]) {
+        ((UITextField*)control).textColor = [UIColor whiteColor];
+        ((UITextField*)control).backgroundColor = [UIColor colorWithWhite:0.2 alpha:1];
+        ((UITextField*)control).font = [UIFont systemFontOfSize:15];
+    }
     else {
         control.tintColor = self.bitrateSlider.tintColor;
     }
@@ -354,6 +360,24 @@ BOOL isCustomResolution(CGSize res) {
     [self addVibeLabel:@"Size of the host's virtual display relative to the stream (e.g. 150% makes 1920x1080 render at 2880x1620). The stream resolution is unchanged." bold:NO];
     _vibeNextY += 8;
     [self updateVirtualDisplayScaleText];
+    
+    [self addVibeLabel:@"Client Name" bold:YES];
+    _clientNameField = [[UITextField alloc] init];
+    _clientNameField.borderStyle = UITextBorderStyleRoundedRect;
+    _clientNameField.autocorrectionType = UITextAutocorrectionTypeNo;
+    _clientNameField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _clientNameField.returnKeyType = UIReturnKeyDone;
+    _clientNameField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _clientNameField.placeholder = [TemporarySettings defaultClientName];
+    NSString* savedName = [[NSUserDefaults standardUserDefaults] stringForKey:VIBE_PREF_CLIENT_NAME];
+    _clientNameField.text = savedName;
+    [_clientNameField addTarget:self action:@selector(clientNameEditingBegan) forControlEvents:UIControlEventEditingDidBegin];
+    [_clientNameField addTarget:self action:@selector(clientNameEditingEnded) forControlEvents:UIControlEventEditingDidEnd];
+    [_clientNameField addTarget:_clientNameField action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
+    [self addVibeControl:_clientNameField height:34];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Name shown by the host for this device's sessions and virtual displays. Leave empty to use the device name." bold:NO];
+    _vibeNextY += 8;
 }
 
 - (int) getChosenVirtualDisplayScale {
@@ -369,6 +393,21 @@ BOOL isCustomResolution(CGSize res) {
 - (void) virtualDisplayScaleMoved {
     _virtualDisplayScaleSlider.value = [self getChosenVirtualDisplayScale];
     [self updateVirtualDisplayScaleText];
+    [self saveVibeshineSettings];
+}
+
+// The field sits at the bottom of the scroll view: make room so the keyboard doesn't hide it
+- (void) clientNameEditingBegan {
+    UIEdgeInsets insets = self.scrollView.contentInset;
+    insets.bottom = 320;
+    self.scrollView.contentInset = insets;
+    [self.scrollView scrollRectToVisible:CGRectInset(_clientNameField.frame, 0, -40) animated:YES];
+}
+
+- (void) clientNameEditingEnded {
+    UIEdgeInsets insets = self.scrollView.contentInset;
+    insets.bottom = 0;
+    self.scrollView.contentInset = insets;
     [self saveVibeshineSettings];
 }
 
@@ -388,6 +427,14 @@ BOOL isCustomResolution(CGSize res) {
     }
     [defaults setInteger:vdMode forKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+    
+    NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (clientName.length > 0) {
+        [defaults setObject:clientName forKey:VIBE_PREF_CLIENT_NAME];
+    }
+    else {
+        [defaults removeObjectForKey:VIBE_PREF_CLIENT_NAME];
+    }
 }
 
 - (void) touchModeChanged {

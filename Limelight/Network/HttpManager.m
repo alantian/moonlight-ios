@@ -257,6 +257,25 @@
     return [self newHttpServerInfoRequest:false];
 }
 
++ (NSString*) queryEscapedClientName:(NSString*)name {
+    // Drop control/format characters and cap the length (by whole characters)
+    NSString* cleaned = [[[name componentsSeparatedByCharactersInSet:[NSCharacterSet controlCharacterSet]] componentsJoinedByString:@""]
+                         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (cleaned.length > 64) {
+        cleaned = [[cleaned substringWithRange:[cleaned rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 64)]]
+                   stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (cleaned.length == 0) {
+        return nil;
+    }
+    
+    // Percent-encode everything outside the (ASCII-only) query set, plus the
+    // characters that would split or alter the parameter.
+    NSMutableCharacterSet* allowed = [[NSCharacterSet URLQueryAllowedCharacterSet] mutableCopy];
+    [allowed removeCharactersInString:@"&=+#?%;/"];
+    return [cleaned stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+}
+
 // Vibeshine/Apollo launch extensions. Hosts that don't know them ignore unknown
 // parameters, but anything that is capability-gated was already cleared by
 // StreamManager, so stock hosts see the upstream request.
@@ -271,6 +290,13 @@
     }
     if (config.virtualDisplayScale > 0 && config.virtualDisplayScale != 100) {
         [params appendFormat:@"&scaleFactor=%d", config.virtualDisplayScale];
+    }
+    
+    // clientName names this device in the host's session and virtual display UI
+    // (Vibeshine/Apollo). Other hosts ignore it, so it's always sent when known.
+    NSString* clientName = [HttpManager queryEscapedClientName:config.clientName];
+    if (clientName.length > 0) {
+        [params appendFormat:@"&clientName=%@", clientName];
     }
     
     return params;

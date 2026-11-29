@@ -44,5 +44,6 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 // options unless the host advertises VirtualDisplayCapable.
 @property VirtualDisplayRequest virtualDisplayRequest;
 @property int virtualDisplayScale; // percent; 0 or 100 = not sent
+@property NSString* clientName;    // sent as clientName when non-empty
 
 @end

@@ -12,6 +12,7 @@
 // through Settings.bundle), so the Core Data model is unchanged.
 #define VIBE_PREF_VIRTUAL_DISPLAY_MODE  @"virtualDisplayMode"   // VirtualDisplayMode
 #define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
+#define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
 
 typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
@@ -47,6 +48,10 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) BOOL statsOverlay;
 @property (nonatomic) VirtualDisplayMode virtualDisplayMode;
 @property (nonatomic) int virtualDisplayScale;
+@property (nonatomic, retain) NSString * clientName; // override or device name
+
+// Name reported to the host as clientName when the user hasn't set one
++ (NSString*) defaultClientName;
 
 - (id) initFromSettings:(Settings*)settings;
 

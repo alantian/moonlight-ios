@@ -9,6 +9,8 @@
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
 
+#import <sys/utsname.h>
+
 @implementation TemporarySettings
 
 - (id) initFromSettings:(Settings*)settings {
@@ -100,6 +102,29 @@
     
     NSInteger scale = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     self.virtualDisplayScale = (scale >= 20 && scale <= 400) ? (int)scale : 100;
+    
+    NSString* clientName = [[defaults stringForKey:VIBE_PREF_CLIENT_NAME] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    self.clientName = clientName.length > 0 ? clientName : [TemporarySettings defaultClientName];
+}
+
++ (NSString*) defaultClientName {
+    UIDevice* device = [UIDevice currentDevice];
+    NSString* name = [device.name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    
+    // Since iOS 16, apps without the user-assigned-device-name entitlement (which
+    // sideloaded builds can't have) only get the generic model ("iPhone", "iPad").
+    // Add the hardware identifier so several devices are still distinguishable.
+    if (name.length == 0 || [name isEqualToString:device.model]) {
+        NSString* machine = [[NSProcessInfo processInfo] environment][@"SIMULATOR_MODEL_IDENTIFIER"];
+        if (machine.length == 0) {
+            struct utsname systemInfo;
+            uname(&systemInfo);
+            machine = [NSString stringWithUTF8String:systemInfo.machine];
+        }
+        name = machine.length > 0 ? [NSString stringWithFormat:@"%@ (%@)", device.model, machine] : device.model;
+    }
+    
+    return name;
 }
 
 @end
