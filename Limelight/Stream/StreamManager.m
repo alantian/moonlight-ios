@@ -358,12 +358,16 @@ static int compareLatency(const void* a, const void* b)
     NSString* captureLatencyString = @"";
     if (LiIsCaptureTimingEnabled()) {
         const int count = stats.captureLatencySamples;
-        if (count > 0) {
+        // As Nonary moonlight-qt b7557cb8: samples from an older clock generation are retired
+        // once the current bound has moved on, and the bound is rounded up so it never understates
+        LI_CAPTURE_CLOCK_ESTIMATE clock;
+        if (count > 0 && LiGetCaptureClockEstimate(0, &clock) && clock.generation == stats.captureClockGeneration) {
             qsort(stats.captureLatencyUs, count, sizeof(stats.captureLatencyUs[0]), compareLatency);
+            const uint32_t boundUs = stats.captureClockUncertaintyUs;
             captureLatencyString = [NSString stringWithFormat:@"\nEnd-to-end latency (estimate): %.1f / %.1f ms (capture to display submit, median / p95, clock ±%.1f ms)",
                                     stats.captureLatencyUs[(count - 1) / 2] / 1000.f,
                                     stats.captureLatencyUs[(count * 95 + 99) / 100 - 1] / 1000.f,
-                                    stats.captureClockUncertaintyUs / 1000.f];
+                                    (boundUs / 100 + (boundUs % 100 != 0)) / 10.0];
         }
         else {
             captureLatencyString = @"\nEnd-to-end latency (estimate): unavailable";

@@ -179,24 +179,56 @@ void DrStop(void)
 
 // Records host capture start -> handed to the display layer for this stats window, when
 // the host sent capture timestamps (Vibeshine canary) and the capture clock is mapped.
+// Conservative (Nonary moonlight-qt b7557cb8): each sample uses the clock bound selected for
+// its own capture timestamp; the window is discarded when the clock generation changes or
+// two bounds disagree beyond both uncertainties plus 500 ppm drift between the captures.
+static void ClearCaptureLatencyWindow(void)
+{
+    currentVideoStats.captureLatencySamples = 0;
+    currentVideoStats.captureClockUncertaintyUs = 0;
+    currentVideoStats.captureClockGeneration = 0;
+    currentVideoStats.captureClockOffsetUs = 0;
+    currentVideoStats.captureClockLastCaptureUs = 0;
+}
+
 static void RecordCaptureLatency(PDECODE_UNIT decodeUnit)
 {
-    int64_t offsetUs;
-    uint64_t uncertaintyUs;
-    if (decodeUnit->captureStartHostUs == 0 ||
-        currentVideoStats.captureLatencySamples >= CAPTURE_LATENCY_MAX_SAMPLES ||
-        !LiGetCaptureClockOffset(&offsetUs, &uncertaintyUs)) {
+    LI_CAPTURE_CLOCK_ESTIMATE clock;
+    if (decodeUnit->captureStartHostUs == 0) {
+        return;
+    }
+    if (!LiGetCaptureClockEstimate(decodeUnit->captureStartHostUs, &clock)) {
+        // No bound for this capture: older samples can't be compared with later ones
+        ClearCaptureLatencyWindow();
+        return;
+    }
+    if (currentVideoStats.captureClockGeneration != 0) {
+        const uint64_t lastCaptureUs = currentVideoStats.captureClockLastCaptureUs;
+        const uint64_t captureDistanceUs = decodeUnit->captureStartHostUs < lastCaptureUs ?
+            lastCaptureUs - decodeUnit->captureStartHostUs : decodeUnit->captureStartHostUs - lastCaptureUs;
+        const long double offsetDeltaUs = fabsl((long double)clock.offsetUs - (long double)currentVideoStats.captureClockOffsetUs);
+        if (clock.generation != currentVideoStats.captureClockGeneration ||
+            offsetDeltaUs > (long double)clock.uncertaintyUs + currentVideoStats.captureClockLastUncertaintyUs + captureDistanceUs / 2000.0L) {
+            ClearCaptureLatencyWindow();
+        }
+    }
+    currentVideoStats.captureClockGeneration = clock.generation;
+    currentVideoStats.captureClockOffsetUs = clock.offsetUs;
+    currentVideoStats.captureClockLastUncertaintyUs = clock.uncertaintyUs;
+    currentVideoStats.captureClockLastCaptureUs = decodeUnit->captureStartHostUs;
+
+    if (currentVideoStats.captureLatencySamples >= CAPTURE_LATENCY_MAX_SAMPLES) {
         return;
     }
     // Client time = host time + offsetUs
-    const int64_t captureUs = (int64_t)decodeUnit->captureStartHostUs + offsetUs;
+    const int64_t captureUs = (int64_t)decodeUnit->captureStartHostUs + clock.offsetUs;
     const uint64_t nowUs = LiGetMicroseconds();
     if (captureUs <= 0 || (uint64_t)captureUs > nowUs || nowUs - (uint64_t)captureUs > 10000000) {
         return;
     }
     currentVideoStats.captureLatencyUs[currentVideoStats.captureLatencySamples++] = (uint32_t)(nowUs - (uint64_t)captureUs);
     currentVideoStats.captureClockUncertaintyUs = MAX(currentVideoStats.captureClockUncertaintyUs,
-                                                      (uint32_t)MIN(uncertaintyUs, (uint64_t)UINT32_MAX));
+                                                      (uint32_t)MIN(clock.uncertaintyUs, (uint64_t)UINT32_MAX));
 }
 
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)

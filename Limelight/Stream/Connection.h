@@ -28,6 +28,11 @@ typedef struct {
     int captureLatencySamples;
     uint32_t captureLatencyUs[CAPTURE_LATENCY_MAX_SAMPLES];
     uint32_t captureClockUncertaintyUs;
+    // Clock bound behind the samples above (LiGetCaptureClockEstimate); 0 = none
+    uint64_t captureClockGeneration;
+    int64_t captureClockOffsetUs;
+    uint64_t captureClockLastUncertaintyUs;
+    uint64_t captureClockLastCaptureUs;
 } video_stats_t;
 
 @interface Connection : NSOperation <NSStreamDelegate>
