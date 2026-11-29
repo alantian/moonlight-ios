@@ -28,6 +28,7 @@ static const int MAX_ATTEMPTS = 5;
             NSString* boxArtPath = [AppAssetManager boxArtPathForApp:self.app];
             [[NSFileManager defaultManager] createDirectoryAtPath:[boxArtPath stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
             [appAssetResp.data writeToFile:boxArtPath atomically:NO];
+            [AppAssetManager storeArtVersionForApp:self.app];
             break;
         }
         

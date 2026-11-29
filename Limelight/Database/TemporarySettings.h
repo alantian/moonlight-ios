@@ -8,6 +8,19 @@
 
 #import "Settings+CoreDataClass.h"
 
+// Vibeshine host options live in NSUserDefaults on both iOS and tvOS (tvOS edits them
+// through Settings.bundle), so the Core Data model is unchanged.
+#define VIBE_PREF_VIRTUAL_DISPLAY_MODE  @"virtualDisplayMode"   // VirtualDisplayMode
+#define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
+#define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
+#define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
+
+typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
+    VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
+    VirtualDisplayModeAlways = 1, // virtualDisplay=1
+    VirtualDisplayModeNever = 2,  // virtualDisplay=0
+};
+
 @interface TemporarySettings : NSObject
 
 @property (nonatomic, retain) Settings * parent;
@@ -34,6 +47,13 @@
 @property (nonatomic) BOOL btMouseSupport;
 @property (nonatomic) BOOL absoluteTouchMode;
 @property (nonatomic) BOOL statsOverlay;
+@property (nonatomic) VirtualDisplayMode virtualDisplayMode;
+@property (nonatomic) int virtualDisplayScale;
+@property (nonatomic, retain) NSString * clientName; // override or device name
+@property (nonatomic) BOOL clientVrrRequested;
+
+// Name reported to the host as clientName when the user hasn't set one
++ (NSString*) defaultClientName;
 
 - (id) initFromSettings:(Settings*)settings;
 

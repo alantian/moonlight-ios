@@ -26,6 +26,11 @@
 @property (atomic, nullable, retain) NSString *mac;
 @property (atomic)                   int serverCodecModeSupport;
 
+// Vibeshine/Apollo virtual display capabilities from serverinfo (in memory only)
+@property (atomic) BOOL virtualDisplayCapable;
+@property (atomic) BOOL virtualDisplayDriverReady;
+@property (atomic) BOOL virtualDisplayHdrCapable;
+
 NS_ASSUME_NONNULL_BEGIN
 
 @property (atomic, retain) NSString *name;

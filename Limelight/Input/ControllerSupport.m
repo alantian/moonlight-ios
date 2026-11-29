@@ -1068,6 +1068,37 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     return mask;
 }
 
+// Mask of the gcmap slots (see getConnectedGamepadMask) held by DualShock/DualSense
+// controllers. Sent to Vibeshine as the psmap launch hint, so it can wait for the
+// virtual DualSense and its audio endpoint before starting the game.
++(int) getConnectedPlayStationGamepadMask:(StreamConfiguration*)streamConfig {
+    int mask = 0;
+    int i = 0;
+    
+    for (GCController* controller in [GCController controllers]) {
+        if (![ControllerSupport isSupportedGamepad:controller]) {
+            continue;
+        }
+        
+        BOOL isPlayStation = [controller.extendedGamepad isKindOfClass:[GCDualShockGamepad class]];
+        if (@available(iOS 14.5, tvOS 14.5, *)) {
+            isPlayStation |= [controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]];
+        }
+        if (isPlayStation) {
+            mask |= 1 << i;
+        }
+        i++;
+    }
+    
+    if (!streamConfig.multiController) {
+        // Every pad is reported as gamepad 1 (LiSendMultiControllerEvent index 0), so flag it if
+        // any attached pad is a PlayStation one, as Qt does
+        mask = mask ? 0x1 : 0;
+    }
+    
+    return mask;
+}
+
 -(NSUInteger) getConnectedGamepadCount
 {
     return _controllers.count;

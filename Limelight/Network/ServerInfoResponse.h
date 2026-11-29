@@ -22,10 +22,18 @@
 // Sunshine extension
 #define TAG_EXTERNAL_PORT @"ExternalPort"
 
+// Vibeshine/Apollo extensions
+#define TAG_VIRTUAL_DISPLAY_CAPABLE @"VirtualDisplayCapable"
+#define TAG_VIRTUAL_DISPLAY_DRIVER_READY @"VirtualDisplayDriverReady"
+#define TAG_VIRTUAL_DISPLAY_HDR_CAPABLE @"VirtualDisplayHDRCapable"
+
 @interface ServerInfoResponse : HttpResponse <Response>
 
 - (void) populateWithData:(NSData *)data;
 - (void) populateHost:(TemporaryHost*)host;
+
+// Vibeshine/Apollo boolean extension tags ("true"/"1"); NO if absent (stock hosts)
+- (BOOL) getFlagTag:(NSString*)tag;
 
 @end
 

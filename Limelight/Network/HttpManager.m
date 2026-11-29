@@ -257,6 +257,62 @@
     return [self newHttpServerInfoRequest:false];
 }
 
++ (NSString*) queryEscapedClientName:(NSString*)name {
+    // Drop control/format characters and cap the length (by whole characters)
+    NSString* cleaned = [[[name componentsSeparatedByCharactersInSet:[NSCharacterSet controlCharacterSet]] componentsJoinedByString:@""]
+                         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (cleaned.length > 64) {
+        cleaned = [[cleaned substringWithRange:[cleaned rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 64)]]
+                   stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (cleaned.length == 0) {
+        return nil;
+    }
+    
+    // Percent-encode everything outside the (ASCII-only) query set, plus the
+    // characters that would split or alter the parameter.
+    NSMutableCharacterSet* allowed = [[NSCharacterSet URLQueryAllowedCharacterSet] mutableCopy];
+    [allowed removeCharactersInString:@"&=+#?%;/"];
+    return [cleaned stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+}
+
+// Vibeshine/Apollo launch extensions. Hosts that don't know them ignore unknown
+// parameters, but anything that is capability-gated was already cleared by
+// StreamManager, so stock hosts see the upstream request.
+- (NSString*) vibeshineLaunchParameters:(StreamConfiguration*)config {
+    NSMutableString* params = [[NSMutableString alloc] init];
+    
+    if (config.virtualDisplayRequest == VirtualDisplayRequestOn) {
+        [params appendString:@"&virtualDisplay=1"];
+    }
+    else if (config.virtualDisplayRequest == VirtualDisplayRequestOff) {
+        [params appendString:@"&virtualDisplay=0"];
+    }
+    if (config.virtualDisplayScale > 0 && config.virtualDisplayScale != 100) {
+        [params appendFormat:@"&scaleFactor=%d", config.virtualDisplayScale];
+    }
+    
+    // clientName names this device in the host's session and virtual display UI
+    // (Vibeshine/Apollo). Other hosts ignore it, so it's always sent when known.
+    NSString* clientName = [HttpManager queryEscapedClientName:config.clientName];
+    if (clientName.length > 0) {
+        [params appendFormat:@"&clientName=%@", clientName];
+    }
+    
+    // Asks VRR-aware hosts (Vibeshine) to capture their virtual display with minimal
+    // queueing; opt-in only. Other hosts ignore unknown launch parameters.
+    if (config.clientVrrRequested) {
+        [params appendString:@"&clientVrrRequested=1"];
+    }
+    
+    // PlayStation-controller hint (Vibeshine); ignored by other hosts
+    if (config.playStationGamepadMask != 0) {
+        [params appendFormat:@"&psmap=%d", config.playStationGamepadMask];
+    }
+    
+    return params;
+}
+
 - (NSURLRequest*) newLaunchOrResumeRequest:(NSString*)verb config:(StreamConfiguration*)config {
     if (![self ensureHttpsUrlPopulated:NO]) {
         return nil;
@@ -269,7 +325,7 @@
     // indicated by a negative version in the last field.
     int fps = (config.frameRate > 60 && ![config.appVersion containsString:@".-"]) ? 0 : config.frameRate;
     
-    NSString* urlString = [NSString stringWithFormat:@"%@/%@?uniqueid=%@&appid=%@&mode=%dx%dx%d&additionalStates=1&sops=%d&rikey=%@&rikeyid=%d%@&localAudioPlayMode=%d&surroundAudioInfo=%d&remoteControllersBitmap=%d&gcmap=%d&gcpersist=%d%s",
+    NSString* urlString = [NSString stringWithFormat:@"%@/%@?uniqueid=%@&appid=%@&mode=%dx%dx%d&additionalStates=1&sops=%d&rikey=%@&rikeyid=%d%@&localAudioPlayMode=%d&surroundAudioInfo=%d&remoteControllersBitmap=%d&gcmap=%d&gcpersist=%d%s%@",
                            _baseHTTPSURL, verb, _uniqueId,
                            config.appID,
                            config.width, config.height, fps,
@@ -280,7 +336,8 @@
                            SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(config.audioConfiguration),
                            config.gamepadMask, config.gamepadMask,
                            !config.multiController ? 1 : 0,
-                           LiGetLaunchUrlQueryParameters()];
+                           LiGetLaunchUrlQueryParameters(),
+                           [self vibeshineLaunchParameters:config]];
     Log(LOG_I, @"Requesting: %@", urlString);
     // This blocks while the app is launching
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];

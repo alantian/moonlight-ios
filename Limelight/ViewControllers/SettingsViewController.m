@@ -16,6 +16,14 @@
 @implementation SettingsViewController {
     NSInteger _bitrate;
     NSInteger _lastSelectedResolutionIndex;
+    
+    // Code-built "Vibeshine Host Options" section (storyboards untouched)
+    CGFloat _vibeNextY;
+    UISegmentedControl* _virtualDisplaySelector;
+    UILabel* _virtualDisplayScaleLabel;
+    UISlider* _virtualDisplayScaleSlider;
+    UITextField* _clientNameField;
+    UISegmentedControl* _clientVrrSelector;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -263,6 +271,178 @@ BOOL isCustomResolution(CGSize res) {
     [self.bitrateSlider addTarget:self action:@selector(bitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
     [self updateBitrateText];
     [self updateResolutionDisplayViewText];
+    
+    [self addVibeshineSettings:currentSettings];
+}
+
+#pragma mark - Vibeshine host options
+
+// These options only affect hosts that advertise support for them (Vibeshine/Apollo),
+// so they are appended below the stock settings, built in code and stored in
+// NSUserDefaults (see TemporarySettings.h).
+
+- (UILabel*) addVibeLabel:(NSString*)text bold:(BOOL)bold {
+    UILabel* label = [[UILabel alloc] init];
+    label.text = text;
+    label.numberOfLines = 0;
+    label.font = bold ? [UIFont boldSystemFontOfSize:17] : [UIFont systemFontOfSize:13];
+    label.textColor = bold ? [UIColor colorWithRed:0.939 green:0.9625 blue:1 alpha:1] : [UIColor lightGrayColor];
+    CGRect templateFrame = self.statsOverlaySelector.frame;
+    CGFloat width = templateFrame.size.width - 6;
+    CGSize size = [label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
+    label.frame = CGRectMake(templateFrame.origin.x + 6, _vibeNextY, width, MAX(21, size.height));
+    label.autoresizingMask = UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+    [self.scrollView addSubview:label];
+    _vibeNextY = CGRectGetMaxY(label.frame) + 8;
+    return label;
+}
+
+- (void) addVibeControl:(UIControl*)control height:(CGFloat)height {
+    CGRect templateFrame = self.statsOverlaySelector.frame;
+    control.frame = CGRectMake(templateFrame.origin.x, _vibeNextY, templateFrame.size.width, height);
+    control.autoresizingMask = UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+    if ([control isKindOfClass:[UISegmentedControl class]]) {
+        UIColor* tint = self.statsOverlaySelector.tintColor;
+        control.tintColor = tint;
+        if (@available(iOS 13.0, *)) {
+            ((UISegmentedControl*)control).selectedSegmentTintColor = self.statsOverlaySelector.selectedSegmentTintColor;
+        }
+    }
+    else if ([control isKindOfClass:[UITextField class]]) {
+        ((UITextField*)control).textColor = [UIColor whiteColor];
+        ((UITextField*)control).backgroundColor = [UIColor colorWithWhite:0.2 alpha:1];
+        ((UITextField*)control).font = [UIFont systemFontOfSize:15];
+    }
+    else {
+        control.tintColor = self.bitrateSlider.tintColor;
+    }
+    [self.scrollView addSubview:control];
+    _vibeNextY = CGRectGetMaxY(control.frame) + 16;
+}
+
+- (UISegmentedControl*) addVibeSegmentedControl:(NSArray<NSString*>*)items selected:(NSInteger)selected {
+    UISegmentedControl* control = [[UISegmentedControl alloc] initWithItems:items];
+    control.selectedSegmentIndex = selected;
+    [control addTarget:self action:@selector(saveVibeshineSettings) forControlEvents:UIControlEventValueChanged];
+    [self addVibeControl:control height:28];
+    return control;
+}
+
+- (void) addVibeshineSettings:(TemporarySettings*)currentSettings {
+    // Start below the lowest storyboard control
+    _vibeNextY = 0;
+    for (UIView* view in self.scrollView.subviews) {
+        if ([view isKindOfClass:[UILabel class]] || [view isKindOfClass:[UIControl class]]) {
+            _vibeNextY = MAX(_vibeNextY, CGRectGetMaxY(view.frame));
+        }
+    }
+    _vibeNextY += 32;
+    
+    [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
+    [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
+    
+    [self addVibeLabel:@"Virtual Display" bold:YES];
+    NSInteger vdIndex;
+    switch (currentSettings.virtualDisplayMode) {
+        case VirtualDisplayModeAlways: vdIndex = 1; break;
+        case VirtualDisplayModeNever: vdIndex = 2; break;
+        default: vdIndex = 0; break;
+    }
+    _virtualDisplaySelector = [self addVibeSegmentedControl:@[@"Host Decides", @"Always", @"Never"] selected:vdIndex];
+    
+    _virtualDisplayScaleLabel = [self addVibeLabel:@"" bold:YES];
+    _virtualDisplayScaleSlider = [[UISlider alloc] init];
+    _virtualDisplayScaleSlider.minimumValue = 50;
+    _virtualDisplayScaleSlider.maximumValue = 200;
+    _virtualDisplayScaleSlider.value = currentSettings.virtualDisplayScale;
+    [_virtualDisplayScaleSlider addTarget:self action:@selector(virtualDisplayScaleMoved) forControlEvents:UIControlEventValueChanged];
+    [self addVibeControl:_virtualDisplayScaleSlider height:30];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Size of the host's virtual display relative to the stream (e.g. 150% makes 1920x1080 render at 2880x1620). The stream resolution is unchanged." bold:NO];
+    _vibeNextY += 8;
+    [self updateVirtualDisplayScaleText];
+    
+    [self addVibeLabel:@"Client Name" bold:YES];
+    _clientNameField = [[UITextField alloc] init];
+    _clientNameField.borderStyle = UITextBorderStyleRoundedRect;
+    _clientNameField.autocorrectionType = UITextAutocorrectionTypeNo;
+    _clientNameField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _clientNameField.returnKeyType = UIReturnKeyDone;
+    _clientNameField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _clientNameField.placeholder = [TemporarySettings defaultClientName];
+    NSString* savedName = [[NSUserDefaults standardUserDefaults] stringForKey:VIBE_PREF_CLIENT_NAME];
+    _clientNameField.text = savedName;
+    [_clientNameField addTarget:self action:@selector(clientNameEditingBegan) forControlEvents:UIControlEventEditingDidBegin];
+    [_clientNameField addTarget:self action:@selector(clientNameEditingEnded) forControlEvents:UIControlEventEditingDidEnd];
+    [_clientNameField addTarget:_clientNameField action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
+    [self addVibeControl:_clientNameField height:34];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Name shown by the host for this device's sessions and virtual displays. Leave empty to use the device name." bold:NO];
+    _vibeNextY += 8;
+    
+    [self addVibeLabel:@"Request VRR Capture" bold:YES];
+    _clientVrrSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.clientVrrRequested ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"Ask the host to capture its virtual display with variable-refresh timing for lower latency (Vibeshine). Best on ProMotion displays." bold:NO];
+}
+
+- (int) getChosenVirtualDisplayScale {
+    // Snap to 5% steps
+    return (int)(lroundf(_virtualDisplayScaleSlider.value / 5.f) * 5);
+}
+
+- (void) updateVirtualDisplayScaleText {
+    int scale = [self getChosenVirtualDisplayScale];
+    _virtualDisplayScaleLabel.text = scale == 100 ? @"Host Display Scale: 100% (Default)" : [NSString stringWithFormat:@"Host Display Scale: %d%%", scale];
+}
+
+- (void) virtualDisplayScaleMoved {
+    _virtualDisplayScaleSlider.value = [self getChosenVirtualDisplayScale];
+    [self updateVirtualDisplayScaleText];
+    [self saveVibeshineSettings];
+}
+
+// The field sits at the bottom of the scroll view: make room so the keyboard doesn't hide it
+- (void) clientNameEditingBegan {
+    UIEdgeInsets insets = self.scrollView.contentInset;
+    insets.bottom = 320;
+    self.scrollView.contentInset = insets;
+    [self.scrollView scrollRectToVisible:CGRectInset(_clientNameField.frame, 0, -40) animated:YES];
+}
+
+- (void) clientNameEditingEnded {
+    UIEdgeInsets insets = self.scrollView.contentInset;
+    insets.bottom = 0;
+    self.scrollView.contentInset = insets;
+    [self saveVibeshineSettings];
+}
+
+- (void) saveVibeshineSettings {
+    if (_virtualDisplaySelector == nil) {
+        // Section not built yet; nothing to save
+        return;
+    }
+    
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    
+    VirtualDisplayMode vdMode;
+    switch (_virtualDisplaySelector.selectedSegmentIndex) {
+        case 1: vdMode = VirtualDisplayModeAlways; break;
+        case 2: vdMode = VirtualDisplayModeNever; break;
+        default: vdMode = VirtualDisplayModeAuto; break;
+    }
+    [defaults setInteger:vdMode forKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
+    [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+    
+    [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
+    
+    NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (clientName.length > 0) {
+        [defaults setObject:clientName forKey:VIBE_PREF_CLIENT_NAME];
+    }
+    else {
+        [defaults removeObjectForKey:VIBE_PREF_CLIENT_NAME];
+    }
 }
 
 - (void) touchModeChanged {
@@ -554,6 +734,7 @@ BOOL isCustomResolution(CGSize res) {
                       btMouseSupport:btMouseSupport
                    absoluteTouchMode:absoluteTouchMode
                         statsOverlay:statsOverlay];
+    [self saveVibeshineSettings];
 }
 
 - (void)didReceiveMemoryWarning {

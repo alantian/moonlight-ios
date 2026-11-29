@@ -237,6 +237,8 @@ static NSMutableSet* hostList;
             if ([app.id isEqualToString:savedApp.id]) {
                 savedApp.name = app.name;
                 savedApp.hdrSupported = app.hdrSupported;
+                savedApp.uuid = app.uuid;
+                savedApp.artVersion = app.artVersion;
                 // Don't propagate hidden, because we want the local data to prevail
                 appAlreadyInList = YES;
                 break;
@@ -307,6 +309,10 @@ static NSMutableSet* hostList;
 }
 
 - (void) receivedAssetForApp:(TemporaryApp*)app {
+    // Drop any decoded copy first: the art may have been replaced because the
+    // host's ArtVersion changed (Vibeshine)
+    [_boxArtCache removeObjectForKey:app];
+    
     // Update the box art cache now so we don't have to do it
     // on the main thread
     [self updateBoxArtCacheForApp:app];
@@ -643,6 +649,7 @@ static NSMutableSet* hostList;
     // multiController must be set before calling getConnectedGamepadMask
     _streamConfig.multiController = streamSettings.multiController;
     _streamConfig.gamepadMask = [ControllerSupport getConnectedGamepadMask:_streamConfig];
+    _streamConfig.playStationGamepadMask = [ControllerSupport getConnectedPlayStationGamepadMask:_streamConfig] & _streamConfig.gamepadMask;
     
     // Probe for supported channel configurations
     int physicalOutputChannels = (int)[AVAudioSession sharedInstance].maximumOutputNumberOfChannels;
@@ -661,6 +668,22 @@ static NSMutableSet* hostList;
     }
     
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
+    
+    // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)
+    switch (streamSettings.virtualDisplayMode) {
+        case VirtualDisplayModeAlways:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestOn;
+            break;
+        case VirtualDisplayModeNever:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestOff;
+            break;
+        default:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestDefault;
+            break;
+    }
+    _streamConfig.virtualDisplayScale = streamSettings.virtualDisplayScale;
+    _streamConfig.clientName = streamSettings.clientName;
+    _streamConfig.clientVrrRequested = streamSettings.clientVrrRequested;
     
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
@@ -750,6 +773,22 @@ static NSMutableSet* hostList;
 
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
     }]];
+    
+    // Vibeshine/Apollo: launch once with the other virtual display choice.
+    // Only offered when the host advertises virtual display support.
+    if (currentApp == nil && app.host.virtualDisplayCapable) {
+        BOOL virtualByDefault = [[[DataManager alloc] init] getSettings].virtualDisplayMode == VirtualDisplayModeAlways;
+        if (virtualByDefault || app.host.virtualDisplayDriverReady) {
+            [alertController addAction:[UIAlertAction
+                                        actionWithTitle:virtualByDefault ? @"Launch on Primary Display" : @"Launch in Virtual Display"
+                                        style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                Log(LOG_I, @"Launching application: %@ (virtual display: %d)", app.name, !virtualByDefault);
+                [self prepareToStreamApp:app];
+                self->_streamConfig.virtualDisplayRequest = virtualByDefault ? VirtualDisplayRequestOff : VirtualDisplayRequestOn;
+                [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+            }]];
+        }
+    }
     
     if (currentApp != nil) {
         [alertController addAction:[UIAlertAction actionWithTitle:

@@ -19,9 +19,19 @@ app every 7 days).
 ## What this fork adds over upstream
 
 - Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
+- **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
+  Apple TV), each sent only to hosts that support it:
+  - *Virtual Display* (Host Decides / Always / Never) and *Host Display Scale*, sent only when the host
+    reports virtual display support; app long-press offers *Launch in Virtual Display* / *Launch on Primary
+    Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)).
+  - *Client Name* reported to the host (defaults to the device name).
+  - *Request VRR Capture* (iPhone/iPad, default off; from
+    [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)).
+  - PlayStation-controller hint (`psmap`), host launch warnings shown as an in-stream toast (from
+    Nonary/moonlight-qt), and box art refreshed when the host's cover art changes (`ArtVersion`).
 
 *In progress:* PyroWave codec (from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios)) and the
-Vibeshine host features already in the [Android](https://github.com/alantian/moonlight-android) and
+other Vibeshine host features already in the [Android](https://github.com/alantian/moonlight-android) and
 [PC](https://github.com/alantian/moonlight-qt) forks.
 
 ## Builds, branches, provenance

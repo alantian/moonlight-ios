@@ -6,6 +6,14 @@
 //  Copyright (c) 2014 Moonlight Stream. All rights reserved.
 //
 
+// virtualDisplay launch parameter (Vibeshine/Apollo). Default omits it so the host
+// applies its own per-client policy; Off/On are sent as 0/1.
+typedef NS_ENUM(int, VirtualDisplayRequest) {
+    VirtualDisplayRequestDefault = 0,
+    VirtualDisplayRequestOff,
+    VirtualDisplayRequestOn,
+};
+
 @interface StreamConfiguration : NSObject
 
 @property NSString* host;
@@ -31,5 +39,13 @@
 @property BOOL multiController;
 @property BOOL useFramePacing;
 @property NSData* serverCert;
+
+// Vibeshine/Apollo launch extensions. StreamManager clears the virtual display
+// options unless the host advertises VirtualDisplayCapable.
+@property VirtualDisplayRequest virtualDisplayRequest;
+@property int virtualDisplayScale; // percent; 0 or 100 = not sent
+@property NSString* clientName;    // sent as clientName when non-empty
+@property BOOL clientVrrRequested;
+@property int playStationGamepadMask; // psmap; 0 = not sent
 
 @end
