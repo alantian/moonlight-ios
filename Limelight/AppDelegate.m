@@ -8,6 +8,30 @@
 
 #import "AppDelegate.h"
 
+#if TARGET_OS_TV
+// tvOS 27's SDK enforces the UIScene lifecycle, so provide a minimal window-scene
+// delegate that builds the window from the Main storyboard. Declared here (already in
+// the tvOS target) to avoid adding a new source file to the project.
+API_AVAILABLE(tvos(13.0))
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (strong, nonatomic) UIWindow *window;
+@end
+
+@implementation SceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+    if (![scene isKindOfClass:[UIWindowScene class]]) {
+        return;
+    }
+    UIWindowScene *windowScene = (UIWindowScene *)scene;
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:windowScene];
+    UIStoryboard *storyboard = [UIStoryboard storyboardWithName:@"Main" bundle:nil];
+    window.rootViewController = [storyboard instantiateInitialViewController];
+    self.window = window;
+    [window makeKeyAndVisible];
+}
+@end
+#endif
+
 @implementation AppDelegate
 
 @synthesize managedObjectContext = _managedObjectContext;
@@ -212,3 +236,42 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 }
 
 @end
+
+#if !TARGET_OS_TV
+@implementation SceneDelegate
+
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+    if (![scene isKindOfClass:[UIWindowScene class]]) {
+        return;
+    }
+
+    AppDelegate* appDelegate = (AppDelegate*)UIApplication.sharedApplication.delegate;
+
+    // Shortcut used to launch the app (previously in the launch options)
+    UIApplicationShortcutItem* shortcut = connectionOptions.shortcutItem;
+    if (shortcut != nil) {
+        appDelegate.pcUuidToLoad = (NSString*)[shortcut.userInfo objectForKey:@"UUID"];
+    }
+
+    // Same storyboards as UIMainStoryboardFile / UIMainStoryboardFile~ipad
+    NSString* storyboardName = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPad" : @"iPhone";
+    UIStoryboard* storyboard = [UIStoryboard storyboardWithName:storyboardName bundle:nil];
+
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
+    self.window.rootViewController = [storyboard instantiateInitialViewController];
+    appDelegate.window = self.window;
+    [self.window makeKeyAndVisible];
+}
+
+- (void)windowScene:(UIWindowScene *)windowScene performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL succeeded))completionHandler {
+    [(AppDelegate*)UIApplication.sharedApplication.delegate application:UIApplication.sharedApplication
+                                                performActionForShortcutItem:shortcutItem
+                                                           completionHandler:completionHandler];
+}
+
+- (void)sceneDidEnterBackground:(UIScene *)scene {
+    [(AppDelegate*)UIApplication.sharedApplication.delegate saveContext];
+}
+
+@end
+#endif
