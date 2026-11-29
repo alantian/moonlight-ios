@@ -1,10 +1,10 @@
 # PyroWave on Apple TV
 
-The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight falls back to a standard codec and bitrate when PyroWave is unavailable.
+The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight uses PyroWave only when the host advertises it unambiguously (its `/serverinfo` carries a PyroWave key or an unambiguous PyroWave codec bit); otherwise it falls back to a standard codec and bitrate. When PyroWave is used, Moonlight requests it alone: if the host then does not confirm PyroWave during the RTSP handshake, the connection fails instead of streaming another codec at the PyroWave bitrate — choose another codec for that host.
 
 ## Enable PyroWave
 
-1. Build and install the **Moonlight TV** target using the [build instructions](../README.md#building).
+1. Install `Moonlight-tvOS.ipa` from this fork's [releases](https://github.com/alantian/moonlight-ios/releases), or build the **Moonlight TV** target (the codec, its sha-pinned sources and MoltenVK are fetched and built by the target's *Prepare PyroWave* build phase into `Build/PyroWave`).
 2. On Apple TV, open **Settings → Apps → Moonlight → Preferred Codec** and select **PyroWave**. If you renamed the build, use its installed app name in Settings.
 3. Choose **PyroWave Bitrate** and start or reconnect to your stream. Moonlight uses this setting for PyroWave and uses the regular bitrate setting for other codecs.
 
