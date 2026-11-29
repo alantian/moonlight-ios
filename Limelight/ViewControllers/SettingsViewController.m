@@ -558,7 +558,7 @@ BOOL isCustomResolution(CGSize res) {
     [_exportLogsButton addTarget:self action:@selector(exportLogsTapped) forControlEvents:UIControlEventTouchUpInside];
     [self addVibeControl:_exportLogsButton height:34];
     _vibeNextY -= 12;
-    [self addVibeLabel:@"Share the newest logs and system information. Host IP addresses, pairing data, session keys, the client unique id and tokens are removed." bold:NO];
+    [self addVibeLabel:@"Share the newest logs and system information. Host IP and MAC addresses, pairing data, session keys, the client unique id and tokens are removed." bold:NO];
     _debugLogStatusLabel = [self addVibeLabel:@"" bold:NO];
 }
 

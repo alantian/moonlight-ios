@@ -116,7 +116,7 @@ static NSString* SystemInfo(void) {
     [s appendFormat:@"Debug mode: %@\n", LogDebugModeEnabled() ? @"on" : @"off"];
     [s appendFormat:@"Log file: %@\n", current != nil ? current.lastPathComponent : @"(system log only)"];
 
-    [s appendString:@"\nNotes: logs are redacted for export (host IP addresses replaced with <ip#N>, pairing data, session keys, client unique id and tokens removed).\n"];
+    [s appendString:@"\nNotes: logs are redacted for export (host IP addresses replaced with <ip#N>, MAC addresses replaced with <mac#N>, pairing data, session keys, client unique id and tokens removed).\n"];
     [s appendString:@"system-log.txt holds this process's system log since it started; Moonlight-*.log are the debug log files of the most recent runs.\n"];
     return s;
 }

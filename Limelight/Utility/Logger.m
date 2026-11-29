@@ -90,10 +90,12 @@ void LogTagv(LogLevel level, NSString* tag, NSString* fmt, va_list args) {
 }
 
 void LogRaw(NSString* line) {
-    NSString* redacted = LogRedactLive(line);
-    fputs(redacted.UTF8String, stderr);
-    if (atomic_load_explicit(&s_DebugEnabled, memory_order_relaxed)) {
-        LogWriteToDebugFile([redacted hasSuffix:@"\n"] ? redacted : [redacted stringByAppendingString:@"\n"]);
+    @autoreleasepool {
+        NSString* redacted = LogRedactLive(line);
+        fputs(redacted.UTF8String, stderr);
+        if (atomic_load_explicit(&s_DebugEnabled, memory_order_relaxed)) {
+            LogWriteToDebugFile([redacted hasSuffix:@"\n"] ? redacted : [redacted stringByAppendingString:@"\n"]);
+        }
     }
 }
 
@@ -131,7 +133,7 @@ static NSString* Replace(NSRegularExpression* re, NSString* text, NSString* temp
 }
 
 static NSRegularExpression *s_LiveRikey, *s_LiveRikeyId, *s_LivePairing, *s_LiveIdToken;
-static NSRegularExpression *s_ExportParams, *s_XmlSecrets, *s_Ipv4, *s_Ipv6, *s_VersionPrefix;
+static NSRegularExpression *s_ExportParams, *s_XmlSecrets, *s_Mac, *s_Ipv4, *s_Ipv6, *s_VersionPrefix;
 
 static void InitRegexes(void) {
     static dispatch_once_t once;
@@ -148,6 +150,8 @@ static void InitRegexes(void) {
         // Export (Qt app/diagnostics/debuglogs.cpp DebugLogs::redact)
         s_ExportParams = Regex(@"\\b(salt|clientcert|clientchallenge|serverchallengeresp|clientpairingsecret|rikey|rikeyid|pin|uniqueid|token)=[^&\\s\"']+", YES);
         s_XmlSecrets = Regex(@"<(plaincert|challengeresponse|pairingsecret|encodedcipher|secret)>[^<]*</", YES);
+        // MAC addresses (aa:bb:cc:dd:ee:ff or aa-bb-...), before IPv6, which would take them as 6 groups
+        s_Mac = Regex(@"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])", NO);
         s_Ipv4 = Regex(@"(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?![\\d.])", NO);
         // IPv6: either 5+ colon-separated hex groups, or a "::"-compressed form
         // containing a digit. Clock times (12:34:56) have too few groups.
@@ -178,6 +182,43 @@ NSString* LogRedactLive(NSString* text) {
     return ReplaceUniqueId(text);
 }
 
+static BOOL IsWholeMatch(NSRegularExpression* re, NSString* text) {
+    NSTextCheckingResult* match = [re firstMatchInString:text options:NSMatchingAnchored range:NSMakeRange(0, text.length)];
+    return match != nil && match.range.length == text.length;
+}
+
+// All-zero MAC (stock hosts without one) is kept like 0.0.0.0
+static BOOL IsZeroMac(NSString* address) {
+    NSCharacterSet* nonZero = [[NSCharacterSet characterSetWithCharactersInString:@"0:-"] invertedSet];
+    return [address rangeOfCharacterFromSet:nonZero].location == NSNotFound;
+}
+
+static NSString* ReplaceMacs(NSString* text, NSMutableDictionary<NSString*, NSNumber*>* tokens) {
+    NSMutableString* out = [NSMutableString stringWithCapacity:text.length];
+    __block NSUInteger last = 0;
+    [s_Mac enumerateMatchesInString:text options:0 range:NSMakeRange(0, text.length)
+                         usingBlock:^(NSTextCheckingResult* match, NSMatchingFlags flags, BOOL* stop) {
+        NSRange r = match.range;
+        NSString* address = [text substringWithRange:r];
+        [out appendString:[text substringWithRange:NSMakeRange(last, r.location - last)]];
+        if (IsZeroMac(address)) {
+            [out appendString:address];
+        }
+        else {
+            NSString* key = address.lowercaseString;
+            NSNumber* token = tokens[key];
+            if (token == nil) {
+                token = @(tokens.count + 1);
+                tokens[key] = token;
+            }
+            [out appendFormat:@"<mac#%@>", token];
+        }
+        last = NSMaxRange(r);
+    }];
+    [out appendString:[text substringFromIndex:last]];
+    return out;
+}
+
 static NSString* ReplaceAddresses(NSString* text, NSRegularExpression* re, NSMutableDictionary<NSString*, NSNumber*>* tokens) {
     NSMutableString* out = [NSMutableString stringWithCapacity:text.length];
     __block NSUInteger last = 0;
@@ -190,6 +231,8 @@ static NSString* ReplaceAddresses(NSString* text, NSRegularExpression* re, NSMut
         NSString* before = [text substringWithRange:NSMakeRange(beforeStart, r.location - beforeStart)];
         if ([address isEqualToString:@"127.0.0.1"] || [address isEqualToString:@"0.0.0.0"] ||
             [address isEqualToString:@"::1"] ||
+            // A MAC still present here is a kept all-zero one, not an IPv6 address
+            IsWholeMatch(s_Mac, address) ||
             [s_VersionPrefix firstMatchInString:before options:0 range:NSMakeRange(0, before.length)] != nil) {
             [out appendString:address];
         }
@@ -213,6 +256,9 @@ NSString* LogRedactForExport(NSString* text) {
     text = Replace(s_ExportParams, text, @"$1=REDACTED");
     text = ReplaceUniqueId(text);
     text = Replace(s_XmlSecrets, text, @"<$1>REDACTED</");
+
+    // MAC addresses, numbered per file like the host addresses
+    text = ReplaceMacs(text, [NSMutableDictionary dictionary]);
 
     // Host addresses: replace each distinct address with a stable token so
     // different hosts stay distinguishable. Loopback/unspecified are kept.
