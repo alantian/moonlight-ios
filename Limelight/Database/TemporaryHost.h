@@ -32,6 +32,9 @@
 @property (atomic) BOOL virtualDisplayHdrCapable;
 // The host advertised paired-client sleep and allows this device to use it
 @property (atomic)                   BOOL canSleep;
+// serverinfo advertises PyroWave unambiguously (not just SCM_PYROWAVE == SCM_MPEG2)
+@property (atomic)                   BOOL pyroWaveAdvertised;
+// ...plus PyroWaveUdpProbeVersion=1 and PyroWaveWireBudgetVersion=1 (as Moonlight Qt)
 @property (atomic)                   BOOL pyroWaveCalibrationSupported;
 
 NS_ASSUME_NONNULL_BEGIN

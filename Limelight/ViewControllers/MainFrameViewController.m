@@ -500,10 +500,24 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
-        // Vibeshine PyroWave link calibration: only for idle hosts advertising PyroWave unambiguously and
-        // the UDP probe versions the calibrator needs (the calibrator re-checks a fresh serverinfo anyway)
-        if ([host canCalibratePyroWave]) {
+        // Vibeshine PyroWave link calibration (Moonlight Qt rules): runs only for idle hosts advertising
+        // PyroWave unambiguously plus the UDP probe protocol (the calibrator re-checks a fresh serverinfo).
+        // Other PyroWave hosts get an explanation instead of a missing menu entry.
+        if (host.pyroWaveAdvertised) {
             [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Calibrate PyroWave Link" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                NSString* reason = nil;
+                if (!host.pyroWaveCalibrationSupported) {
+                    reason = [NSString stringWithFormat:@"PyroWave streaming is available on %@. To calibrate, use a host version that supports UDP bandwidth testing.", host.name];
+                }
+                else if (![host canCalibratePyroWave]) {
+                    reason = @"The host is busy. Finish the active stream before calibrating.";
+                }
+                if (reason) {
+                    UIAlertController* info = [UIAlertController alertControllerWithTitle:@"Calibrate PyroWave Link" message:reason preferredStyle:UIAlertControllerStyleAlert];
+                    [info addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:info animated:YES completion:nil];
+                    return;
+                }
                 [PyroWaveCalibrationAlert presentForHost:host from:[self activeViewController]];
             }]];
         }
