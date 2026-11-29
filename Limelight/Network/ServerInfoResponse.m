@@ -111,6 +111,29 @@
     host.virtualDisplayCapable = [self getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
     host.virtualDisplayDriverReady = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY];
     host.virtualDisplayHdrCapable = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE];
+
+    // Host extension: paired-client sleep, only offered when advertised, supported and allowed
+    host.canSleep = [[[self getStringTag:@"PowerActionVersion"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"SleepSupported"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"SleepAllowed"] trim] intValue] == 1;
+}
+
+- (NSString*) frameLimiterDescription {
+    if (![self getFlagTag:@"FrameLimiterSupported"]) {
+        return nil;
+    }
+    
+    // Host configuration, not proof that a game is being limited. A zero limit
+    // means the host follows the stream frame rate (same wording as our Qt client).
+    unsigned int milliHz = (unsigned int)[[[self getStringTag:@"FrameLimiterFpsLimitMilliHz"] trim] longLongValue];
+    NSString* limit = milliHz != 0 ? [NSString stringWithFormat:@"%g FPS", milliHz / 1000.0] : @"stream FPS";
+    if ([self getFlagTag:@"FrameLimiterEnabled"]) {
+        return [NSString stringWithFormat:@"On (%@)", limit];
+    }
+    else if ([self getFlagTag:@"VirtualDisplayFrameLimiterEnabled"]) {
+        return [NSString stringWithFormat:@"On for virtual displays (%@)", limit];
+    }
+    return @"Off";
 }
 
 - (BOOL) isPyroWaveAdvertised {

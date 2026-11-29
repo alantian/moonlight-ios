@@ -11,7 +11,19 @@
 #import "StreamConfiguration.h"
 #import "TemporaryHost.h"
 
-@interface HttpManager : NSObject <NSURLSessionDelegate>
+// Result of -executeRawRequestSynchronously: (host extensions with JSON bodies or
+// meaningful HTTP status codes, which the XML-only path drops)
+@interface HttpRawResponse : NSObject
+@property (nonatomic) NSInteger httpStatus;          // 0 if no HTTP response arrived
+@property (nonatomic) NSData* body;
+@property (nonatomic) NSError* error;                 // transport error, if any
+- (id) jsonObject;                                   // body as JSON, nil if not JSON
+// The body parsed like a normal XML response. statusCode is the XML status_code
+// attribute if present, otherwise the HTTP status (or the transport error code).
+- (HttpResponse*) xmlResponse;
+@end
+
+@interface HttpManager : NSObject <NSURLSessionDelegate, NSURLSessionTaskDelegate>
 
 - (id) initWithHost:(TemporaryHost*) host;
 - (id) initWithAddress:(NSString*) hostAddressPortString httpsPort:(unsigned short) httpsPort serverCert:(NSData*) serverCert;
@@ -29,7 +41,18 @@
 - (NSURLRequest*) newLaunchOrResumeRequest:(NSString*)verb config:(StreamConfiguration*)config;
 - (NSURLRequest*) newQuitAppRequest;
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString*)appId;
+- (NSURLRequest*) newPowerActionsRequest;
+- (NSURLRequest*) newSleepRequestWithToken:(NSString*)token;
+- (NSURLRequest*) newHardwareMetricsRequest;
+// Vibeshine runtime bitrate: capability probe (JSON) and GET /bitrate (XML)
+- (NSURLRequest*) newAbrCapabilitiesRequest;
+- (NSURLRequest*) newRuntimeBitrateRequest:(int)bitrateKbps;
+// Vibeshine remote-session action tile (Disconnect Monitor/Input, Terminate): a
+// /launch that never starts a stream (the host answers 410 + a message)
+- (NSURLRequest*) newHostActionRequestWithAppId:(NSString*)appId appUuid:(NSString*)appUuid;
 - (void) executeRequestSynchronously:(HttpRequest*)request;
+// Single attempt: no fallback request and redirects are not followed
+- (HttpRawResponse*) executeRawRequestSynchronously:(NSURLRequest*)request;
 
 @end
 

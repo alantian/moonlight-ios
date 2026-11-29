@@ -44,6 +44,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     BOOL hasUserInteracted;
     
     NSDictionary<NSString *, NSNumber *> *dictCodes;
+    
+    // Hotkeys we consumed on key down, so their key up isn't sent either
+    NSMutableSet<NSNumber*>* consumedHotkeys;
 }
 
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
@@ -547,11 +550,51 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     }
 }
 
+// Client hotkeys handled locally instead of being sent to the host. Only
+// Ctrl+Alt+Shift+Up/Down (Vibeshine runtime bitrate), and only when the
+// delegate takes it, so stock hosts still receive every key.
+- (BOOL)handleClientHotkeyPress:(UIPress *)press down:(BOOL)down API_AVAILABLE(ios(13.4), tvos(13.4)) {
+    UIKey* key = press.key;
+    if (key == nil) {
+        return NO;
+    }
+    
+    NSNumber* keyCode = @(key.keyCode);
+    if (!down) {
+        if ([consumedHotkeys containsObject:keyCode]) {
+            [consumedHotkeys removeObject:keyCode];
+            return YES;
+        }
+        return NO;
+    }
+    
+    UIKeyModifierFlags required = UIKeyModifierControl | UIKeyModifierAlternate | UIKeyModifierShift;
+    if ((key.modifierFlags & (required | UIKeyModifierCommand)) != required ||
+        (key.keyCode != UIKeyboardHIDUsageKeyboardUpArrow && key.keyCode != UIKeyboardHIDUsageKeyboardDownArrow) ||
+        ![interactionDelegate respondsToSelector:@selector(hostBitrateStepRequested:)]) {
+        return NO;
+    }
+    
+    if (![interactionDelegate hostBitrateStepRequested:key.keyCode == UIKeyboardHIDUsageKeyboardUpArrow ? 1 : -1]) {
+        return NO;
+    }
+    
+    if (consumedHotkeys == nil) {
+        consumedHotkeys = [[NSMutableSet alloc] init];
+    }
+    [consumedHotkeys addObject:keyCode];
+    return YES;
+}
+
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
     BOOL handled = NO;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+            if ([self handleClientHotkeyPress:press down:YES]) {
+                handled = YES;
+                continue;
+            }
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:YES]) {
@@ -571,6 +614,10 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+            if ([self handleClientHotkeyPress:press down:NO]) {
+                handled = YES;
+                continue;
+            }
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:NO]) {

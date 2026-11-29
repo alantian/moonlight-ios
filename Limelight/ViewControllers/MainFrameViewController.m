@@ -498,6 +498,13 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
+
+        // Vibeshine power actions: only when serverinfo advertises v1 and this device may use it
+        if (host.canSleep) {
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Sleep PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                [self confirmSleepHost:host];
+            }]];
+        }
         
 #if !TARGET_OS_TV
         if (host.isNvidiaServerSoftware) {
@@ -565,6 +572,97 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
 }
 
+- (void) confirmSleepHost:(TemporaryHost *)host {
+    NSString* message = @"The PC will be asked to sleep. Games and streams must be closed first; the host will refuse otherwise.";
+    if (host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"]) {
+        message = [message stringByAppendingString:@"\n\nYou can wake it later with \"Wake PC\" if Wake-on-LAN is set up."];
+    }
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Put %@ to sleep?", host.name]
+                                                                     message:message
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Sleep" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self sleepHost:host];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+}
+
+// Vibeshine power actions v1: fetch a one-time token, then one empty POST. Never
+// retried automatically; a new attempt needs a new confirmation and a new token.
+- (void) sleepHost:(TemporaryHost *)host {
+    [self showLoadingFrame:^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+            
+            HttpRawResponse* capabilities = [hMan executeRawRequestSynchronously:[hMan newPowerActionsRequest]];
+            HttpResponse* capabilitiesXml = [capabilities xmlResponse];
+            NSString* token = [[capabilitiesXml getStringTag:@"SleepToken"] trim];
+            
+            NSString* title = @"Sleep Failed";
+            NSString* message;
+            if (capabilities.httpStatus != 200 || ![capabilitiesXml isStatusOk]) {
+                if (capabilities.httpStatus == 401 || capabilities.httpStatus == 403) {
+                    message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
+                }
+                else if (capabilities.error != nil) {
+                    message = [NSString stringWithFormat:@"The PC did not respond: %@", capabilities.error.localizedDescription];
+                }
+                else {
+                    message = [NSString stringWithFormat:@"The PC refused the request (HTTP %ld).", (long)capabilities.httpStatus];
+                }
+            }
+            // Vibeshine answers 200 with these flags when sleep is unsupported, not allowed for this
+            // device, or the PC is busy (SleepAvailable=0 and an empty SleepToken)
+            else if ([[[capabilitiesXml getStringTag:@"SleepSupported"] trim] intValue] != 1) {
+                message = @"This PC does not support sleep.";
+            }
+            else if ([[[capabilitiesXml getStringTag:@"SleepAllowed"] trim] intValue] != 1) {
+                message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
+            }
+            else if ([[[capabilitiesXml getStringTag:@"SleepAvailable"] trim] intValue] != 1 || token.length == 0) {
+                message = @"The PC is busy. End the running game and any streams (including Remote Monitor and Remote Input) first.";
+            }
+            else {
+                HttpRawResponse* sleepResp = [hMan executeRawRequestSynchronously:[hMan newSleepRequestWithToken:token]];
+                
+                switch (sleepResp.httpStatus) {
+                    case 202:
+                        title = @"Sleep Requested";
+                        message = [NSString stringWithFormat:@"%@ accepted the request and should go to sleep shortly.", host.name];
+                        break;
+                    case 409:
+                    case 503:
+                        message = @"The PC is busy. End the running game and any streams (including Remote Monitor and Remote Input) first.";
+                        break;
+                    case 401:
+                    case 403:
+                        message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
+                        break;
+                    case 501:
+                        message = @"This PC does not support sleep.";
+                        break;
+                    case 0:
+                        // The request may have reached the PC before the answer got lost
+                        title = @"Sleep Result Unknown";
+                        message = @"The PC may have received the request. Check whether it is asleep before trying again.";
+                        break;
+                    default:
+                        message = [NSString stringWithFormat:@"The PC refused the request (HTTP %ld).", (long)sleepResp.httpStatus];
+                        break;
+                }
+            }
+            
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame:^{
+                    UIAlertController* result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+                    [result addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:result animated:YES completion:nil];
+                }];
+            });
+        });
+    }];
+}
+
 - (void) addHostClicked {
     Log(LOG_D, @"Clicked add host");
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:@"If Moonlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC" preferredStyle:UIAlertControllerStyleAlert];
@@ -612,7 +710,8 @@ static NSMutableSet* hostList;
     _streamConfig.host = app.host.activeAddress;
     _streamConfig.httpsPort = app.host.httpsPort;
     _streamConfig.appID = app.id;
-    _streamConfig.appName = app.name;
+    _streamConfig.appName = [app displayName];
+    _streamConfig.hostControl = [app hostControl];
     _streamConfig.serverCert = app.host.serverCert;
     
     DataManager* dataMan = [[DataManager alloc] init];
@@ -745,6 +844,11 @@ static NSMutableSet* hostList;
     }
 #endif
 
+    if ([app hostControl] != HostControlNone) {
+        [self hostControlLongClicked:app view:view];
+        return;
+    }
+    
     TemporaryApp* currentApp = [self findRunningApp:app.host];
     
     NSString* message;
@@ -883,6 +987,95 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
 }
 
+#pragma mark - Vibeshine remote-session controls
+
+// Long press on a host control: start it, or show/hide it (no quit/resume entries,
+// which would act on the running game instead)
+- (void)hostControlLongClicked:(TemporaryApp *)app view:(UIView *)view {
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[app displayName]
+                                                                             message:app.hidden ? @"Hidden" : @""
+                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
+    [alertController addAction:[UIAlertAction actionWithTitle:[app isHostAction] ? @"Run" : @"Join" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self appClicked:app view:view];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:app.hidden ? @"Show App" : @"Hide App"
+                                                        style:app.hidden ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive
+                                                      handler:^(UIAlertAction* action) {
+        app.hidden = !app.hidden;
+        [self updateAppEntry:app forHost:app.host];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    
+    // Required for iPad support of UIAlertSheet
+    alertController.popoverPresentationController.sourceView = view;
+    alertController.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0);
+    [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void)confirmHostAction:(TemporaryApp *)app {
+    if ([app hostControl] != HostControlTerminate) {
+        [self performHostAction:app autoConfirm:NO];
+        return;
+    }
+    
+    // Terminate ends someone's stream: confirm here, then answer the host's own
+    // "launch again to confirm" prompt once on the user's behalf
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:@"Terminate the stream?"
+                                                                     message:@"This closes the active game stream on the host. Remote Monitor and Remote Input stay connected."
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Terminate" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+        [self performHostAction:app autoConfirm:YES];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+}
+
+// The host performs the action on /launch and answers 410 with the result message
+- (void)performHostAction:(TemporaryApp *)app autoConfirm:(BOOL)autoConfirm {
+    TemporaryHost* host = app.host;
+    NSString* appId = app.id;
+    NSString* appUuid = app.uuid;
+    NSString* title = [app displayName];
+    
+    [self showLoadingFrame:^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+            
+            // Exempt this host from discovery while the host changes its sessions
+            [self->_discMan pauseDiscoveryForHost:host];
+            HttpResponse* resp = [[hMan executeRawRequestSynchronously:[hMan newHostActionRequestWithAppId:appId appUuid:appUuid]] xmlResponse];
+            if (autoConfirm && resp.statusCode == 410 &&
+                [resp.statusMessage rangeOfString:@"again within" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                // The user already confirmed in our dialog
+                resp = [[hMan executeRawRequestSynchronously:[hMan newHostActionRequestWithAppId:appId appUuid:appUuid]] xmlResponse];
+            }
+            [self->_discMan resumeDiscoveryForHost:host];
+            
+            NSString* message;
+            if (resp.statusCode == 410 && resp.statusMessage.length > 0) {
+                // 410 is the host's "done, no stream" reply; its message is the result
+                message = [StreamManager sanitizeClientWarningMessage:resp.statusMessage] ?: @"Done.";
+            }
+            else if (resp.statusCode == 200) {
+                message = @"The host did not report a result.";
+            }
+            else {
+                NSString* reason = [StreamManager sanitizeClientWarningMessage:resp.statusMessage ?: @""];
+                message = [NSString stringWithFormat:@"The host refused the request (%ld)%@", (long)resp.statusCode,
+                           reason.length > 0 ? [@": " stringByAppendingString:reason] : @"."];
+            }
+            
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame:^{
+                    UIAlertController* result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+                    [result addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:result animated:YES completion:nil];
+                }];
+            });
+        });
+    }];
+}
+
 - (void) appClicked:(TemporaryApp *)app view:(UIView *)view {
     Log(LOG_D, @"Clicked app: %@", app.name);
     
@@ -897,7 +1090,15 @@ static NSMutableSet* hostList;
     }
 #endif
     
-    if ([self findRunningApp:app.host]) {
+    if ([app isHostAction]) {
+        // Vibeshine Disconnect Monitor/Input / Terminate: no stream
+        [self confirmHostAction:app];
+    } else if ([app hostControl] != HostControlNone) {
+        // Vibeshine Remote Monitor/Input / Resume / running-game copy join beside
+        // the running game, so there is nothing to quit first
+        [self prepareToStreamApp:app];
+        [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+    } else if ([self findRunningApp:app.host]) {
         // If there's a running app, display a menu
         [self appLongClicked:app view:view];
     } else {
@@ -1372,7 +1573,8 @@ static NSMutableSet* hostList;
     }
     
     _sortedAppList = [host.appList allObjects];
-    _sortedAppList = [_sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
+    // Vibeshine remote-session controls go after the regular apps
+    _sortedAppList = [_sortedAppList sortedArrayUsingSelector:@selector(compareForDisplay:)];
     
     if (!_showHiddenApps) {
         NSMutableArray* visibleAppList = [NSMutableArray array];
@@ -1383,7 +1585,7 @@ static NSMutableSet* hostList;
         }
         _sortedAppList = visibleAppList;
     }
-    
+
     [hostScrollView removeFromSuperview];
     [self.collectionView reloadData];
 }

@@ -61,8 +61,22 @@ Settings and paired PCs are kept across refreshes and updates.
   - PlayStation-controller hint (`psmap`), host launch warnings shown as an in-stream toast (from
     Nonary/moonlight-qt), and box art refreshed when the host's cover art changes (`ArtVersion`).
 
-*In progress:* the other Vibeshine host features (host actions, runtime bitrate, …) already in the [Android](https://github.com/alantian/moonlight-android) and
-[PC](https://github.com/alantian/moonlight-qt) forks.
+- **Vibeshine host controls**, each shown only when the host advertises it (stock hosts see no change):
+  - *Sleep PC* in the PC's long-press menu (host power actions; needs the host admin to allow this device),
+    with a confirmation and a single request.
+  - *Live bitrate changes*: on hosts that support it, the left-edge swipe (iPhone/iPad) or Play/Pause
+    (Apple TV) opens a small in-stream menu (bitrate up/down, presets, disconnect) instead of disconnecting
+    immediately; hardware keyboards can use Ctrl+Alt+Shift+Up/Down. The applied bitrate is shown as a toast.
+  - Host CPU/GPU load, encoder, temperature and VRAM plus the host's frame-limiter setting in the stats
+    overlay.
+  - *Remote Monitor / Remote Input* tiles with clear labels after the regular apps; Disconnect and Terminate
+    run in the background and show the host's result.
+  - Sleep, metrics and the session-tile idea from
+    [ScaryFr92/penumbra-ios](https://github.com/ScaryFr92/penumbra-ios); the rest ported from our Android and
+    PC forks.
+
+*In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
+[Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
 
 ## Builds, branches, provenance
 
