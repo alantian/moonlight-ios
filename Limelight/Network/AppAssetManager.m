@@ -35,6 +35,45 @@ static const int MAX_REQUEST_COUNT = 4;
     return filePath;
 }
 
+// <appId>.artversion next to the box art; the box art path itself is unchanged
++ (NSString*) artVersionPathForApp:(TemporaryApp*)app {
+    return [[[AppAssetManager boxArtPathForApp:app] stringByDeletingPathExtension] stringByAppendingPathExtension:@"artversion"];
+}
+
++ (void) storeArtVersionForApp:(TemporaryApp*)app {
+    NSString* path = [AppAssetManager artVersionPathForApp:app];
+    if (app.artVersion.length > 0) {
+        [app.artVersion writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
+    else {
+        // Untagged art (host without ArtVersion): drop any stale tag so a later
+        // ArtVersion-reporting host doesn't treat this image as current
+        [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    }
+}
+
+// If the host reports an ArtVersion (Vibeshine), delete cached box art stored for a
+// different version so cover changes propagate. Hosts without ArtVersion keep the
+// old behavior (the cached image is used as-is).
++ (void) invalidateStaleBoxArtForApp:(TemporaryApp*)app {
+    if (app.artVersion.length == 0) {
+        return;
+    }
+    
+    NSString* versionPath = [AppAssetManager artVersionPathForApp:app];
+    NSString* cachedVersion = [NSString stringWithContentsOfFile:versionPath encoding:NSUTF8StringEncoding error:nil];
+    if ([app.artVersion isEqualToString:cachedVersion]) {
+        return;
+    }
+    
+    NSString* boxArtPath = [AppAssetManager boxArtPathForApp:app];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:boxArtPath]) {
+        Log(LOG_I, @"Box art for %@ is outdated (ArtVersion %@); refetching", app.name, app.artVersion);
+        [[NSFileManager defaultManager] removeItemAtPath:boxArtPath error:nil];
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:versionPath error:nil];
+}
+
 - (id) initWithCallback:(id<AppAssetCallback>)callback {
     self = [super init];
     _callback = callback;
@@ -46,6 +85,7 @@ static const int MAX_REQUEST_COUNT = 4;
 
 - (void) retrieveAssetsFromHost:(TemporaryHost*)host {
     for (TemporaryApp* app in host.appList) {
+        [AppAssetManager invalidateStaleBoxArtForApp:app];
         if (![[NSFileManager defaultManager] fileExistsAtPath:[AppAssetManager boxArtPathForApp:app]]) {
             AppAssetRetriever* retriever = [[AppAssetRetriever alloc] init];
             retriever.app = app;

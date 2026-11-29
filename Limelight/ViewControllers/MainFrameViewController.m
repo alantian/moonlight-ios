@@ -237,6 +237,8 @@ static NSMutableSet* hostList;
             if ([app.id isEqualToString:savedApp.id]) {
                 savedApp.name = app.name;
                 savedApp.hdrSupported = app.hdrSupported;
+                savedApp.uuid = app.uuid;
+                savedApp.artVersion = app.artVersion;
                 // Don't propagate hidden, because we want the local data to prevail
                 appAlreadyInList = YES;
                 break;
@@ -307,6 +309,10 @@ static NSMutableSet* hostList;
 }
 
 - (void) receivedAssetForApp:(TemporaryApp*)app {
+    // Drop any decoded copy first: the art may have been replaced because the
+    // host's ArtVersion changed (Vibeshine)
+    [_boxArtCache removeObjectForKey:app];
+    
     // Update the box art cache now so we don't have to do it
     // on the main thread
     [self updateBoxArtCacheForApp:app];

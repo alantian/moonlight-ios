@@ -18,6 +18,11 @@
 @property (nonatomic)                   BOOL hidden;
 @property (nullable, nonatomic, retain) TemporaryHost *host;
 
+// Vibeshine applist extensions (in memory only; nil on other hosts).
+// artVersion changes whenever the host's cover art changes.
+@property (nullable, nonatomic, retain) NSString *uuid;
+@property (nullable, nonatomic, retain) NSString *artVersion;
+
 NS_ASSUME_NONNULL_BEGIN
 
 - (id) initFromApp:(App*)app withTempHost:(TemporaryHost*)tempHost;
