@@ -1317,7 +1317,7 @@ static BOOL isTransportFailure(int errorCode)
                 break;
                 
             case CONN_STATUS_POOR:
-                if (self->_streamConfig.bitRate > 5000) {
+                if ([self->_streamConfig negotiatedBitrate] > 5000) {
                     self->_connectionWarningText = @"Slow connection to PC\nReduce your bitrate";
                 }
                 else {
