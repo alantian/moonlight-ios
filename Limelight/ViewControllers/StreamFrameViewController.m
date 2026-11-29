@@ -823,6 +823,12 @@ static BOOL isTransportFailure(int errorCode)
     [menu addAction:[UIAlertAction actionWithTitle:@"Set Bitrate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         [self showBitratePresetMenu];
     }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Resolution..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showResolutionMenu];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Frame Rate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showFrameRateMenu];
+    }]];
     [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
         Log(LOG_I, @"User disconnected from the stream menu");
         [self returnToMainFrame];
@@ -854,6 +860,77 @@ static BOOL isTransportFailure(int errorCode)
     }
     [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [self presentStreamMenu:menu];
+}
+
+// In-stream resolution / frame rate change (kiyor/moonlight-ios): only this stream's
+// settings change; it reconnects (/resume) with them, the game keeps running.
+- (void)showResolutionMenu {
+    CGSize native = UIScreen.mainScreen.nativeBounds.size;
+    int nativeWidth = ((int)MAX(native.width, native.height)) & ~1;
+    int nativeHeight = ((int)MIN(native.width, native.height)) & ~1;
+    NSArray<NSArray<NSNumber*>*>* modes = @[@[@1280, @720], @[@1920, @1080], @[@2560, @1440], @[@3840, @2160],
+                                             @[@(nativeWidth), @(nativeHeight)]];
+    
+    UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Resolution"
+                                                                  message:[NSString stringWithFormat:@"Current: %dx%d. The stream reconnects with the new resolution.",
+                                                                           self.streamConfig.width, self.streamConfig.height]
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSUInteger i = 0; i < modes.count; i++) {
+        int width = modes[i][0].intValue, height = modes[i][1].intValue;
+        if (i == modes.count - 1) {
+            BOOL duplicate = NO;
+            for (NSUInteger j = 0; j < i; j++) {
+                duplicate |= modes[j][0].intValue == width && modes[j][1].intValue == height;
+            }
+            if (duplicate) {
+                break;
+            }
+        }
+        BOOL current = width == self.streamConfig.width && height == self.streamConfig.height;
+        NSString* title = [NSString stringWithFormat:@"%@%dx%d%@", i == modes.count - 1 ? @"Native: " : @"",
+                           width, height, current ? @" (current)" : @""];
+        [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self applyStreamWidth:width height:height frameRate:self.streamConfig.frameRate];
+        }]];
+    }
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentStreamMenu:menu];
+}
+
+- (void)showFrameRateMenu {
+    UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Frame Rate"
+                                                                  message:[NSString stringWithFormat:@"Current: %d FPS. The stream reconnects with the new frame rate.",
+                                                                           self.streamConfig.frameRate]
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    NSInteger maxFps = MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
+    for (NSNumber* fps in @[@30, @60, @90, @120]) {
+        if (fps.integerValue > maxFps && fps.intValue != self.streamConfig.frameRate) {
+            continue;
+        }
+        NSString* title = [NSString stringWithFormat:@"%d FPS%@", fps.intValue,
+                           fps.intValue == self.streamConfig.frameRate ? @" (current)" : @""];
+        [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self applyStreamWidth:self.streamConfig.width height:self.streamConfig.height frameRate:fps.intValue];
+        }]];
+    }
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentStreamMenu:menu];
+}
+
+- (void)applyStreamWidth:(int)width height:(int)height frameRate:(int)frameRate {
+    StreamConfiguration* config = self.streamConfig;
+    if (width == config.width && height == config.height && frameRate == config.frameRate) {
+        return;
+    }
+    if (_closing || _reconnecting) {
+        return;
+    }
+    Log(LOG_I, @"Changing stream to %dx%d %d FPS (reconnecting)", width, height, frameRate);
+    config.width = width;
+    config.height = height;
+    config.frameRate = frameRate;
+    [_streamView setStreamAspectRatio:(float)width / (float)height];
+    [self beginReconnect:@"Applying new stream settings."];
 }
 
 - (void)presentStreamMenu:(UIAlertController*)menu {
@@ -1192,7 +1269,7 @@ static BOOL isTransportFailure(int errorCode)
                 dynamicRange = 0; // SDR
             }
             
-            AVDisplayCriteria* displayCriteria = [[AVDisplayCriteria alloc] initWithRefreshRate:[_settings.framerate floatValue]
+            AVDisplayCriteria* displayCriteria = [[AVDisplayCriteria alloc] initWithRefreshRate:(float)self.streamConfig.frameRate
                                                                               videoDynamicRange:dynamicRange];
             displayManager.preferredDisplayCriteria = displayCriteria;
         }
