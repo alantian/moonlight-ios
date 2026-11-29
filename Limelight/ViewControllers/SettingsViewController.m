@@ -489,7 +489,7 @@ BOOL isCustomResolution(CGSize res) {
     [_rumbleIntensitySlider addTarget:self action:@selector(rumbleIntensityMoved) forControlEvents:UIControlEventValueChanged];
     [self addVibeControl:_rumbleIntensitySlider height:30];
     _vibeNextY -= 12;
-    [self addVibeLabel:@"Scales controller and trigger rumble after Rumble feel. 100% is original strength; 0% turns it off. Does not change device vibration." bold:NO];
+    [self addVibeLabel:@"Scales controller and trigger rumble after Rumble feel. 100% is original strength; 0% turns it off." bold:NO];
     _vibeNextY += 24;
     [self updateRumbleIntensityText];
     
