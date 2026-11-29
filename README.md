@@ -12,15 +12,39 @@ compatible with stock Sunshine and GFE (every addition is feature-detected and f
 [CI](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml?query=branch%3Avibe) (development builds
 under *Artifacts*; GitHub login required).
 
-**Installing:** the IPAs are **unsigned**. Sideload them with [AltStore](https://altstore.io) or
-[Sideloadly](https://sideloadly.io), which sign the app with your own Apple ID (free Apple IDs must refresh the
-app every 7 days).
+## Install
+
+The IPAs are **unsigned** (this fork has no paid Apple developer account). A sideloading tool signs them with
+**your own Apple ID** when you install; a free Apple ID works, but apps signed with it stop launching after
+7 days until they are refreshed (the tools below can do that automatically).
+Consider a separate Apple ID just for sideloading.
+
+**iPhone / iPad**
+1. On a Mac or Windows PC, install [AltStore](https://altstore.io) (with its AltServer helper) or
+   [Sideloadly](https://sideloadly.io), and connect the device with a cable.
+2. Install the IPA:
+   - **AltStore (recommended, updates itself):** add this source in AltStore → *Sources* → **+**:
+     `https://github.com/alantian/moonlight-ios/releases/latest/download/altstore-source.json`
+     and install *Moonlight (vibe)* from it. AltServer refreshes the app over Wi-Fi before the 7 days run
+     out and AltStore offers each new release.
+   - **Sideloadly:** download `Moonlight-iOS-<version>.ipa` from the
+     [latest release](https://github.com/alantian/moonlight-ios/releases/latest), drop it into Sideloadly and
+     sign in with your Apple ID. Re-run it with the same file every 7 days, or with a newer IPA to update.
+3. On the device: *Settings → Privacy & Security → Developer Mode* → On (restart), then *Settings → General →
+   VPN & Device Management* → trust your Apple ID. Allow **Local Network** access when Moonlight asks.
+
+**Apple TV** — use [atvloadly](https://github.com/bitxeno/atvloadly) (macOS / Windows app, or Docker on a
+Linux/NAS box): pair the Apple TV in atvloadly, then install `Moonlight-tvOS-<version>.ipa` from the
+[latest release](https://github.com/alantian/moonlight-ios/releases/latest), or let atvloadly track this repo's
+GitHub releases so it installs updates and refreshes the app by itself.
+
+Settings and paired PCs are kept across refreshes and updates.
 
 ## What this fork adds over upstream
 
 - Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
 - **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV, iPhone and iPad — Apple TV
-  support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) (Yanghua Jin), extended to
+  support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) and extended to
   iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
   the in-app settings), with its own bitrate (100–800 Mbps) and an optional "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise the normal codec and bitrate
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
