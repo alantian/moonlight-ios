@@ -41,8 +41,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Download ${{ matrix.platform }} platform
-        run: xcodebuild -downloadPlatform ${{ matrix.platform }}
+      # No `xcodebuild -downloadPlatform` here (unlike upstream's simulator CI): it fetches simulator
+      # runtimes, which device archives don't need (the iphoneos/appletvos SDKs ship with Xcode), and
+      # it fails intermittently on hosted runners with "Unable to connect to simulator".
 
       - name: Archive (unsigned)
         run: |
