@@ -23,6 +23,9 @@ typedef struct {
     int framesWithHostProcessingLatency;
     int maxHostProcessingLatency;
     int minHostProcessingLatency;
+    uint64_t receivedBytes;
+    uint64_t totalQueueDelayUs;
+    int framesWithQueueDelay;
 } video_stats_t;
 
 // Host capture start to display submission over the last 5 seconds (Vibeshine capture timing)
@@ -37,6 +40,8 @@ typedef struct {
 
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks;
 -(void) terminate;
+// Stops the connection once; completion runs on the main queue after LiStopConnection() returned
+-(void) terminateWithCompletion:(dispatch_block_t)completion;
 -(void) main;
 -(BOOL) getVideoStats:(video_stats_t*)stats;
 // NO when no sample in the window is usable with the current capture clock generation

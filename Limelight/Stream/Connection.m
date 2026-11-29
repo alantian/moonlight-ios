@@ -28,6 +28,10 @@
     char _appVersionString[32];
     char _gfeVersionString[32];
     char _rtspSessionUrl[128];
+    // Guarded by @synchronized(self)
+    BOOL _terminating;
+    BOOL _terminated;
+    NSMutableArray<dispatch_block_t>* _terminateCompletions;
 }
 
 static NSLock* initLock;
@@ -326,6 +330,16 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     
     currentVideoStats.receivedFrames++;
     currentVideoStats.totalFrames++;
+    currentVideoStats.receivedBytes += decodeUnit->fullLength;
+
+    // Time the frame spent queued between assembly and submission to the decoder
+    if (decodeUnit->enqueueTimeUs != 0) {
+        uint64_t nowUs = LiGetMicroseconds();
+        if (nowUs >= decodeUnit->enqueueTimeUs) {
+            currentVideoStats.totalQueueDelayUs += nowUs - decodeUnit->enqueueTimeUs;
+            currentVideoStats.framesWithQueueDelay++;
+        }
+    }
 
     if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         currentVideoStats.pyroWavePartialFrames += [renderer submitPyroWaveDecodeUnit:decodeUnit];
@@ -544,6 +558,33 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
 -(void) terminate
 {
+    [self terminateWithCompletion:nil];
+}
+
+-(void) terminateWithCompletion:(dispatch_block_t)completion
+{
+    @synchronized (self) {
+        if (_terminated) {
+            // Already fully stopped
+            if (completion != nil) {
+                dispatch_async(dispatch_get_main_queue(), completion);
+            }
+            return;
+        }
+        if (completion != nil) {
+            if (_terminateCompletions == nil) {
+                _terminateCompletions = [[NSMutableArray alloc] init];
+            }
+            [_terminateCompletions addObject:completion];
+        }
+        if (_terminating) {
+            // Only one stop per connection: a late second LiInterruptConnection() or
+            // LiStopConnection() could otherwise hit the next connection (reconnect).
+            return;
+        }
+        _terminating = YES;
+    }
+    
     // Interrupt any action blocking LiStartConnection(). This is
     // thread-safe and done outside initLock on purpose, since we
     // won't be able to acquire it if LiStartConnection is in
@@ -557,6 +598,16 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
         [initLock lock];
         LiStopConnection();
         [initLock unlock];
+        
+        NSArray<dispatch_block_t>* completions;
+        @synchronized (self) {
+            self->_terminated = YES;
+            completions = self->_terminateCompletions;
+            self->_terminateCompletions = nil;
+        }
+        for (dispatch_block_t block in completions) {
+            dispatch_async(dispatch_get_main_queue(), block);
+        }
     });
 }
 
@@ -682,13 +733,23 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
             _streamConfig.pyrowaveLinkMbps, _streamConfig.pyrowavePaceMbps);
     }
     [initLock lock];
-    LiStartConnection(&_serverInfo,
-                      &_streamConfig,
-                      &_clCallbacks,
-                      &_drCallbacks,
-                      &_arCallbacks,
-                      NULL, 0,
-                      NULL, 0);
+    BOOL terminating;
+    @synchronized (self) {
+        terminating = _terminating;
+    }
+    if (terminating) {
+        // Stopped before we got here: don't start a connection nobody will stop
+        Log(LOG_I, @"Connection was stopped before it started");
+    }
+    else {
+        LiStartConnection(&_serverInfo,
+                          &_streamConfig,
+                          &_clCallbacks,
+                          &_drCallbacks,
+                          &_arCallbacks,
+                          NULL, 0,
+                          NULL, 0);
+    }
     [initLock unlock];
 }
 
