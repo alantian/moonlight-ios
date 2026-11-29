@@ -14,6 +14,7 @@
 #define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
 #define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
 #define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
+#define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
 
@@ -61,6 +62,7 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;
+@property (nonatomic) BOOL pencilAsPen;
 
 - (id) initFromSettings:(Settings*)settings;
 

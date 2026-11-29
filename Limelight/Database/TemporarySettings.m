@@ -49,6 +49,7 @@
     self.swapABXYButtons = [[NSUserDefaults standardUserDefaults] boolForKey:@"swapABXYButtons"];
     self.btMouseSupport = [[NSUserDefaults standardUserDefaults] boolForKey:@"btMouseSupport"];
     self.statsOverlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"statsOverlay"];
+    self.pencilAsPen = YES;
     
     NSInteger _screenSize = [[NSUserDefaults standardUserDefaults] integerForKey:@"streamResolution"];
     switch (_screenSize) {
@@ -100,6 +101,9 @@
     }
     self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
+    // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
+    [defaults registerDefaults:@{ PREF_PENCIL_AS_PEN: @YES }];
+    self.pencilAsPen = [defaults boolForKey:PREF_PENCIL_AS_PEN];
 #endif
     [self readVibeshineSettings];
     self.uniqueId = settings.uniqueId;

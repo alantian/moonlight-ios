@@ -504,6 +504,9 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     [_reconnectTimer invalidate];
     _reconnectTimer = nil;
     [_callbackGate close];
+#if !TARGET_OS_TV
+    [_streamView cancelAllNativeTouches];
+#endif
     
     // Reset display mode back to default
     [self updatePreferredDisplayMode:NO];
@@ -517,6 +520,10 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
 
 // This will fire if the user opens control center or gets a low battery message
 - (void)applicationWillResignActive:(NSNotification *)notification {
+#if !TARGET_OS_TV
+    [_streamView cancelAllNativeTouches];
+#endif
+    
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
     }
@@ -617,6 +624,10 @@ static BOOL isTransportFailure(int errorCode)
 
 // Stream-only UI and helpers go away while there is no connection
 - (void)pauseStreamForReconnect {
+#if !TARGET_OS_TV
+    // Touches tracked in the old session must not continue (MOVE/UP without DOWN) in the new one
+    [_streamView cancelAllNativeTouches];
+#endif
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
     [self updateOverlayText:nil];
@@ -977,6 +988,15 @@ static BOOL isTransportFailure(int errorCode)
         self->_tipLabel.hidden = YES;
         
         [self->_streamView showOnScreenControls];
+        
+#if !TARGET_OS_TV
+        // Native multi-touch needs the raw touches, so the zoom and pan gestures have to go
+        if (self->_scrollView != nil && [self->_streamView isNativeTouchActive]) {
+            self->_scrollView.panGestureRecognizer.enabled = NO;
+            self->_scrollView.pinchGestureRecognizer.enabled = NO;
+            self->_scrollView.delaysContentTouches = NO;
+        }
+#endif
         
         [self->_controllerSupport connectionEstablished];
         
