@@ -95,7 +95,18 @@
     
     xmlFreeDoc(docPtr);
     
-    Log(LOG_D, @"Parsed XML data: %@", _elements);
+    if (LogDebugModeEnabled()) {
+        // Debug mode shows this line; keep pairing secrets out (same element names as Qt's redaction)
+        NSMutableDictionary* loggable = [_elements mutableCopy];
+        for (NSString* secret in @[@"plaincert", @"challengeresponse", @"pairingsecret", @"encodedcipher", @"secret"]) {
+            for (NSString* key in _elements) {
+                if ([key caseInsensitiveCompare:secret] == NSOrderedSame) {
+                    loggable[key] = @"REDACTED";
+                }
+            }
+        }
+        Log(LOG_D, @"Parsed XML data: %@", loggable);
+    }
 }
 
 @end

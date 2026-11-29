@@ -526,10 +526,17 @@ void ClConnectionTerminated(int errorCode)
 
 void ClLogMessage(const char* format, ...)
 {
+    // Redacted, then to stderr as before (and the debug log file in debug mode)
+    char message[4096];
     va_list va;
     va_start(va, format);
-    vfprintf(stderr, format, va);
+    vsnprintf(message, sizeof(message), format, va);
     va_end(va);
+    NSString* line = [NSString stringWithUTF8String:message];
+    if (line == nil) {
+        line = [NSString stringWithCString:message encoding:NSISOLatin1StringEncoding];
+    }
+    LogRaw(line);
 }
 
 void ClRumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor)

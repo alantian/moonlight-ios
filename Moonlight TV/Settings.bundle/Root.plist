@@ -516,6 +516,24 @@
 				<string>200%</string>
 			</array>
 		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Debug logging</string>
+			<key>FooterText</key>
+			<string>Writes detailed logs for troubleshooting (host requests and responses, stream setup) to a private log file. Takes effect when you return to Moonlight. Secrets, the client unique id and typed keys are never logged. Apple TV has no share sheet, so logs cannot be exported from the app: with the Apple TV paired in Xcode, use Devices and Simulators &gt; Moonlight &gt; Download Container (Library/Caches/Logs), or the Console app.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Enable debug logging</string>
+			<key>Key</key>
+			<string>debuglogging</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
 	</array>
 </dict>
 </plist>

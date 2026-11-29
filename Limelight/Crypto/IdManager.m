@@ -21,6 +21,8 @@
         Log(LOG_I, @"No UUID found. Generated a new one.");
     }
     
+    // Logged URLs and messages never show it (Settings > Debug logging redaction)
+    LogSetRedactedUniqueId(uniqueId);
     return uniqueId;
 }
 
