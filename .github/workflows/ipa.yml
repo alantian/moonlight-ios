@@ -47,10 +47,14 @@ jobs:
 
       - name: Archive (unsigned)
         run: |
+          # vibe tags v<upstream>-vibe.<n>: build number (CFBundleVersion) = <n>, so sideloading tools
+          # (AltStore, atvloadly) see vibe.2 as newer than vibe.1 of the same upstream version
+          extra=()
+          case "$GITHUB_REF" in refs/tags/v*-vibe.*) extra=("CURRENT_PROJECT_VERSION=${GITHUB_REF_NAME##*-vibe.}") ;; esac
           xcodebuild archive -project Moonlight.xcodeproj -scheme "${{ matrix.scheme }}" \
             -configuration Release -sdk ${{ matrix.sdk }} -destination "generic/platform=${{ matrix.platform }}" \
             -archivePath "$RUNNER_TEMP/app.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ${extra[@]+"${extra[@]}"}
 
       - name: Package IPA
         run: |
@@ -89,8 +93,52 @@ jobs:
         run: |
           ls -l dist
           for f in dist/*.ipa; do mv "$f" "dist/$(basename "$f" .ipa)-$TAG.ipa"; done
+          # Check the tag against the app version and write an AltStore source (iPhone/iPad app) for
+          # https://github.com/<repo>/releases/latest/download/altstore-source.json
+          python3 - <<'PY'
+          import datetime, json, os, plistlib, re, zipfile
+          tag, repo = os.environ["TAG"], os.environ["GITHUB_REPOSITORY"]
+          def info(path):
+              z = zipfile.ZipFile(path)
+              name = next(n for n in z.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n))
+              return plistlib.loads(z.read(name))
+          ipa = f"dist/Moonlight-iOS-{tag}.ipa"
+          i = info(ipa)
+          m = re.fullmatch(r"v(.+)-vibe\.(\d+)", tag)
+          if not m or m.group(1) != i["CFBundleShortVersionString"] or m.group(2) != str(i["CFBundleVersion"]):
+              raise SystemExit(f"tag {tag} does not match the app version {i['CFBundleShortVersionString']} ({i['CFBundleVersion']})")
+          privacy = {k: v for k, v in i.items() if re.fullmatch(r"NS\w+UsageDescription", k)}
+          source = {
+              "name": "Moonlight (alantian vibe fork)",
+              "identifier": f"io.github.{repo.split('/')[0]}.moonlight-ios",
+              "subtitle": "Moonlight for Vibeshine: PyroWave, virtual display and more",
+              "website": f"https://github.com/{repo}",
+              "sourceURL": f"https://github.com/{repo}/releases/latest/download/altstore-source.json",
+              "apps": [{
+                  "name": "Moonlight (vibe)",
+                  "bundleIdentifier": i["CFBundleIdentifier"],
+                  "developerName": "alantian (fork of Moonlight Game Streaming)",
+                  "subtitle": "Game streaming client tuned for Vibeshine",
+                  "localizedDescription": "Personal fork of Moonlight for iPhone and iPad, tuned for the Vibeshine host and compatible with stock Sunshine and GFE. See the README for what it adds.",
+                  "iconURL": f"https://raw.githubusercontent.com/{repo}/vibe/Limelight/Images.xcassets/AppIcon.appiconset/1024x%20icon.png",
+                  "versions": [{
+                      "version": i["CFBundleShortVersionString"],
+                      "buildVersion": str(i["CFBundleVersion"]),
+                      "date": datetime.date.today().isoformat(),
+                      "localizedDescription": f"{tag}: https://github.com/{repo}/releases/tag/{tag}",
+                      "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Moonlight-iOS-{tag}.ipa",
+                      "size": os.path.getsize(ipa),
+                      "minOSVersion": i.get("MinimumOSVersion", "15.0"),
+                  }],
+                  "appPermissions": {"entitlements": [], "privacy": privacy},
+              }],
+              "news": [],
+          }
+          json.dump(source, open("dist/altstore-source.json", "w"), indent=2)
+          print(json.dumps(source["apps"][0]["versions"][0], indent=2))
+          PY
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && \
-            gh release upload "$TAG" dist/*.ipa --clobber --repo "$GITHUB_REPOSITORY" || \
-            gh release create "$TAG" dist/*.ipa --repo "$GITHUB_REPOSITORY" --verify-tag \
+            gh release upload "$TAG" dist/*.ipa dist/altstore-source.json --clobber --repo "$GITHUB_REPOSITORY" || \
+            gh release create "$TAG" dist/*.ipa dist/altstore-source.json --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "Moonlight iOS/tvOS $TAG" \
-              --notes "Unsigned IPAs for iPhone/iPad (Moonlight-iOS) and Apple TV (Moonlight-tvOS). Install by sideloading (AltStore / Sideloadly re-sign with your Apple ID). See the README fork section for what this build adds."
+              --notes "Unsigned IPAs for iPhone/iPad (Moonlight-iOS) and Apple TV (Moonlight-tvOS). Install by sideloading with your own Apple ID: AltStore (source: https://github.com/alantian/moonlight-ios/releases/latest/download/altstore-source.json) or Sideloadly on iPhone/iPad, atvloadly on Apple TV. See the README for install steps and what this build adds."
