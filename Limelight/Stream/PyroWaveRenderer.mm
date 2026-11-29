@@ -313,6 +313,9 @@ struct Decoder {
                     size.c_str(), requested.c_str());
                 backend = std::move(resized);
                 geometry = announced;
+                // Same as Qt/Android: ask for a fresh frame at the new size (PyroWave is intra-only,
+                // so this only shortens the switch)
+                LiRequestIdrFrame();
                 return true;
             }
             unsupported = "the host sends " + size + " instead of the negotiated " + requested +
@@ -320,6 +323,15 @@ struct Decoder {
         }
         Log(LOG_E, @"PyroWave: %s; no video can be shown for this stream", unsupported.c_str());
         geometryUnsupported = true;
+        // Stop the stream with a visible reason instead of a silent black screen (Qt/Android do the same)
+        NSString* message = [NSString stringWithFormat:@"PyroWave can't show this stream: %s.\n\nIf the host limits the "
+                             "stream size (Sunshine/Vibeshine max_stream_resolution), pick that resolution in Moonlight's "
+                             "settings or raise the host's limit.", unsupported.c_str()];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"PyroWaveStreamUnsupported"
+                                                                object:nil
+                                                              userInfo:@{ @"message": message }];
+        });
         return false;
     }
 

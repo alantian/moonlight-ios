@@ -253,6 +253,11 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
                                              selector: @selector(applicationDidEnterBackground:)
                                                  name: UIApplicationDidEnterBackgroundNotification
                                                object: nil];
+    
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(pyroWaveStreamUnsupported:)
+                                                 name: @"PyroWaveStreamUnsupported"
+                                               object: nil];
 
 #if 0
     // FIXME: This doesn't work reliably on iPad for some reason. Showing and hiding the keyboard
@@ -737,6 +742,30 @@ static BOOL isTransportFailure(int errorCode)
     _reconnecting = NO;
     _reconnectAttemptActive = NO;
     [self hideReconnectCancelButton];
+}
+
+// The host streams PyroWave at a geometry this client can't follow (see PyroWaveRenderer): stop the
+// stream with the reason. Not a transport failure, so no auto-reconnect.
+- (void)pyroWaveStreamUnsupported:(NSNotification*)notification {
+    if (_closing) {
+        return;
+    }
+    _reconnecting = NO;
+    _reconnectWhenActive = NO;
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [_callbackGate close]; // the stop below must not raise its own termination alert
+    [_streamMan stopStream];
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Stream Stopped"
+                                                                   message:notification.userInfo[@"message"]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [Utils addHelpOptionToDialog:alert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        [self returnToMainFrame];
+    }]];
+    [self presentAlertDismissingStreamMenu:alert];
 }
 
 - (void)reconnectGaveUp:(NSString*)reason {
