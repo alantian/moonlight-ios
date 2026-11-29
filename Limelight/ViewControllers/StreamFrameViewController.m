@@ -578,6 +578,27 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
 
 #pragma mark - Auto-reconnect
 
+// Same rules as our Qt client: only transport failures reconnect. Host-sent reasons
+// (graceful quit, early termination, DRM/encoder errors and host HRESULTs, which are
+// negative as int) end the stream as before. Holds for GFE, Sunshine and Vibeshine.
+static BOOL isTransportFailure(int errorCode)
+{
+    switch (errorCode) {
+        case -1: // ENet disconnect/timeout
+        case ML_ERROR_NO_VIDEO_TRAFFIC:
+        case ML_ERROR_NO_VIDEO_FRAME:
+            return YES;
+        case ML_ERROR_GRACEFUL_TERMINATION:
+        case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+        case ML_ERROR_PROTECTED_CONTENT:
+        case ML_ERROR_FRAME_CONVERSION:
+            return NO;
+        default:
+            // Socket errors (errno values) are small positive numbers
+            return errorCode > 0 && errorCode <= 12000;
+    }
+}
+
 // Stops the current stream; `next` runs on the main thread once it is fully stopped
 - (void)stopStreamThen:(dispatch_block_t)next {
     [_callbackGate close];
@@ -909,6 +930,19 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
 
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
+    
+    // Only a stream that was really up (video shown) reconnects, so a host that
+    // can't start the stream doesn't loop
+    if (_settings.autoReconnect && _videoShown && isTransportFailure(errorCode)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_closing) {
+                return;
+            }
+            Log(LOG_I, @"Connection lost (%d); reconnecting automatically", errorCode);
+            [self beginReconnect:@"Connection lost."];
+        });
+        return;
+    }
     
     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
