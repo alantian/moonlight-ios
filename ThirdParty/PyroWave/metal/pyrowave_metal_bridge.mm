@@ -1,4 +1,4 @@
-// Built into libpyrowave-metal.a by BuildScripts/build-pyrowave-codec.sh (see README.md).
+// Built into libpyrowave-metal.a by the shared build/xcode-run-script.sh, via BuildScripts/prepare-pyrowave.sh (see README.md).
 #include "pyrowave_metal_bridge.h"
 #include "pyrowave_decoder_backend.h"
 

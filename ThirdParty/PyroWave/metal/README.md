@@ -13,16 +13,18 @@ frames encoded by the 186f0393 Metal encoder (1080p 8-bit 4:2:0 and 4:4:4, 720p 
 native and Apple5-portable, as with the 186f0393 decoder; the workspace's cross-version
 test also found a32b05e's Vulkan decoder bit-exact on 186f0393 streams.
 
-`BuildScripts/prepare-pyrowave.sh` replaces the 186f0393 codec's `metal/` with a32b05e's,
-copies the files below into it and applies `patches/*.patch`; `BuildScripts/build-pyrowave-codec.sh`
-then builds `Build/PyroWave/<sdk>/libpyrowave-metal.a`.
+The shared stack (`ThirdParty/moonlight-pyrowave`) carries that port as `codec/src/metal`, with
+the short-block parser fix (its patch `0012-metal-decoder-reject-short-block`, formerly our
+`patches/0002`). `BuildScripts/prepare-pyrowave.sh` has the shared
+`build/xcode-run-script.sh` copy it to `Build/PyroWave/metal`, add the files below and apply
+`patches/0001-apple5-portable-decoder.patch`, then build
+`Build/PyroWave/<sdk>/libpyrowave-metal.a`.
 
 | File | Origin | Licence |
 |---|---|---|
 | `patches/0001-apple5-portable-decoder.patch` | [JKGiova/moonlight-tvos-pyrowave](https://github.com/JKGiova/moonlight-tvos-pyrowave) `integration/patches/pyrowave-metal-apple5.patch` @ `beb3820` (written for 186f0393), rebased onto a32b05e (one conflict: upstream's new performance-stats code next to the device factory) | MIT (`LICENSE.JKGiova`) |
 | `pyrowave_decoder_backend.h` | same repo, `native/apple/pyrowave_decoder_backend.h` | MIT |
 | `pyrowave_apple5_msl.h`, `wavelet_dequant_apple5.metal` | same repo, `native/apple/PyroWaveApple5Source.h` (embeds the `.metal` source verbatim; derived from 186f0393's dequant shader, which a32b05e's Metal port still uses unchanged) | MIT, derived from PyroWave |
-| `patches/0002-metal-decoder-reject-short-block.patch` | ours: the Vulkan patch 0003 fix for the Metal bitstream parser (the zero-length duplicate-block spin is still in upstream master) | MIT (as PyroWave) |
 | `pyrowave_metal_bridge.{h,mm}` | ours: the only symbols the app links against | GPL-3.0 (app) |
 
 ## Apple5 (A12) support

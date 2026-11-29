@@ -1,5 +1,16 @@
 # PyroWave codec build
 
-`BuildScripts/prepare-pyrowave.sh` (run by the *Prepare PyroWave* build phase of both app targets) retrieves the pinned PyroWave, Granite, volk, and Vulkan-Headers archives. The PyroWave revision must match the `PYROWAVE_BITSTREAM_ID` advertised by moonlight-common-c and the streaming host.
+The PyroWave codec, its pin and patch set, the framing parser (with the host resolution cap and
+the negotiated LZ4 group path) and the link policy come from the shared client stack
+[alantian/moonlight-pyrowave](https://github.com/alantian/moonlight-pyrowave), checked out as the
+`ThirdParty/moonlight-pyrowave` submodule (branch `vibe`); the same commit is built by moonlight-qt.
+Its `codec/src` is the committed, patched codec tree (pin and patches in `codec/VENDOR.txt`), so
+the build downloads nothing but MoltenVK.
 
-The patches in this directory are from [Nonary's Moonlight Qt port](https://github.com/Nonary/moonlight-qt/tree/41784d6c09c79f0cf03aea57dcb3a7262916f47e/pyrowave/patches). They preserve the tested codec behavior, including the Darwin timer and MoltenVK subgroup support. The build applies them to the upstream codec source in `Build/PyroWave/source`.
+`BuildScripts/prepare-pyrowave.sh` (run by the *Prepare PyroWave* build phase of both app
+targets) calls the shared `build/xcode-run-script.sh`, which builds
+`Build/PyroWave/<sdk>/libpyrowave.a` (Vulkan codec + framing core) and
+`Build/PyroWave/<sdk>/libpyrowave-metal.a` (native Metal decoder, with the iOS-only pieces in
+`metal/` here), and fetches the sha256-pinned static MoltenVK (iOS-only, so the pin stays here).
+The codec revision must decode the bitstream advertised by moonlight-common-c's
+`PYROWAVE_BITSTREAM_ID` and the host (pyrowave bitstream v1).

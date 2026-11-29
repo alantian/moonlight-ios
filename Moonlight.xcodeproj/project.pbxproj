@@ -285,7 +285,6 @@
 		0A155B2BDD59595B0758D963 /* PyroWaveLinkCalibrator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveLinkCalibrator.h; sourceTree = "<group>"; };
 		AFD775C81433617905BA72BB /* PyroWaveUdpProbe.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveUdpProbe.mm; sourceTree = "<group>"; };
 		CA837E46CE6DB3089CFE186A /* PyroWaveUdpProbe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveUdpProbe.h; sourceTree = "<group>"; };
-		9BDE962EE58A2410124B7342 /* pyrowavelinkpolicy.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = pyrowavelinkpolicy.h; sourceTree = "<group>"; };
 		FB89461119F646E200339C8A /* MDNSManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MDNSManager.h; sourceTree = "<group>"; };
 		FB89461219F646E200339C8A /* MDNSManager.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MDNSManager.m; sourceTree = "<group>"; };
 		FB89461319F646E200339C8A /* PairManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PairManager.h; sourceTree = "<group>"; };
@@ -668,7 +667,6 @@
 				0A155B2BDD59595B0758D963 /* PyroWaveLinkCalibrator.h */,
 				8CD2DC02B41B9EC740B6199A /* PyroWaveLinkCalibrator.mm */,
 				CA837E46CE6DB3089CFE186A /* PyroWaveUdpProbe.h */,
-				9BDE962EE58A2410124B7342 /* pyrowavelinkpolicy.h */,
 				AFD775C81433617905BA72BB /* PyroWaveUdpProbe.mm */,
 				FB9AFD351A7E02DB00872C98 /* HttpRequest.h */,
 				FB9AFD361A7E02DB00872C98 /* HttpRequest.m */,
@@ -885,7 +883,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
+			shellScript = "# Builds Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal}.a from the shared ThirdParty/moonlight-pyrowave\n# submodule (no downloads) and fetches the sha-pinned MoltenVK. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 		8D1C2B3A4F5E6D7C8B9A0F1E /* Prepare PyroWave */ = {
@@ -905,7 +903,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
+			shellScript = "# Builds Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal}.a from the shared ThirdParty/moonlight-pyrowave\n# submodule (no downloads) and fetches the sha-pinned MoltenVK. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -1086,9 +1084,10 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
-					"$(PROJECT_DIR)/Build/PyroWave/source",
-					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
-					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
+					"$(PROJECT_DIR)/Build/PyroWave/metal",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
@@ -1162,9 +1161,10 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
-					"$(PROJECT_DIR)/Build/PyroWave/source",
-					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
-					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
+					"$(PROJECT_DIR)/Build/PyroWave/metal",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
@@ -1350,9 +1350,10 @@
 					"$(inherited)",
 					/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include,
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
-					"$(PROJECT_DIR)/Build/PyroWave/source",
-					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
-					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
+					"$(PROJECT_DIR)/Build/PyroWave/metal",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
@@ -1421,9 +1422,10 @@
 					"$(inherited)",
 					/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include,
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
-					"$(PROJECT_DIR)/Build/PyroWave/source",
-					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
-					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
+					"$(PROJECT_DIR)/Build/PyroWave/metal",
+					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",

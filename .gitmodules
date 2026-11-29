@@ -4,3 +4,7 @@
 [submodule "X1Kit"]
 	path = X1Kit
 	url = https://github.com/cgutman/X1Kit.git
+[submodule "ThirdParty/moonlight-pyrowave"]
+	path = ThirdParty/moonlight-pyrowave
+	url = https://github.com/alantian/moonlight-pyrowave.git
+	branch = vibe
