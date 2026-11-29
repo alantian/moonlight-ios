@@ -20,8 +20,9 @@
 
 // Vibeshine applist extensions (in memory only; nil on other hosts).
 // artVersion changes whenever the host's cover art changes.
-@property (nullable, nonatomic, retain) NSString *uuid;
-@property (nullable, nonatomic, retain) NSString *artVersion;
+// atomic: written on the main thread (app list refresh), read by AppAssetRetriever operations
+@property (nullable, atomic, copy) NSString *uuid;
+@property (nullable, atomic, copy) NSString *artVersion;
 
 NS_ASSUME_NONNULL_BEGIN
 

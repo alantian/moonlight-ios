@@ -1091,8 +1091,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     }
     
     if (!streamConfig.multiController) {
-        // Everything is reported as gamepad 1, so only flag it if the first pad is a PlayStation one
-        mask &= 0x1;
+        // Every pad is reported as gamepad 1 (LiSendMultiControllerEvent index 0), so flag it if
+        // any attached pad is a PlayStation one, as Qt does
+        mask = mask ? 0x1 : 0;
     }
     
     return mask;
