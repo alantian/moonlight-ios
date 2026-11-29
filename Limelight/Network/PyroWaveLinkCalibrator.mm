@@ -148,7 +148,7 @@ int wiredLinkMbps(NSString* host, unsigned short port)
         NSString* message;
         try {
             if (host.pairState != PairStatePaired || host.serverCert == nil || hostUuid.length == 0 || hostAddress.length == 0) {
-                fail(@"Pair with this host before calibrating PyroWave.");
+                fail(@"Choose an idle, online, paired host with PyroWave calibration support.");
             }
             if (fps < 10 || fps > 240) fail(@"Choose a valid frame rate first.");
             HttpManager* http = [[HttpManager alloc] initWithHost:host];
@@ -156,6 +156,12 @@ int wiredLinkMbps(NSString* host, unsigned short port)
             [http executeRequestSynchronously:[HttpRequest requestForResponse:serverInfo withUrlRequest:[http newServerInfoRequest:false]]];
             if (![serverInfo isStatusOk]) {
                 fail([NSString stringWithFormat:@"Could not reach %@: %@", hostName, serverInfo.statusMessage ?: @"no response"]);
+            }
+            // A running stream would compete with the probe and skew every measurement.
+            NSString* hostState = [[serverInfo getStringTag:TAG_STATE] trim];
+            NSString* currentGame = [[serverInfo getStringTag:TAG_CURRENT_GAME] trim];
+            if ([hostState hasSuffix:@"_SERVER_BUSY"] && currentGame.length > 0 && ![currentGame isEqualToString:@"0"]) {
+                fail(@"The host is busy. Finish the active stream before calibrating.");
             }
             // Never probe a host that does not explicitly offer every feature used here.
             if (![serverInfo isPyroWaveAdvertised]) fail(@"This host does not support PyroWave.");

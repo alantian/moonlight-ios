@@ -82,6 +82,12 @@
     parentHost.pairState = [NSNumber numberWithInt:self.pairState];
 }
 
+- (BOOL) canCalibratePyroWave {
+    NSString* currentGame = self.currentGame;
+    return self.state == StateOnline && self.pairState == PairStatePaired && self.pyroWaveCalibrationSupported &&
+           (currentGame.length == 0 || [currentGame isEqualToString:@"0"]);
+}
+
 - (NSComparisonResult)compareName:(TemporaryHost *)other {
     return [self.name caseInsensitiveCompare:other.name];
 }

@@ -17,7 +17,7 @@
 
 - (instancetype) initWithHost:(TemporaryHost*)host;
 
-// Runs in the background (tens of seconds). Probes only a paired host whose fresh
+// Runs in the background (tens of seconds). Probes only a paired, idle host whose fresh
 // serverinfo advertises PyroWave, PyroWaveUdpProbeVersion=1, PyroWaveWireBudgetVersion=1
 // and PyroWaveUdpProbeBurstVersion=1. progress and completion run on the main queue;
 // saved is YES when a pace was stored for the host.

@@ -500,9 +500,9 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
-        // Vibeshine PyroWave link calibration: only for hosts advertising PyroWave unambiguously and the
-        // UDP probe versions the calibrator needs (the calibrator re-checks a fresh serverinfo anyway)
-        if (host.pyroWaveCalibrationSupported) {
+        // Vibeshine PyroWave link calibration: only for idle hosts advertising PyroWave unambiguously and
+        // the UDP probe versions the calibrator needs (the calibrator re-checks a fresh serverinfo anyway)
+        if ([host canCalibratePyroWave]) {
             [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Calibrate PyroWave Link" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
                 [PyroWaveCalibrationAlert presentForHost:host from:[self activeViewController]];
             }]];

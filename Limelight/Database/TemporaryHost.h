@@ -42,6 +42,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (id) initFromHost:(Host*)host;
 
+// Online, paired, idle (no stream running) and advertising PyroWave plus the calibration protocol,
+// as Nonary moonlight-qt NvComputer::canCalibratePyroWave()
+- (BOOL) canCalibratePyroWave;
+
 - (NSComparisonResult)compareName:(TemporaryHost *)other;
 
 - (void) propagateChangesToParent:(Host*)host;
