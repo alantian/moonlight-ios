@@ -32,6 +32,7 @@
 @property (atomic) BOOL virtualDisplayHdrCapable;
 // The host advertised paired-client sleep and allows this device to use it
 @property (atomic)                   BOOL canSleep;
+@property (atomic)                   BOOL pyroWaveCalibrationSupported;
 
 NS_ASSUME_NONNULL_BEGIN
 

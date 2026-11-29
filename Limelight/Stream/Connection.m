@@ -532,6 +532,8 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
         _streamConfig.colorSpace = COLORSPACE_REC_709;
         _streamConfig.colorRange = COLOR_RANGE_LIMITED;
+        // x-ss-video[0].pyrowavePaceMbps; hosts without pace support ignore it.
+        _streamConfig.pyrowavePaceMbps = MAX(0, config.pyroWavePaceMbps);
     }
     
     // Since we require iOS 12 or above, we're guaranteed to be running
@@ -591,7 +593,8 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     if ((_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
         _streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
         _streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(_hostString, _rtspSessionUrl);
-        Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps", _streamConfig.pyrowaveLinkMbps);
+        Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps, calibrated pace %d Mbps",
+            _streamConfig.pyrowaveLinkMbps, _streamConfig.pyrowavePaceMbps);
     }
     [initLock lock];
     LiStartConnection(&_serverInfo,

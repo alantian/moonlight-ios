@@ -337,6 +337,20 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [self createRequestFromString:urlString timeout:(fastFail ? SHORT_TIMEOUT_SEC : NORMAL_TIMEOUT_SEC)];
 }
 
+- (NSURLRequest*) newPyroWaveUdpProbeRequestToAddress:(NSString*)addressLiteral query:(NSString*)query {
+    if (_serverCert == nil || ![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    NSNumber* httpsPort = [NSURL URLWithString:_baseHTTPSURL].port;
+    if (httpsPort == nil) {
+        return nil;
+    }
+    NSString* host = [addressLiteral containsString:@":"] ? [NSString stringWithFormat:@"[%@]", [addressLiteral stringByReplacingOccurrencesOfString:@"%" withString:@"%25"]] : addressLiteral;
+    NSString* urlString = [NSString stringWithFormat:@"https://%@:%u/pyrowave-udp-probe?uniqueid=%@&%@",
+                           host, httpsPort.unsignedShortValue, _uniqueId, query];
+    return [self createRequestFromString:urlString timeout:6];
+}
+
 - (NSURLRequest *)newHttpServerInfoRequest:(bool)fastFail {
     NSString* urlString = [NSString stringWithFormat:@"%@/serverinfo", _baseHTTPURL];
     return [self createRequestFromString:urlString timeout:(fastFail ? SHORT_TIMEOUT_SEC : NORMAL_TIMEOUT_SEC)];

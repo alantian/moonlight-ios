@@ -50,6 +50,10 @@ Settings and paired PCs are kept across refreshes and updates.
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
+- **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
+  [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
+  at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
+  hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own.
 - **Vibeshine canary client items:** an RTSP 400 during the handshake on a non-GFE host adds a hint that the
   host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
   stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts

@@ -38,6 +38,9 @@
 - (NSURLRequest*) newServerInfoRequest:(bool)fastFail;
 - (NSURLRequest*) newHttpServerInfoRequest:(bool)fastFail;
 - (NSURLRequest*) newHttpServerInfoRequest;
+// Vibeshine GET /pyrowave-udp-probe on the paired HTTPS port, addressed to the literal
+// address the UDP receiver resolved (nil without a pinned certificate).
+- (NSURLRequest*) newPyroWaveUdpProbeRequestToAddress:(NSString*)addressLiteral query:(NSString*)query;
 - (NSURLRequest*) newLaunchOrResumeRequest:(NSString*)verb config:(StreamConfiguration*)config;
 - (NSURLRequest*) newQuitAppRequest;
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString*)appId;

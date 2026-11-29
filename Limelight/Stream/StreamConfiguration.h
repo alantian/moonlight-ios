@@ -30,6 +30,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int bitRate;
 @property int pyroWaveBitrate;
 @property BOOL pyroWaveHoldLastFrame;
+@property int pyroWavePaceMbps; // calibrated frame pace for this host; 0 = host default
 @property int riKeyId;
 @property NSData* riKey;
 @property int gamepadMask;

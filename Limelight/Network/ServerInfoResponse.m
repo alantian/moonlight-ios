@@ -116,6 +116,13 @@
     host.canSleep = [[[self getStringTag:@"PowerActionVersion"] trim] intValue] == 1 &&
                     [[[self getStringTag:@"SleepSupported"] trim] intValue] == 1 &&
                     [[[self getStringTag:@"SleepAllowed"] trim] intValue] == 1;
+
+    // PyroWave link calibration: SCM_PYROWAVE alone is SCM_MPEG2 on stock Sunshine, so require the
+    // unambiguous advertisement plus the probe versions PyroWaveLinkCalibrator needs
+    host.pyroWaveCalibrationSupported = [self isPyroWaveAdvertised] &&
+                    [[[self getStringTag:@"PyroWaveUdpProbeVersion"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"PyroWaveWireBudgetVersion"] trim] intValue] == 1 &&
+                    [[[self getStringTag:@"PyroWaveUdpProbeBurstVersion"] trim] intValue] == 1;
 }
 
 - (NSString*) frameLimiterDescription {

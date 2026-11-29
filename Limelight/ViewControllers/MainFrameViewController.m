@@ -26,6 +26,8 @@
 #import "TemporaryApp.h"
 #import "IdManager.h"
 #import "ConnectionHelper.h"
+#import "PyroWaveCalibrationAlert.h"
+#import "PyroWaveLinkCalibrator.h"
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
@@ -498,6 +500,13 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
+        // Vibeshine PyroWave link calibration: only for hosts advertising PyroWave unambiguously and the
+        // UDP probe versions the calibrator needs (the calibrator re-checks a fresh serverinfo anyway)
+        if (host.pyroWaveCalibrationSupported) {
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Calibrate PyroWave Link" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                [PyroWaveCalibrationAlert presentForHost:host from:[self activeViewController]];
+            }]];
+        }
 
         // Vibeshine power actions: only when serverinfo advertises v1 and this device may use it
         if (host.canSleep) {
@@ -772,6 +781,8 @@ static NSMutableSet* hostList;
         // StreamManager switches to PyroWave only if the host advertises it
         _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
         _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
+        // Only a pace calibrated against this host (Calibrate PyroWave Link); 0 is not sent.
+        _streamConfig.pyroWavePaceMbps = [PyroWaveLinkCalibrator calibratedPaceMbpsForHost:app.host.uuid];
     }
     // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)
     switch (streamSettings.virtualDisplayMode) {
