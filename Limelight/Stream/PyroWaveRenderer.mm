@@ -1,4 +1,4 @@
-// Uses Moonlight Qt's PyroWave packet framing and decoder. Decodes with the native Metal
+// Uses the shared PyroWave framing parser (ThirdParty/moonlight-pyrowave core/, as Moonlight Qt). Decodes with the native Metal
 // decoder (PyroWaveMetalDecoder.mm) when it is available, else with the Vulkan codec on
 // MoltenVK (below, 8-bit 4:2:0 only, CPU readback).
 #import "PyroWaveRenderer.h"
@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #if defined(__aarch64__)
@@ -22,6 +24,9 @@
 namespace {
 constexpr unsigned kFrameContexts = 4;
 constexpr CFTimeInterval kMaxHoldDuration = 0.1;
+// Consecutive frames whose sequence header announces the same other geometry before the
+// decoder is rebuilt for it (as Moonlight Qt), so one corrupt header cannot trigger it.
+constexpr unsigned kGeometryConfirmFrames = 3;
 
 // The Vulkan codec on MoltenVK: decodes into CPU memory and copies into an NV12 buffer.
 class VulkanBackend final : public PyroWaveBackend {
@@ -224,7 +229,7 @@ public:
     }
 };
 
-// Reassembles a frame's packets (Moonlight Qt framing), decodes it with the backend and
+// Reassembles a frame's packets (shared framing parser), decodes it with the backend and
 // wraps the result for AVSampleBufferDisplayLayer with this frame's colour tags.
 struct Decoder {
     PyroWaveFraming::StreamGeometry geometry {};
@@ -234,6 +239,17 @@ struct Decoder {
     std::unique_ptr<PyroWaveBackend> backend;
     CMVideoFormatDescriptionRef format = nullptr;
     CFTimeInterval lastCompleteFrameTime = 0;
+    // Independent LZ4 detail groups (PyroWaveCompressionVersion): only valid once negotiated,
+    // which this client does not do yet, so the parser rejects them like before.
+    bool allowCompression = false;
+
+    // Host resolution cap (e.g. Sunshine's max_stream_resolution): the host may stream a
+    // smaller size than negotiated. Rebuild the backend for it, with the same backend kind.
+    PyroWaveFraming::StreamGeometry negotiated {};
+    std::function<std::unique_ptr<PyroWaveBackend>(int width, int height)> createBackend;
+    PyroWaveFraming::StreamGeometry pendingGeometry {};
+    unsigned pendingGeometryFrames = 0;
+    bool geometryUnsupported = false;
 
     ~Decoder()
     {
@@ -262,15 +278,69 @@ struct Decoder {
         return offset == data.size();
     }
 
+    // Called with a frame whose sequence header announced another geometry. True once the
+    // backend was rebuilt for it; logs once and gives up for this stream when it can't be.
+    bool followGeometryChange()
+    {
+        const PyroWaveFraming::StreamGeometry announced = parsed.announcedGeometry;
+        if (pendingGeometryFrames != 0 && announced.width == pendingGeometry.width &&
+            announced.height == pendingGeometry.height && announced.chroma444 == pendingGeometry.chroma444) {
+            ++pendingGeometryFrames;
+        } else {
+            pendingGeometry = announced;
+            pendingGeometryFrames = 1;
+        }
+        if (pendingGeometryFrames < kGeometryConfirmFrames) return false;
+        pendingGeometryFrames = 0;
+
+        const std::string size = std::to_string(announced.width) + "x" + std::to_string(announced.height);
+        const std::string requested = std::to_string(negotiated.width) + "x" + std::to_string(negotiated.height);
+        std::string unsupported;
+        if (announced.chroma444 != negotiated.chroma444) {
+            unsupported = std::string("the host sends ") + (announced.chroma444 ? "4:4:4" : "4:2:0") +
+                          " but " + (negotiated.chroma444 ? "4:4:4" : "4:2:0") + " was negotiated";
+        } else if (announced.width > negotiated.width || announced.height > negotiated.height) {
+            unsupported = "the host sends " + size + ", larger than the negotiated " + requested;
+        } else if (announced.width <= 0 || announced.height <= 0 ||
+                   announced.width > PyroWaveFraming::k_MaxExtent || announced.height > PyroWaveFraming::k_MaxExtent ||
+                   (!announced.chroma444 && ((announced.width | announced.height) & 1))) {
+            unsupported = "the host sends " + size + ", which PyroWave 4:2:0 cannot decode";
+        } else {
+            auto resized = createBackend ? createBackend(announced.width, announced.height) : nullptr;
+            if (resized) {
+                Log(LOG_W, @"PyroWave: the host streams %s instead of the negotiated %s (host-side resolution cap "
+                    "such as Sunshine's max_stream_resolution); decoding at the host's size and scaling to the screen",
+                    size.c_str(), requested.c_str());
+                backend = std::move(resized);
+                geometry = announced;
+                return true;
+            }
+            unsupported = "the host sends " + size + " instead of the negotiated " + requested +
+                          ", and the decoder could not be recreated at that size";
+        }
+        Log(LOG_E, @"PyroWave: %s; no video can be shown for this stream", unsupported.c_str());
+        geometryUnsupported = true;
+        return false;
+    }
+
     CMSampleBufferRef decode(PDECODE_UNIT unit, bool hasMissingPackets, NSData* mastering, NSData* contentLight)
     {
+        if (geometryUnsupported) return nullptr;
         std::string error;
-        if (!PyroWaveFraming::parse(data.data(), data.size(), segments, unit->pyrowaveCriticalPackets, geometry, parsed, error) ||
-            (parsed.partial && !parsed.coarseLevelIntact)) return nullptr;
+        if (!PyroWaveFraming::parse(data.data(), data.size(), segments, unit->pyrowaveCriticalPackets, geometry,
+                                    parsed, error, allowCompression)) {
+            if (!parsed.geometryMismatch || !followGeometryChange() ||
+                !PyroWaveFraming::parse(data.data(), data.size(), segments, unit->pyrowaveCriticalPackets, geometry,
+                                        parsed, error, allowCompression)) return nullptr;
+        }
+        pendingGeometryFrames = 0;
+        if (parsed.partial && !parsed.coarseLevelIntact) return nullptr;
 
         backend->clear();
         for (const auto& span : parsed.spans) {
-            if (!backend->pushPacket(data.data() + span.offset, span.size)) return nullptr;
+            // Expanded LZ4 groups live in the parser's buffer, everything else in the wire data.
+            const uint8_t* base = span.expanded ? parsed.expanded.data() : data.data();
+            if (!backend->pushPacket(base + span.offset, span.size)) return nullptr;
         }
         if (!backend->isReady(parsed.partial)) return nullptr;
 
@@ -377,19 +447,34 @@ struct Decoder {
     if (!(videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) || !(videoFormat & [self supportedVideoFormats])) return NO;
     const bool chroma444 = (videoFormat & VIDEO_FORMAT_MASK_YUV444) != 0;
     const bool tenBit = (videoFormat & VIDEO_FORMAT_MASK_10BIT) != 0;
+    auto createVulkan = [](int w, int h) -> std::unique_ptr<PyroWaveBackend> {
+        auto vulkan = std::make_unique<VulkanBackend>();
+        if (!vulkan->initialize(w, h)) return nullptr;
+        return vulkan;
+    };
+    _decoder->createBackend = nullptr;
     if (_metal) {
         _decoder->backend = PyroWaveMetalCreateBackend(_metal, width, height, chroma444, tenBit);
-        if (!_decoder->backend && videoFormat == VIDEO_FORMAT_PYROWAVE) {
+        if (_decoder->backend) {
+            auto metal = _metal;
+            _decoder->createBackend = [metal, chroma444, tenBit](int w, int h) {
+                return PyroWaveMetalCreateBackend(metal, w, h, chroma444, tenBit);
+            };
+        } else if (videoFormat == VIDEO_FORMAT_PYROWAVE) {
             // Keep the stream: the Vulkan codec handles 8-bit 4:2:0
             Log(LOG_W, @"PyroWave Metal decoder failed for %dx%d; trying Vulkan via MoltenVK", width, height);
-            auto vulkan = std::make_unique<VulkanBackend>();
-            if (vulkan->initialize(width, height)) _decoder->backend = std::move(vulkan);
+            _decoder->backend = createVulkan(width, height);
+            if (_decoder->backend) _decoder->createBackend = createVulkan;
         }
     } else if (_vulkan && videoFormat == VIDEO_FORMAT_PYROWAVE && width == _width && height == _height) {
         _decoder->backend = std::move(_vulkan);
+        _decoder->createBackend = createVulkan;
     }
     if (!_decoder->backend) return NO;
     _decoder->geometry = {width, height, chroma444};
+    _decoder->negotiated = _decoder->geometry;
+    _decoder->pendingGeometryFrames = 0;
+    _decoder->geometryUnsupported = false;
     Log(LOG_I, @"PyroWave stream %dx%d %s %s using %s", width, height, tenBit ? "10-bit" : "8-bit",
         chroma444 ? "4:4:4" : "4:2:0", _decoder->backend->name());
     return YES;
