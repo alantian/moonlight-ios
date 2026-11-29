@@ -8,6 +8,7 @@
 
 #import "SettingsViewController.h"
 #import "TemporarySettings.h"
+#import "RumbleShaper.h"
 #import "DataManager.h"
 
 #import <VideoToolbox/VideoToolbox.h>
@@ -32,6 +33,9 @@
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
     UISegmentedControl* _autoReconnectSelector;
+    UISegmentedControl* _rumbleFeelSelector;
+    UILabel* _rumbleIntensityLabel;
+    UISlider* _rumbleIntensitySlider;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -470,6 +474,25 @@ BOOL isCustomResolution(CGSize res) {
     [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
     _vibeNextY += 24;
     
+    // Same names, values and wording as our Android client (after DELOS)
+    [self addVibeLabel:@"Rumble feel" bold:YES];
+    _rumbleFeelSelector = [self addVibeSegmentedControl:@[@"Original", @"Haptic"] selected:[RUMBLE_FEEL_HAPTIC isEqualToString:currentSettings.rumbleFeel] ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"How game rumble feels on the controller. Original plays it as the host sends it. Haptic lifts quiet detail and preserves short transients for a crisp, DualSense-like feel." bold:NO];
+    _vibeNextY += 8;
+    
+    _rumbleIntensityLabel = [self addVibeLabel:@"" bold:YES];
+    _rumbleIntensitySlider = [[UISlider alloc] init];
+    _rumbleIntensitySlider.minimumValue = RUMBLE_INTENSITY_MIN;
+    _rumbleIntensitySlider.maximumValue = RUMBLE_INTENSITY_MAX;
+    _rumbleIntensitySlider.value = currentSettings.controllerRumbleIntensity;
+    [_rumbleIntensitySlider addTarget:self action:@selector(rumbleIntensityMoved) forControlEvents:UIControlEventValueChanged];
+    [self addVibeControl:_rumbleIntensitySlider height:30];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Scales controller and trigger rumble after Rumble feel. 100% is original strength; 0% turns it off." bold:NO];
+    _vibeNextY += 24;
+    [self updateRumbleIntensityText];
+    
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
     
@@ -523,6 +546,21 @@ BOOL isCustomResolution(CGSize res) {
     return (int)(lroundf(_virtualDisplayScaleSlider.value / 5.f) * 5);
 }
 
+- (int) getChosenRumbleIntensity {
+    // Snap to 5% steps
+    return (int)(lroundf(_rumbleIntensitySlider.value / RUMBLE_INTENSITY_STEP) * RUMBLE_INTENSITY_STEP);
+}
+
+- (void) updateRumbleIntensityText {
+    _rumbleIntensityLabel.text = [NSString stringWithFormat:@"Controller rumble intensity: %d%%", [self getChosenRumbleIntensity]];
+}
+
+- (void) rumbleIntensityMoved {
+    _rumbleIntensitySlider.value = [self getChosenRumbleIntensity];
+    [self updateRumbleIntensityText];
+    [self saveVibeshineSettings];
+}
+
 - (void) updateVirtualDisplayScaleText {
     int scale = [self getChosenVirtualDisplayScale];
     _virtualDisplayScaleLabel.text = scale == 100 ? @"Host Display Scale: 100% (Default)" : [NSString stringWithFormat:@"Host Display Scale: %d%%", scale];
@@ -568,6 +606,8 @@ BOOL isCustomResolution(CGSize res) {
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
+    [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
+    [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (clientName.length > 0) {

@@ -62,6 +62,10 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) BOOL clientVrrRequested;
 // Reconnect (/resume) after a dropped connection or after returning from the background
 @property (nonatomic) BOOL autoReconnect;
+// Rumble feel (RUMBLE_FEEL_ORIGINAL = stock, or RUMBLE_FEEL_HAPTIC) and controller rumble
+// intensity (percent, 0-200; 100 = stock), NSUserDefaults keys shared with our Android client
+@property (nonatomic, retain) NSString * rumbleFeel;
+@property (nonatomic) int controllerRumbleIntensity;
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;
