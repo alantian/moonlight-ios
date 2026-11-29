@@ -28,12 +28,17 @@ typedef struct {
     int captureLatencySamples;
     uint32_t captureLatencyUs[CAPTURE_LATENCY_MAX_SAMPLES];
     uint32_t captureClockUncertaintyUs;
+    uint64_t receivedBytes;
+    uint64_t totalQueueDelayUs;
+    int framesWithQueueDelay;
 } video_stats_t;
 
 @interface Connection : NSOperation <NSStreamDelegate>
 
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks;
 -(void) terminate;
+// Stops the connection once; completion runs on the main queue after LiStopConnection() returned
+-(void) terminateWithCompletion:(dispatch_block_t)completion;
 -(void) main;
 -(BOOL) getVideoStats:(video_stats_t*)stats;
 -(NSString*) getActiveCodecName;

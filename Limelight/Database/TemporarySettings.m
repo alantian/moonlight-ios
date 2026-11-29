@@ -114,6 +114,9 @@
 - (void) readVibeshineSettings {
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     
+    [defaults registerDefaults:@{ PREF_AUTO_RECONNECT: @YES }];
+    self.autoReconnect = [defaults boolForKey:PREF_AUTO_RECONNECT];
+    
     NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;
     

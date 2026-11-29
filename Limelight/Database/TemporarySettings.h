@@ -15,6 +15,8 @@
 #define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
 #define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
 #define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
+// Not host specific; same name and default (on) as our Qt client's autoReconnect
+#define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
 
 typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
@@ -55,6 +57,8 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) int virtualDisplayScale;
 @property (nonatomic, retain) NSString * clientName; // override or device name
 @property (nonatomic) BOOL clientVrrRequested;
+// Reconnect (/resume) after a dropped connection or after returning from the background
+@property (nonatomic) BOOL autoReconnect;
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;
