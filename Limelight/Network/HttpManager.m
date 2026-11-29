@@ -457,7 +457,9 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
                            !config.multiController ? 1 : 0,
                            LiGetLaunchUrlQueryParameters(),
                            [self vibeshineLaunchParameters:config]];
-    Log(LOG_I, @"Requesting: %@", urlString);
+    // Don't log the session key or the client's unique ID
+    NSRegularExpression* secretParams = [NSRegularExpression regularExpressionWithPattern:@"\\b(uniqueid|rikey|rikeyid)=[^&]*" options:0 error:nil];
+    Log(LOG_I, @"Requesting: %@", [secretParams stringByReplacingMatchesInString:urlString options:0 range:NSMakeRange(0, urlString.length) withTemplate:@"$1=REDACTED"]);
     // This blocks while the app is launching
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
 }
