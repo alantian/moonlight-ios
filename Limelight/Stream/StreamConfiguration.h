@@ -46,5 +46,6 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int virtualDisplayScale; // percent; 0 or 100 = not sent
 @property NSString* clientName;    // sent as clientName when non-empty
 @property BOOL clientVrrRequested;
+@property int playStationGamepadMask; // psmap; 0 = not sent
 
 @end

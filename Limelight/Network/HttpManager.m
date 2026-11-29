@@ -305,6 +305,11 @@
         [params appendString:@"&clientVrrRequested=1"];
     }
     
+    // PlayStation-controller hint (Vibeshine); ignored by other hosts
+    if (config.playStationGamepadMask != 0) {
+        [params appendFormat:@"&psmap=%d", config.playStationGamepadMask];
+    }
+    
     return params;
 }
 
