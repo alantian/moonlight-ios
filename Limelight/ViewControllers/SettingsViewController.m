@@ -23,6 +23,7 @@
     UILabel* _virtualDisplayScaleLabel;
     UISlider* _virtualDisplayScaleSlider;
     UITextField* _clientNameField;
+    UISegmentedControl* _clientVrrSelector;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -378,6 +379,11 @@ BOOL isCustomResolution(CGSize res) {
     _vibeNextY -= 12;
     [self addVibeLabel:@"Name shown by the host for this device's sessions and virtual displays. Leave empty to use the device name." bold:NO];
     _vibeNextY += 8;
+    
+    [self addVibeLabel:@"Request VRR Capture" bold:YES];
+    _clientVrrSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.clientVrrRequested ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"Ask the host to capture its virtual display with variable-refresh timing for lower latency (Vibeshine). Best on ProMotion displays." bold:NO];
 }
 
 - (int) getChosenVirtualDisplayScale {
@@ -427,6 +433,8 @@ BOOL isCustomResolution(CGSize res) {
     }
     [defaults setInteger:vdMode forKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+    
+    [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (clientName.length > 0) {

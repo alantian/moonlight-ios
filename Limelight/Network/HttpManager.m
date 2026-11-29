@@ -299,6 +299,12 @@
         [params appendFormat:@"&clientName=%@", clientName];
     }
     
+    // Asks VRR-aware hosts (Vibeshine) to capture their virtual display with minimal
+    // queueing; opt-in only. Other hosts ignore unknown launch parameters.
+    if (config.clientVrrRequested) {
+        [params appendString:@"&clientVrrRequested=1"];
+    }
+    
     return params;
 }
 

@@ -105,6 +105,13 @@
     
     NSString* clientName = [[defaults stringForKey:VIBE_PREF_CLIENT_NAME] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     self.clientName = clientName.length > 0 ? clientName : [TemporarySettings defaultClientName];
+    
+#if TARGET_OS_TV
+    // Apple TV output has no variable refresh, so the option isn't offered there
+    self.clientVrrRequested = NO;
+#else
+    self.clientVrrRequested = [defaults boolForKey:VIBE_PREF_CLIENT_VRR];
+#endif
 }
 
 + (NSString*) defaultClientName {

@@ -13,6 +13,7 @@
 #define VIBE_PREF_VIRTUAL_DISPLAY_MODE  @"virtualDisplayMode"   // VirtualDisplayMode
 #define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
 #define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
+#define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
 
 typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
@@ -49,6 +50,7 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) VirtualDisplayMode virtualDisplayMode;
 @property (nonatomic) int virtualDisplayScale;
 @property (nonatomic, retain) NSString * clientName; // override or device name
+@property (nonatomic) BOOL clientVrrRequested;
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;

@@ -676,6 +676,7 @@ static NSMutableSet* hostList;
     }
     _streamConfig.virtualDisplayScale = streamSettings.virtualDisplayScale;
     _streamConfig.clientName = streamSettings.clientName;
+    _streamConfig.clientVrrRequested = streamSettings.clientVrrRequested;
     
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
