@@ -600,7 +600,7 @@ static NSMutableSet* hostList;
             
             NSString* title = @"Sleep Failed";
             NSString* message;
-            if (capabilities.httpStatus != 200 || ![capabilitiesXml isStatusOk] || token.length == 0) {
+            if (capabilities.httpStatus != 200 || ![capabilitiesXml isStatusOk]) {
                 if (capabilities.httpStatus == 401 || capabilities.httpStatus == 403) {
                     message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
                 }
@@ -611,7 +611,15 @@ static NSMutableSet* hostList;
                     message = [NSString stringWithFormat:@"The PC refused the request (HTTP %ld).", (long)capabilities.httpStatus];
                 }
             }
-            else if ([[[capabilitiesXml getStringTag:@"SleepAvailable"] trim] intValue] != 1) {
+            // Vibeshine answers 200 with these flags when sleep is unsupported, not allowed for this
+            // device, or the PC is busy (SleepAvailable=0 and an empty SleepToken)
+            else if ([[[capabilitiesXml getStringTag:@"SleepSupported"] trim] intValue] != 1) {
+                message = @"This PC does not support sleep.";
+            }
+            else if ([[[capabilitiesXml getStringTag:@"SleepAllowed"] trim] intValue] != 1) {
+                message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
+            }
+            else if ([[[capabilitiesXml getStringTag:@"SleepAvailable"] trim] intValue] != 1 || token.length == 0) {
                 message = @"The PC is busy. End the running game and any streams (including Remote Monitor and Remote Input) first.";
             }
             else {

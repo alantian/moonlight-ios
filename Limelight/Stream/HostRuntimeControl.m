@@ -60,8 +60,14 @@ typedef NS_ENUM(int, RuntimeSupport) {
     _serverCert = config.serverCert;
     _queue = dispatch_queue_create("HostRuntimeControl", DISPATCH_QUEUE_SERIAL);
 
+    // GFE gets no requests at all; the runtime bitrate starts from the negotiated stream bitrate
+    // (already the PyroWave bitrate when PyroWave is used), capped at 500 Mbps until the host allows more
+    _isNvidiaServerSoftware = config.isNvidiaServerSoftware;
+    _currentBitrateKbps = _requestedBitrateKbps = config.bitRate;
+    _maxBitrateKbps = LEGACY_MAX_RUNTIME_BITRATE_KBPS;
+
     // Without a pinned certificate there is no paired HTTPS channel
-    _metricsEnabled = config.hostMetricsSupported && _serverCert != nil;
+    _metricsEnabled = config.hostMetricsSupported && _serverCert != nil && !_isNvidiaServerSoftware;
     _metricsStart = _metricsNextPoll = CACurrentMediaTime();
     _metricsBackoff = METRICS_MIN_POLL_INTERVAL_SEC;
     

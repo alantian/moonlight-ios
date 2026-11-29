@@ -594,6 +594,19 @@
     });
 }
 
+// The in-stream menu (runtime bitrate) may still be up when the stream ends; UIKit refuses to
+// present a second controller over it, so close it first or the error alert would be lost.
+- (void) presentAlertDismissingStreamMenu:(UIAlertController*)alert {
+    if (self.presentedViewController != nil) {
+        [self dismissViewControllerAnimated:NO completion:^{
+            [self presentViewController:alert animated:YES completion:nil];
+        }];
+    }
+    else {
+        [self presentViewController:alert animated:YES completion:nil];
+    }
+}
+
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
     
@@ -601,6 +614,8 @@
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
     
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self->_hostRuntime stop];
+        
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         
@@ -669,7 +684,7 @@
         [conTermAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:conTermAlert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:conTermAlert];
     });
 
     [_streamMan stopStream];
@@ -715,7 +730,7 @@
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:alert];
     });
     
     [_streamMan stopStream];
@@ -735,7 +750,7 @@
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:alert];
     });
 }
 
