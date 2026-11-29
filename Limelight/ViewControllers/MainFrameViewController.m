@@ -1405,22 +1405,50 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
     return bare != nil && [bare caseInsensitiveCompare:value] == NSOrderedSame;
 }
 
-// Known host matching the name, UUID or one of its addresses (case-insensitive, as Qt's
-// ComputerSeeker), without any network activity
-- (TemporaryHost*) findHostForDeepLink:(NSString*)value {
+// Paired hosts (pinned server certificate from pairing) matching the link's host,
+// case-insensitively as Qt's ComputerSeeker, without any network activity. Unpaired hosts
+// are never candidates. A UUID match wins over a name match, which wins over an address
+// match; more than one result (distinct UUIDs) means the link is ambiguous.
+- (NSArray<TemporaryHost*>*) findPairedHostsForDeepLink:(NSString*)value {
+    NSMutableArray<TemporaryHost*>* paired = [NSMutableArray array];
     @synchronized(hostList) {
         for (TemporaryHost* host in hostList) {
-            if ([host.name caseInsensitiveCompare:value] == NSOrderedSame ||
-                    [host.uuid caseInsensitiveCompare:value] == NSOrderedSame ||
-                    deepLinkMatchesAddress(host.address, value) ||
-                    deepLinkMatchesAddress(host.localAddress, value) ||
-                    deepLinkMatchesAddress(host.externalAddress, value) ||
-                    deepLinkMatchesAddress(host.ipv6Address, value)) {
-                return host;
+            if (host.serverCert != nil && host.uuid.length > 0) {
+                [paired addObject:host];
             }
         }
     }
-    return nil;
+
+    for (int tier = 0; tier < 3; tier++) {
+        NSMutableDictionary<NSString*, TemporaryHost*>* byUuid = [NSMutableDictionary dictionary];
+        NSMutableArray<TemporaryHost*>* matches = [NSMutableArray array];
+        for (TemporaryHost* host in paired) {
+            BOOL match;
+            switch (tier) {
+                case 0:
+                    match = [host.uuid caseInsensitiveCompare:value] == NSOrderedSame;
+                    break;
+                case 1:
+                    match = host.name != nil && [host.name caseInsensitiveCompare:value] == NSOrderedSame;
+                    break;
+                default:
+                    match = deepLinkMatchesAddress(host.address, value) ||
+                        deepLinkMatchesAddress(host.localAddress, value) ||
+                        deepLinkMatchesAddress(host.externalAddress, value) ||
+                        deepLinkMatchesAddress(host.ipv6Address, value);
+                    break;
+            }
+            NSString* key = host.uuid.lowercaseString;
+            if (match && byUuid[key] == nil) {
+                byUuid[key] = host;
+                [matches addObject:host];
+            }
+        }
+        if (matches.count > 0) {
+            return matches;
+        }
+    }
+    return @[];
 }
 
 - (void) showDeepLinkError:(NSString*)message {
@@ -1429,6 +1457,13 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+}
+
+// A new link replaces any pending one and gets the full retry period
+- (void) deepLinkReceived {
+    _deepLinkRetries = 0;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(handlePendingDeepLink) object:nil];
+    [self handlePendingDeepLink];
 }
 
 - (void) handlePendingDeepLink {
@@ -1449,6 +1484,7 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
             Log(LOG_W, @"Dropping moonlight:// link: the UI stayed busy");
             delegate.pendingDeepLink = nil;
             _deepLinkRetries = 0;
+            [self showDeepLinkError:@"Moonlight was busy, so the link was not opened. Please open it again."];
         }
         return;
     }
@@ -1470,11 +1506,16 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
         return;
     }
 
-    TemporaryHost* host = [self findHostForDeepLink:hostValue];
-    if (host == nil || host.serverCert == nil || host.uuid.length == 0) {
+    NSArray<TemporaryHost*>* candidates = [self findPairedHostsForDeepLink:hostValue];
+    if (candidates.count == 0) {
         [self showDeepLinkError:[NSString stringWithFormat:@"Computer %@ has not been paired. Please open Moonlight to pair before streaming.", hostValue]];
         return;
     }
+    if (candidates.count > 1) {
+        [self showDeepLinkError:[NSString stringWithFormat:@"More than one paired computer matches %@. Use the computer's UUID in the link instead.", hostValue]];
+        return;
+    }
+    TemporaryHost* host = candidates.firstObject;
 
     // A real app (case-insensitive name, as Qt) from the host's saved app list.
     // Vibeshine host controls (Terminate, Disconnect, Remote Input, ...) are never link targets.
@@ -1505,8 +1546,12 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
 // After the user confirmed: refresh serverinfo, re-check pairing, then stream like a tap
 // on the app (asking before quitting another running app)
 - (void) startDeepLinkStream:(TemporaryApp*)app {
-    if ([StreamFrameViewController isStreamActive] || self.navigationController.topViewController != self) {
+    if ([StreamFrameViewController isStreamActive]) {
         [self showDeepLinkError:@"A stream is already running. End it before opening a moonlight:// link."];
+        return;
+    }
+    if (self.navigationController.topViewController != self) {
+        [self showDeepLinkError:@"Moonlight was busy, so the link was not opened. Please open it again."];
         return;
     }
 
@@ -1692,7 +1737,7 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
 
     // moonlight:// links opened while we're already running
     [[NSNotificationCenter defaultCenter] addObserver: self
-                                             selector: @selector(handlePendingDeepLink)
+                                             selector: @selector(deepLinkReceived)
                                                  name: MLDeepLinkReceivedNotification
                                                object: nil];
     
