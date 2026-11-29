@@ -1,0 +1,95 @@
+# Fork-only workflow (alantian/moonlight-ios): builds unsigned IPAs for iPhone/iPad and Apple TV
+# on every push, uploads them as run artifacts, and attaches them to a GitHub Release for vibe
+# tags (v<upstream>-vibe.<n>). Unsigned because there is no Apple Developer account: sideload with
+# AltStore / Sideloadly, which re-sign with your own Apple ID. Upstream's ci.yml (simulator
+# builds) is left untouched. Keep the xcodebuild flags in sync with the workspace's
+# tools/build-ios.sh.
+name: IPA
+
+on:
+  push:
+    branches: [vibe, 'feat/**', 'upstream-fix/**']
+    tags: ['v*-vibe.*']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: IPA (${{ matrix.platform }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: Moonlight
+            sdk: iphoneos
+            platform: iOS
+            ipa: Moonlight-iOS.ipa
+          - scheme: Moonlight TV
+            sdk: appletvos
+            platform: tvOS
+            ipa: Moonlight-tvOS.ipa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Download ${{ matrix.platform }} platform
+        run: xcodebuild -downloadPlatform ${{ matrix.platform }}
+
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive -project Moonlight.xcodeproj -scheme "${{ matrix.scheme }}" \
+            -configuration Release -sdk ${{ matrix.sdk }} -destination "generic/platform=${{ matrix.platform }}" \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          app="$(find "$RUNNER_TEMP/app.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)"
+          test -n "$app"
+          mkdir -p "$RUNNER_TEMP/pkg/Payload" dist
+          cp -R "$app" "$RUNNER_TEMP/pkg/Payload/"
+          (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/dist/${{ matrix.ipa }}" Payload)
+          ls -l dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.ipa }}
+          path: dist/${{ matrix.ipa }}
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download IPAs
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          for f in dist/*.ipa; do mv "$f" "dist/$(basename "$f" .ipa)-$TAG.ipa"; done
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && \
+            gh release upload "$TAG" dist/*.ipa --clobber --repo "$GITHUB_REPOSITORY" || \
+            gh release create "$TAG" dist/*.ipa --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Moonlight iOS/tvOS $TAG" \
+              --notes "Unsigned IPAs for iPhone/iPad (Moonlight-iOS) and Apple TV (Moonlight-tvOS). Install by sideloading (AltStore / Sideloadly re-sign with your Apple ID). See the README fork section for what this build adds."

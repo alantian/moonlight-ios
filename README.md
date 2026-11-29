@@ -1,3 +1,43 @@
+# Moonlight iOS/tvOS — `vibe` fork
+
+This is **alantian's personal fork** of [moonlight-stream/moonlight-ios](https://github.com/moonlight-stream/moonlight-ios)
+for iPhone, iPad and Apple TV, tuned for the [Vibeshine](https://github.com/Nonary/vibeshine) host while staying
+compatible with stock Sunshine and GFE (every addition is feature-detected and falls back to upstream behaviour).
+
+[![IPA (vibe)](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml/badge.svg?branch=vibe)](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml?query=branch%3Avibe)
+[![Latest release](https://img.shields.io/github/v/release/alantian/moonlight-ios?label=download)](https://github.com/alantian/moonlight-ios/releases/latest)
+
+**Download:** [latest release](https://github.com/alantian/moonlight-ios/releases/latest) — `Moonlight-iOS-*.ipa`
+(iPhone and iPad) and `Moonlight-tvOS-*.ipa` (Apple TV). Every push to `vibe` is also built by
+[CI](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml?query=branch%3Avibe) (development builds
+under *Artifacts*; GitHub login required).
+
+**Installing:** the IPAs are **unsigned**. Sideload them with [AltStore](https://altstore.io) or
+[Sideloadly](https://sideloadly.io), which sign the app with your own Apple ID (free Apple IDs must refresh the
+app every 7 days).
+
+## What this fork adds over upstream
+
+- Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
+
+*In progress:* PyroWave codec (from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios)) and the
+Vibeshine host features already in the [Android](https://github.com/alantian/moonlight-android) and
+[PC](https://github.com/alantian/moonlight-qt) forks.
+
+## Builds, branches, provenance
+
+- **Builds:** each `v<upstream>-vibe.<n>` tag (e.g. `v9.0.2-vibe.1`) is published automatically as a
+  [GitHub Release](https://github.com/alantian/moonlight-ios/releases) with the CI-built IPAs. Upstream's own CI
+  (simulator builds) still runs unchanged.
+- **Branches:** `vibe` = this fork (default). `master` = exact mirror of upstream (only fast-forwarded,
+  e.g. via GitHub's "Sync fork"). Upstream is merged into `vibe` (never rebased), so history stays intact.
+- **Provenance:** features from other repos are cherry-picked with `-x` keeping their original authors;
+  our adaptations are separate `Adapt(...)` commits.
+
+Please report issues with this fork here, not upstream. Everything below is the original upstream README.
+
+---
+
 # Moonlight iOS/tvOS
 
 [![CI](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml)
