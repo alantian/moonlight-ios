@@ -702,7 +702,8 @@ static NSMutableSet* hostList;
     _streamConfig.host = app.host.activeAddress;
     _streamConfig.httpsPort = app.host.httpsPort;
     _streamConfig.appID = app.id;
-    _streamConfig.appName = app.name;
+    _streamConfig.appName = [app displayName];
+    _streamConfig.hostControl = [app hostControl];
     _streamConfig.serverCert = app.host.serverCert;
     
     DataManager* dataMan = [[DataManager alloc] init];
@@ -835,6 +836,11 @@ static NSMutableSet* hostList;
     }
 #endif
 
+    if ([app hostControl] != HostControlNone) {
+        [self hostControlLongClicked:app view:view];
+        return;
+    }
+    
     TemporaryApp* currentApp = [self findRunningApp:app.host];
     
     NSString* message;
@@ -973,6 +979,95 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
 }
 
+#pragma mark - Vibeshine remote-session controls
+
+// Long press on a host control: start it, or show/hide it (no quit/resume entries,
+// which would act on the running game instead)
+- (void)hostControlLongClicked:(TemporaryApp *)app view:(UIView *)view {
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[app displayName]
+                                                                             message:app.hidden ? @"Hidden" : @""
+                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
+    [alertController addAction:[UIAlertAction actionWithTitle:[app isHostAction] ? @"Run" : @"Join" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self appClicked:app view:view];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:app.hidden ? @"Show App" : @"Hide App"
+                                                        style:app.hidden ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive
+                                                      handler:^(UIAlertAction* action) {
+        app.hidden = !app.hidden;
+        [self updateAppEntry:app forHost:app.host];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    
+    // Required for iPad support of UIAlertSheet
+    alertController.popoverPresentationController.sourceView = view;
+    alertController.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0);
+    [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void)confirmHostAction:(TemporaryApp *)app {
+    if ([app hostControl] != HostControlTerminate) {
+        [self performHostAction:app autoConfirm:NO];
+        return;
+    }
+    
+    // Terminate ends someone's stream: confirm here, then answer the host's own
+    // "launch again to confirm" prompt once on the user's behalf
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:@"Terminate the stream?"
+                                                                     message:@"This closes the active game stream on the host. Remote Monitor and Remote Input stay connected."
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Terminate" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+        [self performHostAction:app autoConfirm:YES];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+}
+
+// The host performs the action on /launch and answers 410 with the result message
+- (void)performHostAction:(TemporaryApp *)app autoConfirm:(BOOL)autoConfirm {
+    TemporaryHost* host = app.host;
+    NSString* appId = app.id;
+    NSString* appUuid = app.uuid;
+    NSString* title = [app displayName];
+    
+    [self showLoadingFrame:^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+            
+            // Exempt this host from discovery while the host changes its sessions
+            [self->_discMan pauseDiscoveryForHost:host];
+            HttpResponse* resp = [[hMan executeRawRequestSynchronously:[hMan newHostActionRequestWithAppId:appId appUuid:appUuid]] xmlResponse];
+            if (autoConfirm && resp.statusCode == 410 &&
+                [resp.statusMessage rangeOfString:@"again within" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                // The user already confirmed in our dialog
+                resp = [[hMan executeRawRequestSynchronously:[hMan newHostActionRequestWithAppId:appId appUuid:appUuid]] xmlResponse];
+            }
+            [self->_discMan resumeDiscoveryForHost:host];
+            
+            NSString* message;
+            if (resp.statusCode == 410 && resp.statusMessage.length > 0) {
+                // 410 is the host's "done, no stream" reply; its message is the result
+                message = [StreamManager sanitizeClientWarningMessage:resp.statusMessage] ?: @"Done.";
+            }
+            else if (resp.statusCode == 200) {
+                message = @"The host did not report a result.";
+            }
+            else {
+                NSString* reason = [StreamManager sanitizeClientWarningMessage:resp.statusMessage ?: @""];
+                message = [NSString stringWithFormat:@"The host refused the request (%ld)%@", (long)resp.statusCode,
+                           reason.length > 0 ? [@": " stringByAppendingString:reason] : @"."];
+            }
+            
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame:^{
+                    UIAlertController* result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+                    [result addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [[self activeViewController] presentViewController:result animated:YES completion:nil];
+                }];
+            });
+        });
+    }];
+}
+
 - (void) appClicked:(TemporaryApp *)app view:(UIView *)view {
     Log(LOG_D, @"Clicked app: %@", app.name);
     
@@ -987,7 +1082,15 @@ static NSMutableSet* hostList;
     }
 #endif
     
-    if ([self findRunningApp:app.host]) {
+    if ([app isHostAction]) {
+        // Vibeshine Disconnect Monitor/Input / Terminate: no stream
+        [self confirmHostAction:app];
+    } else if ([app hostControl] != HostControlNone) {
+        // Vibeshine Remote Monitor/Input / Resume / running-game copy join beside
+        // the running game, so there is nothing to quit first
+        [self prepareToStreamApp:app];
+        [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+    } else if ([self findRunningApp:app.host]) {
         // If there's a running app, display a menu
         [self appLongClicked:app view:view];
     } else {
@@ -1462,7 +1565,8 @@ static NSMutableSet* hostList;
     }
     
     _sortedAppList = [host.appList allObjects];
-    _sortedAppList = [_sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
+    // Vibeshine remote-session controls go after the regular apps
+    _sortedAppList = [_sortedAppList sortedArrayUsingSelector:@selector(compareForDisplay:)];
     
     if (!_showHiddenApps) {
         NSMutableArray* visibleAppList = [NSMutableArray array];

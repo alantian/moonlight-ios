@@ -47,6 +47,9 @@
 // Vibeshine runtime bitrate: capability probe (JSON) and GET /bitrate (XML)
 - (NSURLRequest*) newAbrCapabilitiesRequest;
 - (NSURLRequest*) newRuntimeBitrateRequest:(int)bitrateKbps;
+// Vibeshine remote-session action tile (Disconnect Monitor/Input, Terminate): a
+// /launch that never starts a stream (the host answers 410 + a message)
+- (NSURLRequest*) newHostActionRequestWithAppId:(NSString*)appId appUuid:(NSString*)appUuid;
 - (void) executeRequestSynchronously:(HttpRequest*)request;
 // Single attempt: no fallback request and redirects are not followed
 - (HttpRawResponse*) executeRawRequestSynchronously:(NSURLRequest*)request;

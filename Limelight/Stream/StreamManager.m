@@ -16,6 +16,7 @@
 #import "HttpResponse.h"
 #import "HttpRequest.h"
 #import "IdManager.h"
+#import "TemporaryApp.h"
 
 #include <Limelight.h>
 
@@ -229,7 +230,10 @@
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
-    if ([serverState hasSuffix:@"_SERVER_BUSY"]) {
+    // Vibeshine dispatches its remote-session controls (Remote Monitor/Input,
+    // Resume, the running-game copy) only from /launch; /resume would just
+    // reattach to the running game.
+    if ([serverState hasSuffix:@"_SERVER_BUSY"] && _config.hostControl == HostControlNone) {
         // App already running, resume it
         if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
             return;
@@ -281,6 +285,10 @@
     }
     
     *sessionUrl = [launchResp getStringTag:@"sessionUrl0"];
+    if (_config.hostControl == HostControlRemoteInput) {
+        // Vibeshine Remote Input streams a black picture; make that expected
+        [self addLaunchWarning:@"Input only: your keyboard, mouse and controllers drive the host. No video is streamed."];
+    }
     [self handleClientWarningInResponse:launchResp];
     return TRUE;
 }

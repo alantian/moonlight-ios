@@ -505,6 +505,20 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
 }
 
+- (NSURLRequest*) newHostActionRequestWithAppId:(NSString*)appId appUuid:(NSString*)appUuid {
+    if (![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    
+    // The host requires the usual launch parameters even though an action never
+    // creates a stream, so use a throwaway input key.
+    NSString* encodedUuid = [appUuid stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet alphanumericCharacterSet]] ?: @"";
+    NSString* urlString = [NSString stringWithFormat:@"%@/launch?uniqueid=%@&appid=%@&appuuid=%@&rikey=%@&rikeyid=%u&localAudioPlayMode=0",
+                           _baseHTTPSURL, _uniqueId, appId, encodedUuid,
+                           [Utils bytesToHex:[Utils randomBytes:16]], arc4random_uniform(INT32_MAX - 1) + 1];
+    return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
+}
+
 - (NSString*) bytesToHex:(NSData*)data {
     const unsigned char* bytes = [data bytes];
     NSMutableString *hex = [[NSMutableString alloc] init];

@@ -55,5 +55,8 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property BOOL isNvidiaServerSoftware;
 // Vibeshine frame limiter, shown read-only in the stats overlay (nil = not reported)
 @property NSString* frameLimiterDescription;
+// Vibeshine remote-session control being joined (TemporaryApp HostControl; 0 = a
+// normal app). Controls are always started with /launch, never /resume.
+@property int hostControl;
 
 @end
