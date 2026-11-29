@@ -12,5 +12,5 @@ targets) calls the shared `build/xcode-run-script.sh`, which builds
 `Build/PyroWave/<sdk>/libpyrowave.a` (Vulkan codec + framing core) and
 `Build/PyroWave/<sdk>/libpyrowave-metal.a` (native Metal decoder, with the iOS-only pieces in
 `metal/` here), and fetches the sha256-pinned static MoltenVK (iOS-only, so the pin stays here).
-The codec revision must decode the bitstream advertised by moonlight-common-c's
-`PYROWAVE_BITSTREAM_ID` and the host (pyrowave bitstream v1).
+The codec revision must decode pyrowave bitstream v1 (`PYROWAVE_BITSTREAM_FAMILY`); host ids
+of that family are accepted by moonlight-common-c's `LiIsPyroWaveBitstreamCompatible()`.
