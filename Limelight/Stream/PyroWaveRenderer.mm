@@ -369,8 +369,7 @@ struct Decoder {
 
 - (int)supportedVideoFormats
 {
-    return _metal ? (VIDEO_FORMAT_PYROWAVE | VIDEO_FORMAT_PYROWAVE_444 |
-                     VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444) : VIDEO_FORMAT_PYROWAVE;
+    return _metal ? (PyroWaveMetalSupportedFormats(_metal) | VIDEO_FORMAT_PYROWAVE) : VIDEO_FORMAT_PYROWAVE;
 }
 
 - (BOOL)prepareForVideoFormat:(int)videoFormat width:(int)width height:(int)height

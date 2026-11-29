@@ -168,7 +168,9 @@ for sdk in "${sdks[@]}"; do
     xcrun lipo -create "$scratch"/*.a -output "$scratch/libpyrowave.a"
     xcrun lipo -create "$scratch"/metal-*.lib -output "$scratch/libpyrowave-metal.a"
     # Both libraries are linked into the app: the Metal one may only export pwmtl_*.
-    leaked="$(xcrun nm -gU -j "$scratch/libpyrowave-metal.a" 2>/dev/null | grep -v -e '^_pwmtl_' -e ':$' -e '^$' | sort -u || true)"
+    # Capture first so an nm failure stops the build (set -e) instead of passing the check.
+    exported="$(xcrun nm -gU -j "$scratch/libpyrowave-metal.a")"
+    leaked="$(printf '%s\n' "$exported" | grep -v -e '^_pwmtl_' -e ':$' -e '^$' | sort -u || true)"
     if [[ -n "$leaked" ]]; then
         echo "error: libpyrowave-metal.a exports symbols other than pwmtl_*:" >&2
         echo "$leaked" | head -20 >&2

@@ -8,6 +8,8 @@
 #import <Metal/Metal.h>
 #import <CoreVideo/CoreVideo.h>
 
+#include <Limelight.h>
+
 #include "PyroWaveBackend.h"
 #include "pyrowave_metal_bridge.h"
 
@@ -31,6 +33,60 @@ void logMessage(void*, const char* message)
 {
     Log(LOG_I, @"PyroWave Metal: %s", message);
 }
+
+OSType pixelFormatFor(bool chroma444, bool tenBit)
+{
+    return chroma444 ?
+        (tenBit ? kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange) :
+        (tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+}
+
+CVPixelBufferPoolRef createPool(int width, int height, OSType format)
+{
+    NSDictionary* attributes = @{
+        (__bridge NSString*)kCVPixelBufferWidthKey: @(width),
+        (__bridge NSString*)kCVPixelBufferHeightKey: @(height),
+        (__bridge NSString*)kCVPixelBufferPixelFormatTypeKey: @(format),
+        (__bridge NSString*)kCVPixelBufferMetalCompatibilityKey: @YES,
+        (__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey: @{},
+    };
+    CVPixelBufferPoolRef pool = nullptr;
+    return CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, (__bridge CFDictionaryRef)attributes, &pool) == kCVReturnSuccess ? pool : nullptr;
+}
+
+// Wraps both planes as shader-writable textures (luma R8/R16, CbCr RG8/RG16).
+bool wrapPlanes(CVMetalTextureCacheRef cache, CVPixelBufferRef pixelBuffer, int width, int height,
+                int chromaWidth, int chromaHeight, bool tenBit, CVMetalTextureRef* luma, CVMetalTextureRef* cbcr)
+{
+    NSDictionary* usage = @{ (__bridge NSString*)kCVMetalTextureUsage: @(MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite) };
+    return CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, cache, pixelBuffer, (__bridge CFDictionaryRef)usage,
+                                                     tenBit ? MTLPixelFormatR16Unorm : MTLPixelFormatR8Unorm,
+                                                     width, height, 0, luma) == kCVReturnSuccess &&
+           CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, cache, pixelBuffer, (__bridge CFDictionaryRef)usage,
+                                                     tenBit ? MTLPixelFormatRG16Unorm : MTLPixelFormatRG8Unorm,
+                                                     chromaWidth, chromaHeight, 1, cbcr) == kCVReturnSuccess;
+}
+
+// Can this OS allocate the output format and wrap its planes for writing? (small probe)
+bool outputFormatUsable(id<MTLDevice> mtl, bool chroma444, bool tenBit)
+{
+    constexpr int size = 64;
+    const int chromaSize = chroma444 ? size : size / 2;
+    CVPixelBufferPoolRef pool = createPool(size, size, pixelFormatFor(chroma444, tenBit));
+    CVMetalTextureCacheRef cache = nullptr;
+    CVPixelBufferRef pixelBuffer = nullptr;
+    CVMetalTextureRef luma = nullptr, cbcr = nullptr;
+    const bool usable = pool &&
+        CVMetalTextureCacheCreate(kCFAllocatorDefault, nullptr, mtl, nullptr, &cache) == kCVReturnSuccess &&
+        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer) == kCVReturnSuccess &&
+        wrapPlanes(cache, pixelBuffer, size, size, chromaSize, chromaSize, tenBit, &luma, &cbcr);
+    if (luma) CFRelease(luma);
+    if (cbcr) CFRelease(cbcr);
+    if (pixelBuffer) CVPixelBufferRelease(pixelBuffer);
+    if (cache) CFRelease(cache);
+    if (pool) CVPixelBufferPoolRelease(pool);
+    return usable;
+}
 }
 
 class PyroWaveMetalDevice {
@@ -39,6 +95,8 @@ public:
     id<MTLCommandQueue> queue;
     id<MTLComputePipelineState> pack;
     pyrowave_device device = nullptr;
+    // VIDEO_FORMAT_PYROWAVE* whose output buffers were verified on this device
+    int formats = VIDEO_FORMAT_PYROWAVE;
 
     ~PyroWaveMetalDevice()
     {
@@ -68,6 +126,13 @@ public:
         if (!queue || !pack) {
             Log(LOG_W, @"PyroWave Metal output pipeline unavailable: %@", error);
             return false;
+        }
+        // Only advertise what can be presented; 8-bit 4:2:0 also has the Vulkan fallback.
+        if (outputFormatUsable(mtl, true, false)) formats |= VIDEO_FORMAT_PYROWAVE_444;
+        if (outputFormatUsable(mtl, false, true)) formats |= VIDEO_FORMAT_PYROWAVE_HDR10;
+        if (outputFormatUsable(mtl, true, true)) formats |= VIDEO_FORMAT_PYROWAVE_HDR10_444;
+        if (formats != (VIDEO_FORMAT_PYROWAVE | VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+            Log(LOG_W, @"PyroWave Metal output formats limited to 0x%x on this OS", formats);
         }
         return true;
     }
@@ -115,17 +180,8 @@ public:
         m_Cr = [m_Device->mtl newTextureWithDescriptor:chroma];
         if (!m_Cb || !m_Cr) return false;
 
-        const OSType format = chroma444 ?
-            (tenBit ? kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange) :
-            (tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
-        NSDictionary* attributes = @{
-            (__bridge NSString*)kCVPixelBufferWidthKey: @(width),
-            (__bridge NSString*)kCVPixelBufferHeightKey: @(height),
-            (__bridge NSString*)kCVPixelBufferPixelFormatTypeKey: @(format),
-            (__bridge NSString*)kCVPixelBufferMetalCompatibilityKey: @YES,
-            (__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey: @{},
-        };
-        if (CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, (__bridge CFDictionaryRef)attributes, &m_Pool) != kCVReturnSuccess ||
+        m_Pool = createPool(width, height, pixelFormatFor(chroma444, tenBit));
+        if (!m_Pool ||
             CVMetalTextureCacheCreate(kCFAllocatorDefault, nullptr, m_Device->mtl, nullptr, &m_TextureCache) != kCVReturnSuccess) {
             return false;
         }
@@ -134,7 +190,7 @@ public:
         CVPixelBufferRef probe = createPixelBuffer();
         if (!probe) return false;
         CVMetalTextureRef luma = nullptr, cbcr = nullptr;
-        const bool usable = wrapPlanes(probe, &luma, &cbcr);
+        const bool usable = wrap(probe, &luma, &cbcr);
         if (luma) CFRelease(luma);
         if (cbcr) CFRelease(cbcr);
         CVPixelBufferRelease(probe);
@@ -162,7 +218,7 @@ public:
         CVMetalTextureRef luma = nullptr, cbcr = nullptr;
         bool decoded = false;
         @autoreleasepool {
-            id<MTLCommandBuffer> commands = wrapPlanes(pixelBuffer, &luma, &cbcr) ? [m_Device->queue commandBuffer] : nil;
+            id<MTLCommandBuffer> commands = wrap(pixelBuffer, &luma, &cbcr) ? [m_Device->queue commandBuffer] : nil;
             if (commands) {
                 pyrowave_gpu_buffers planes {};
                 planes.planes[0] = (__bridge void*)CVMetalTextureGetTexture(luma);
@@ -190,6 +246,8 @@ public:
         }
         if (luma) CFRelease(luma);
         if (cbcr) CFRelease(cbcr);
+        // Don't let cached textures pin recycled pool surfaces (the pool is capped)
+        CVMetalTextureCacheFlush(m_TextureCache, 0);
         if (!decoded) {
             CVPixelBufferRelease(pixelBuffer);
             return nullptr;
@@ -212,15 +270,9 @@ private:
         return status == kCVReturnSuccess ? pixelBuffer : nullptr;
     }
 
-    bool wrapPlanes(CVPixelBufferRef pixelBuffer, CVMetalTextureRef* luma, CVMetalTextureRef* cbcr)
+    bool wrap(CVPixelBufferRef pixelBuffer, CVMetalTextureRef* luma, CVMetalTextureRef* cbcr)
     {
-        NSDictionary* usage = @{ (__bridge NSString*)kCVMetalTextureUsage: @(MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite) };
-        return CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, m_TextureCache, pixelBuffer, (__bridge CFDictionaryRef)usage,
-                                                         m_TenBit ? MTLPixelFormatR16Unorm : MTLPixelFormatR8Unorm,
-                                                         m_Width, m_Height, 0, luma) == kCVReturnSuccess &&
-               CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, m_TextureCache, pixelBuffer, (__bridge CFDictionaryRef)usage,
-                                                         m_TenBit ? MTLPixelFormatRG16Unorm : MTLPixelFormatRG8Unorm,
-                                                         m_ChromaWidth, m_ChromaHeight, 1, cbcr) == kCVReturnSuccess;
+        return wrapPlanes(m_TextureCache, pixelBuffer, m_Width, m_Height, m_ChromaWidth, m_ChromaHeight, m_TenBit, luma, cbcr);
     }
 
     std::shared_ptr<PyroWaveMetalDevice> m_Device;
@@ -237,6 +289,11 @@ std::shared_ptr<PyroWaveMetalDevice> PyroWaveMetalCreateDevice()
 {
     auto device = std::make_shared<PyroWaveMetalDevice>();
     return device->initialize() ? device : nullptr;
+}
+
+int PyroWaveMetalSupportedFormats(const std::shared_ptr<PyroWaveMetalDevice>& device)
+{
+    return device ? device->formats : 0;
 }
 
 const char* PyroWaveMetalDeviceName(const std::shared_ptr<PyroWaveMetalDevice>& device)

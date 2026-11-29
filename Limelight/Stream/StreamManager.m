@@ -221,8 +221,13 @@
             // HDR10 / 4:4:4 variants that the host advertises (as Moonlight Qt).
             const int decodable = [pyroWaveRenderer supportedVideoFormats];
             const int wanted = _config.pyroWaveVideoFormats | VIDEO_FORMAT_PYROWAVE;
-            if (wanted & ~decodable) {
-                [self addLaunchWarning:@"PyroWave HDR and YUV 4:4:4 need the native Metal decoder, which is unavailable on this device. Using PyroWave 8-bit 4:2:0."];
+            // Warn only for the PyroWave-specific 4:4:4 setting; the general HDR setting is often on
+            // for HEVC and would otherwise warn on every PyroWave launch on MoltenVK-only devices.
+            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+                [self addLaunchWarning:@"PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder. Using 4:2:0."];
+            }
+            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+                Log(LOG_W, @"PyroWave HDR (10-bit) unavailable with this device's PyroWave decoder; using 8-bit");
             }
             _config.supportedVideoFormats = wanted & decodable;
             _config.bitRate = _config.pyroWaveBitrate;

@@ -30,6 +30,8 @@ class PyroWaveMetalDevice;
 // The shared Metal decoder device (compiles the decode pipelines), or nullptr when this
 // GPU can't run it (needs the Apple5 family, e.g. A12, or later).
 std::shared_ptr<PyroWaveMetalDevice> PyroWaveMetalCreateDevice();
+// VIDEO_FORMAT_PYROWAVE* whose output buffers this device/OS can produce (probed at creation)
+int PyroWaveMetalSupportedFormats(const std::shared_ptr<PyroWaveMetalDevice>& device);
 const char* PyroWaveMetalDeviceName(const std::shared_ptr<PyroWaveMetalDevice>& device);
 // A decoder for one stream geometry and format, or nullptr.
 std::unique_ptr<PyroWaveBackend> PyroWaveMetalCreateBackend(const std::shared_ptr<PyroWaveMetalDevice>& device,
