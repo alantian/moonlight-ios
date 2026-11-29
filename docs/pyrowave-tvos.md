@@ -7,7 +7,7 @@ The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Us
 
 ## Enable PyroWave
 
-1. Install `Moonlight-tvOS.ipa` from this fork's [releases](https://github.com/alantian/moonlight-ios/releases), or build the **Moonlight TV** target (the codec, its sha-pinned sources and MoltenVK are fetched and built by the target's *Prepare PyroWave* build phase into `Build/PyroWave`).
+1. Install `Moonlight-tvOS.ipa` from this fork's [releases](https://github.com/alantian/moonlight-ios/releases), or build the **Moonlight TV** target (the target's *Prepare PyroWave* build phase builds the codec from the `ThirdParty/moonlight-pyrowave` submodule and fetches the sha-pinned MoltenVK into `Build/PyroWave`; clone with `--recursive`).
 2. On Apple TV, open **Settings → Apps → Moonlight → Preferred Codec** and select **PyroWave**. If you renamed the build, use its installed app name in Settings.
 3. Choose **PyroWave Bitrate** and start or reconnect to your stream. Moonlight uses this setting for PyroWave and uses the regular bitrate setting for other codecs.
 

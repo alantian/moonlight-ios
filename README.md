@@ -48,7 +48,10 @@ Settings and paired PCs are kept across refreshes and updates.
   iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
   the in-app settings), with its own bitrate (100–800 Mbps) and an optional "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise the normal codec and bitrate
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
-  MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
+  MoltenVK); the codec, framing parser and link policy come from the shared
+  [alantian/moonlight-pyrowave](https://github.com/alantian/moonlight-pyrowave) stack (submodule, same commit
+  family as the Qt client) and are built offline by an Xcode build phase. Follows a host-side resolution cap
+  (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
 - **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
