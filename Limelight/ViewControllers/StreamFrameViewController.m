@@ -893,12 +893,16 @@ static BOOL isTransportFailure(int errorCode)
     [menu addAction:[UIAlertAction actionWithTitle:@"Set Bitrate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         [self showBitratePresetMenu];
     }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Resolution..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self showResolutionMenu];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Frame Rate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self showFrameRateMenu];
-    }]];
+    // Not on host-control sessions (Remote Monitor/Input): their reconnect re-sends
+    // /launch, which the host may refuse (same rule as Qt/Android)
+    if (![self isHostControlSession]) {
+        [menu addAction:[UIAlertAction actionWithTitle:@"Resolution..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self showResolutionMenu];
+        }]];
+        [menu addAction:[UIAlertAction actionWithTitle:@"Frame Rate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self showFrameRateMenu];
+        }]];
+    }
     [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
         Log(LOG_I, @"User disconnected from the stream menu");
         [self returnToMainFrame];
@@ -930,6 +934,11 @@ static BOOL isTransportFailure(int errorCode)
     }
     [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [self presentStreamMenu:menu];
+}
+
+// Vibeshine remote-session join (the host app belongs to another client)
+- (BOOL)isHostControlSession {
+    return self.streamConfig.hostControl != HostControlNone;
 }
 
 // In-stream resolution / frame rate change (kiyor/moonlight-ios): only this stream's
@@ -992,7 +1001,7 @@ static BOOL isTransportFailure(int errorCode)
     if (width == config.width && height == config.height && frameRate == config.frameRate) {
         return;
     }
-    if (_closing || _reconnecting) {
+    if (_closing || _reconnecting || [self isHostControlSession]) {
         return;
     }
     Log(LOG_I, @"Changing stream to %dx%d %d FPS (reconnecting)", width, height, frameRate);
