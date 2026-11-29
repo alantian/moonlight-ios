@@ -18,7 +18,7 @@
     if (uniqueId == nil) {
         uniqueId = [IdManager generateUniqueId];
         [dataMan updateUniqueId:uniqueId];
-        Log(LOG_I, @"No UUID found. Generated new UUID: %@", uniqueId);
+        Log(LOG_I, @"No UUID found. Generated a new one.");
     }
     
     return uniqueId;
