@@ -72,6 +72,15 @@ sources=(
     "$framing.cpp"
 )
 
+# Native Metal decoder (PyroWave's metal/ port at the same revision, plus our bridge).
+metal_sources=(
+    "$codec/metal/pyrowave_common.mm"
+    "$codec/metal/pyrowave_decoder.mm"
+    "$codec/metal/pyrowave_encoder.mm"
+    "$codec/metal/pyrowave_bitstream.cpp"
+    "$codec/metal/pyrowave_metal_bridge.mm"
+)
+
 compile() {
     local source_file="$1"
     local object="$objects/${source_file##*/}.o"
@@ -86,11 +95,25 @@ compile() {
         -c "$source_file" -o "$object"
 }
 
+compile_metal() {
+    local source_file="$1"
+    local object="$metal_objects/${source_file##*/}.o"
+    local language=objective-c++
+    [[ "$source_file" == *.cpp ]] && language=c++
+    # Hidden visibility: the pre-link below makes every symbol local except the
+    # bridge's pwmtl_* entry points (PyroWave's C API names match the Vulkan codec's).
+    "$clang" -x "$language" -std=c++17 -target "$target" -isysroot "$sysroot" \
+        -O2 -DNDEBUG -fobjc-arc -fvisibility=hidden -fvisibility-inlines-hidden \
+        -I"$codec/metal" -c "$source_file" -o "$object"
+}
+
 for sdk in "${sdks[@]}"; do
     libdir="$output/$sdk"
     if [[ -s "$libdir/libpyrowave.a" && "$libdir/libpyrowave.a" -nt "$0" && \
           "$libdir/libpyrowave.a" -nt "$codec/.prepared" &&
-          "$libdir/libpyrowave.a" -nt "$framing.h" && "$libdir/libpyrowave.a" -nt "$framing.cpp" ]]; then
+          "$libdir/libpyrowave.a" -nt "$framing.h" && "$libdir/libpyrowave.a" -nt "$framing.cpp" &&
+          -s "$libdir/libpyrowave-metal.a" && "$libdir/libpyrowave-metal.a" -nt "$0" &&
+          "$libdir/libpyrowave-metal.a" -nt "$codec/.prepared" ]]; then
         continue
     fi
     mkdir -p "$libdir"
@@ -128,8 +151,30 @@ for sdk in "${sdks[@]}"; do
         done
         for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid"; done
         xcrun libtool -static -o "$scratch/$arch.a" "$objects"/*.o
+
+        metal_objects="$scratch/$arch-metal"
+        mkdir "$metal_objects"
+        pids=()
+        for source_file in "${metal_sources[@]}"; do
+            compile_metal "$source_file" &
+            pids+=("$!")
+        done
+        for pid in "${pids[@]}"; do wait "$pid"; done
+        # ld -r turns hidden (private extern) symbols into local ones.
+        "$clang" -target "$target" -isysroot "$sysroot" -r -nostdlib \
+            -o "$metal_objects/pyrowave-metal.o" "$metal_objects"/*.o
+        xcrun libtool -static -o "$scratch/metal-$arch.lib" "$metal_objects/pyrowave-metal.o"
     done
     xcrun lipo -create "$scratch"/*.a -output "$scratch/libpyrowave.a"
+    xcrun lipo -create "$scratch"/metal-*.lib -output "$scratch/libpyrowave-metal.a"
+    # Both libraries are linked into the app: the Metal one may only export pwmtl_*.
+    leaked="$(xcrun nm -gU -j "$scratch/libpyrowave-metal.a" 2>/dev/null | grep -v -e '^_pwmtl_' -e ':$' -e '^$' | sort -u || true)"
+    if [[ -n "$leaked" ]]; then
+        echo "error: libpyrowave-metal.a exports symbols other than pwmtl_*:" >&2
+        echo "$leaked" | head -20 >&2
+        exit 1
+    fi
+    mv "$scratch/libpyrowave-metal.a" "$libdir/libpyrowave-metal.a"
     mv "$scratch/libpyrowave.a" "$libdir/libpyrowave.a"
     rm -rf "$scratch"
     trap - EXIT

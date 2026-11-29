@@ -180,8 +180,7 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 - (int)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate
 {
     if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
-        if (videoFormat != VIDEO_FORMAT_PYROWAVE ||
-            ![_pyroWaveRenderer matchesWidth:videoWidth height:videoHeight]) {
+        if (![_pyroWaveRenderer prepareForVideoFormat:videoFormat width:videoWidth height:videoHeight]) {
             Log(LOG_E, @"Unsupported PyroWave format or geometry: %x, %dx%d", videoFormat, videoWidth, videoHeight);
             return -1;
         }
@@ -790,6 +789,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         metadataChanged = YES;
     }
     
+    // PyroWave attaches the static metadata to each HDR frame itself
+    [_pyroWaveRenderer setHdrMetadataMastering:masteringDisplayColorVolume contentLight:contentLightLevelInfo];
+
     // If the metadata changed, request an IDR frame to re-create the CMVideoFormatDescription
     if (metadataChanged) {
         LiRequestIdrFrame();

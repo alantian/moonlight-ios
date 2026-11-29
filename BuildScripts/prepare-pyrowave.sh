@@ -15,7 +15,9 @@ moltenvk_sha256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
 # Env: PYROWAVE_SDKS - SDKs to build for (default: appletvos appletvsimulator iphoneos iphonesimulator).
 # Idempotent and cached under Build/PyroWave: re-runs only redo what changed, so the
 # Xcode "Prepare PyroWave" build phase runs it on every build. Produces
-# Build/PyroWave/<sdk>/libpyrowave.a and Build/PyroWave/<sdk>/libMoltenVK.a.
+# Build/PyroWave/<sdk>/libpyrowave.a (Vulkan codec), Build/PyroWave/<sdk>/libpyrowave-metal.a
+# (the same revision's native Metal decoder, see ThirdParty/PyroWave/metal/README.md) and
+# Build/PyroWave/<sdk>/libMoltenVK.a.
 if [[ $# -gt 1 ]]; then
     echo "Usage: $0 [path/to/static/MoltenVK.xcframework]" >&2
     exit 2
@@ -25,7 +27,12 @@ read -r -a sdks <<< "${PYROWAVE_SDKS:-appletvos appletvsimulator iphoneos iphone
 mkdir -p "$deps"
 codec="$deps/source"
 patches=("$root/ThirdParty/PyroWave/patches/"*.patch)
-source_key="$(cat "$root/BuildScripts/prepare-pyrowave.sh" "${patches[@]}" | shasum -a 256 | cut -d ' ' -f 1)"
+metal="$root/ThirdParty/PyroWave/metal"
+metal_patches=("$metal/patches/"*.patch)
+metal_files=("$metal/pyrowave_decoder_backend.h" "$metal/pyrowave_apple5_msl.h"
+             "$metal/pyrowave_metal_bridge.h" "$metal/pyrowave_metal_bridge.mm")
+source_key="$(cat "$root/BuildScripts/prepare-pyrowave.sh" "${patches[@]}" "${metal_patches[@]}" "${metal_files[@]}" |
+              shasum -a 256 | cut -d ' ' -f 1)"
 
 unpack_source() {
     local repo="$1" revision="$2" checksum="$3" destination="$4"
@@ -53,6 +60,12 @@ if [[ ! -f "$codec/.prepared" || "$(cat "$codec/.prepared")" != "$source_key" ]]
     unpack_source KhronosGroup/Vulkan-Headers "$vulkan_headers_revision" 9044fbb356160e43201dc2094acb44c8a906722a63a35f48fc0f051579db9bb6 "$source_tree/Granite/third_party/khronos/vulkan-headers"
     for codec_patch in "${patches[@]}"; do
         GIT_CEILING_DIRECTORIES="$archive_dir" git -C "$source_tree" apply --whitespace=nowarn "$codec_patch"
+    done
+    # Native Metal decoder: the pinned revision's metal/ port plus the Apple5 (A12) decoder.
+    cp "$metal/pyrowave_decoder_backend.h" "$metal/pyrowave_metal_bridge.h" "$metal/pyrowave_metal_bridge.mm" "$source_tree/metal/"
+    cp "$metal/pyrowave_apple5_msl.h" "$source_tree/metal/shaders/"
+    for codec_patch in "${metal_patches[@]}"; do
+        GIT_CEILING_DIRECTORIES="$archive_dir" git -C "$source_tree" apply --whitespace=nowarn --directory=metal "$codec_patch"
     done
     printf '%s\n' "$source_key" > "$source_tree/.prepared"
     if [[ -e "$codec" ]]; then
