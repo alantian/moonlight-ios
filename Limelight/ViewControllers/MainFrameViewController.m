@@ -499,8 +499,9 @@ static NSMutableSet* hostList;
             [self hostClicked:host view:view];
         }]];
 
+        // Vibeshine power actions: only when serverinfo advertises v1 and this device may use it
         if (host.canSleep) {
-            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Mettre en veille" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Sleep PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
                 [self confirmSleepHost:host];
             }]];
         }
@@ -572,68 +573,77 @@ static NSMutableSet* hostList;
 }
 
 - (void) confirmSleepHost:(TemporaryHost *)host {
-    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Mettre %@ en veille ?", host.name]
-                                                                     message:@"Tu pourras le réveiller depuis Penumbra avec « Wake PC »."
+    NSString* message = @"The PC will be asked to sleep. Games and streams must be closed first; the host will refuse otherwise.";
+    if (host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"]) {
+        message = [message stringByAppendingString:@"\n\nYou can wake it later with \"Wake PC\" if Wake-on-LAN is set up."];
+    }
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Put %@ to sleep?", host.name]
+                                                                     message:message
                                                               preferredStyle:UIAlertControllerStyleAlert];
-    [confirm addAction:[UIAlertAction actionWithTitle:@"Mettre en veille" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Sleep" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         [self sleepHost:host];
     }]];
-    [confirm addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
 }
 
-// Paired-client sleep: fetch a one-time token, then post it. Never retried
-// automatically, a new attempt needs a new confirmation and a new token.
+// Vibeshine power actions v1: fetch a one-time token, then one empty POST. Never
+// retried automatically; a new attempt needs a new confirmation and a new token.
 - (void) sleepHost:(TemporaryHost *)host {
     [self showLoadingFrame:^{
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
-
-            HttpResponse* capabilities = [[HttpResponse alloc] init];
-            [hMan executeRequestSynchronously:[HttpRequest requestForResponse:capabilities withUrlRequest:[hMan newPowerActionsRequest]]];
-            NSString* token = [[capabilities getStringTag:@"SleepToken"] trim];
-
-            NSString* title;
+            
+            HttpRawResponse* capabilities = [hMan executeRawRequestSynchronously:[hMan newPowerActionsRequest]];
+            HttpResponse* capabilitiesXml = [capabilities xmlResponse];
+            NSString* token = [[capabilitiesXml getStringTag:@"SleepToken"] trim];
+            
+            NSString* title = @"Sleep Failed";
             NSString* message;
-            if (![capabilities isStatusOk] || token.length == 0) {
-                title = @"Mise en veille impossible";
-                message = capabilities.statusCode == 403 ? @"Cet appareil n'est plus autorisé à mettre le PC en veille."
-                                                         : @"Le PC n'a pas répondu à la demande.";
+            if (capabilities.httpStatus != 200 || ![capabilitiesXml isStatusOk] || token.length == 0) {
+                if (capabilities.httpStatus == 401 || capabilities.httpStatus == 403) {
+                    message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
+                }
+                else if (capabilities.error != nil) {
+                    message = [NSString stringWithFormat:@"The PC did not respond: %@", capabilities.error.localizedDescription];
+                }
+                else {
+                    message = [NSString stringWithFormat:@"The PC refused the request (HTTP %ld).", (long)capabilities.httpStatus];
+                }
             }
-            else if ([[[capabilities getStringTag:@"SleepAvailable"] trim] intValue] != 1) {
-                title = @"Mise en veille impossible";
-                message = @"Le PC est occupé. Ferme d'abord le jeu ou la session en cours (y compris Remote Monitor et Remote Input).";
+            else if ([[[capabilitiesXml getStringTag:@"SleepAvailable"] trim] intValue] != 1) {
+                message = @"The PC is busy. End the running game and any streams (including Remote Monitor and Remote Input) first.";
             }
             else {
-                HttpResponse* sleepResp = [[HttpResponse alloc] init];
-                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:sleepResp withUrlRequest:[hMan newSleepRequestWithToken:token]]];
-
-                switch (sleepResp.statusCode) {
+                HttpRawResponse* sleepResp = [hMan executeRawRequestSynchronously:[hMan newSleepRequestWithToken:token]];
+                
+                switch (sleepResp.httpStatus) {
                     case 202:
-                        title = @"Mise en veille demandée";
-                        message = [NSString stringWithFormat:@"%@ va se mettre en veille.", host.name];
+                        title = @"Sleep Requested";
+                        message = [NSString stringWithFormat:@"%@ accepted the request and should go to sleep shortly.", host.name];
                         break;
                     case 409:
-                        title = @"Mise en veille impossible";
-                        message = @"Le PC est occupé. Ferme d'abord le jeu ou la session en cours.";
+                    case 503:
+                        message = @"The PC is busy. End the running game and any streams (including Remote Monitor and Remote Input) first.";
                         break;
                     case 401:
                     case 403:
-                        title = @"Mise en veille impossible";
-                        message = @"Cet appareil n'est pas autorisé à mettre le PC en veille.";
+                        message = @"This device is not allowed to put the PC to sleep. The host administrator can allow it in the paired device settings.";
                         break;
                     case 501:
-                        title = @"Mise en veille impossible";
-                        message = @"Ce PC ne prend pas en charge la mise en veille.";
+                        message = @"This PC does not support sleep.";
+                        break;
+                    case 0:
+                        // The request may have reached the PC before the answer got lost
+                        title = @"Sleep Result Unknown";
+                        message = @"The PC may have received the request. Check whether it is asleep before trying again.";
                         break;
                     default:
-                        // The request may have reached the PC before the answer got lost
-                        title = @"Résultat inconnu";
-                        message = @"Le PC a peut-être reçu la demande. Vérifie son état avant de réessayer.";
+                        message = [NSString stringWithFormat:@"The PC refused the request (HTTP %ld).", (long)sleepResp.httpStatus];
                         break;
                 }
             }
-
+            
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self hideLoadingFrame:^{
                     UIAlertController* result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];

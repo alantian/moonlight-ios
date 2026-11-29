@@ -22,6 +22,36 @@
 #define LONG_TIMEOUT_SEC 60
 #define EXTRA_LONG_TIMEOUT_SEC 180
 
+// NSURLProtocol property marking requests whose redirects must not be followed
+static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
+
+@implementation HttpRawResponse
+
+- (id) jsonObject {
+    if (self.body.length == 0) {
+        return nil;
+    }
+    return [NSJSONSerialization JSONObjectWithData:self.body options:0 error:nil];
+}
+
+- (HttpResponse*) xmlResponse {
+    HttpResponse* response = [[HttpResponse alloc] init];
+    if (self.error != nil) {
+        response.statusCode = self.error.code;
+        response.statusMessage = self.error.localizedDescription;
+        return response;
+    }
+    
+    response.statusCode = self.httpStatus;
+    if (self.body.length > 0) {
+        // Keeps statusCode unless the XML root carries a status_code attribute
+        [response populateWithData:self.body];
+    }
+    return response;
+}
+
+@end
+
 @implementation HttpManager {
     NSString* _urlSafeHostName;
     NSString* _baseHTTPURL;
@@ -177,6 +207,65 @@
     else if (respError && request.response) {
         request.response.statusCode = [respError code];
         request.response.statusMessage = [respError localizedDescription];
+    }
+}
+
+- (HttpRawResponse*) executeRawRequestSynchronously:(NSURLRequest*)request {
+    HttpRawResponse* raw = [[HttpRawResponse alloc] init];
+    if (request == nil) {
+        // Same special case as executeRequestSynchronously (HTTPS port unknown)
+        raw.error = [NSError errorWithDomain:NSPOSIXErrorDomain code:EHOSTDOWN
+                                    userInfo:@{NSLocalizedDescriptionKey: @"Host is unreachable"}];
+        return raw;
+    }
+    
+    NSMutableURLRequest* noRedirectRequest = [request mutableCopy];
+    [NSURLProtocol setProperty:@YES forKey:kNoRedirectProperty inRequest:noRedirectRequest];
+    
+    __block NSData* body = nil;
+    __block NSError* error = nil;
+    __block NSInteger httpStatus = 0;
+    dispatch_semaphore_t requestLock = dispatch_semaphore_create(0);
+    
+    Log(LOG_D, @"Making raw %@ request: %@", noRedirectRequest.HTTPMethod, noRedirectRequest.URL.path);
+    NSURLSession* urlSession = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration] delegate:self delegateQueue:nil];
+    [[urlSession dataTaskWithRequest:noRedirectRequest completionHandler:^(NSData * __nullable data, NSURLResponse * __nullable response, NSError * __nullable taskError) {
+        if (taskError != nil) {
+            error = taskError;
+        }
+        else {
+            if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
+                httpStatus = ((NSHTTPURLResponse*)response).statusCode;
+            }
+            body = data;
+        }
+        dispatch_semaphore_signal(requestLock);
+    }] resume];
+    
+    dispatch_semaphore_wait(requestLock, DISPATCH_TIME_FOREVER);
+    [urlSession invalidateAndCancel];
+    
+    if (error != nil) {
+        Log(LOG_D, @"Raw request error: %@", error);
+    }
+    else {
+        Log(LOG_D, @"Raw request: HTTP %ld, %lu bytes", (long)httpStatus, (unsigned long)body.length);
+    }
+    
+    raw.httpStatus = httpStatus;
+    raw.body = body;
+    raw.error = error;
+    return raw;
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
+    if ([NSURLProtocol propertyForKey:kNoRedirectProperty inRequest:task.originalRequest] != nil) {
+        // Deliver the redirect response itself instead of following it
+        completionHandler(nil);
+    }
+    else {
+        // Default NSURLSession behaviour for every other request
+        completionHandler(request);
     }
 }
 
