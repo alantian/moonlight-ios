@@ -92,18 +92,25 @@
     }
     PyroWaveRenderer* pyroWaveRenderer = nil;
     if (_config.pyroWaveBitrate > 0) {
-        if (codecSupport.intValue & SCM_PYROWAVE) {
+        // SCM_PYROWAVE alone is SCM_MPEG2 on stock Sunshine, so require an
+        // unambiguous advertisement before switching to PyroWave and its bitrate.
+        if ([serverInfoResp isPyroWaveAdvertised]) {
             pyroWaveRenderer = [[PyroWaveRenderer alloc] initWithWidth:_config.width
                                                                height:_config.height
                                                         holdLastFrame:_config.pyroWaveHoldLastFrame];
+            if (pyroWaveRenderer == nil) {
+                Log(LOG_W, @"PyroWave decoder unavailable on this device. Using the standard codec and bitrate.");
+            }
+        } else {
+            Log(LOG_W, @"Host does not advertise PyroWave (ServerCodecModeSupport 0x%x). Using the standard codec and bitrate.",
+                codecSupport.intValue);
         }
         if (pyroWaveRenderer != nil) {
-            // The PyroWave display path uses SDR Rec. 709.
-            _config.supportedVideoFormats &= ~VIDEO_FORMAT_MASK_10BIT;
-            _config.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE;
+            // Request PyroWave alone (SDR Rec. 709 4:2:0): a host whose RTSP DESCRIBE lacks
+            // the PyroWave markers then fails the handshake instead of negotiating a stock
+            // codec at the PyroWave bitrate.
+            _config.supportedVideoFormats = VIDEO_FORMAT_PYROWAVE;
             _config.bitRate = _config.pyroWaveBitrate;
-        } else {
-            Log(LOG_W, @"PyroWave unavailable on the host or Apple TV. Using the standard codec and bitrate.");
         }
     }
 #endif

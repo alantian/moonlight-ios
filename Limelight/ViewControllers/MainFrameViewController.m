@@ -662,6 +662,12 @@ static NSMutableSet* hostList;
     
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
     
+    if (streamSettings.preferredCodec == CODEC_PREF_PYROWAVE) {
+        // StreamManager switches to PyroWave only if the host advertises it
+        _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
+        _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
+    }
+    
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
 #if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
@@ -671,10 +677,7 @@ static NSMutableSet* hostList;
 #endif
             // Fall-through
             
-        case CODEC_PREF_PYROWAVE:
-            _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
-            _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
-            // Fall-through
+        case CODEC_PREF_PYROWAVE: // Stock formats, used if the host doesn't offer PyroWave
         case CODEC_PREF_AUTO:
         case CODEC_PREF_HEVC:
             if (VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {

@@ -37,6 +37,9 @@ static OpusMSDecoder* opusDecoder;
 static id<ConnectionCallbacks> _callbacks;
 static int lastFrameNumber;
 static int activeVideoFormat;
+#if TARGET_OS_TV
+static int activeSupportedVideoFormats;
+#endif
 static video_stats_t currentVideoStats;
 static video_stats_t lastVideoStats;
 static NSLock* videoStatsLock;
@@ -90,6 +93,17 @@ int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void*
     }
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
+#if TARGET_OS_TV
+    if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        // The PyroWave bitstream has no version field; the host advertises the codec revision.
+        const char* hostBitstream = LiGetHostPyroWaveBitstreamId();
+        if (hostBitstream[0] == 0) {
+            Log(LOG_W, @"PyroWave host did not advertise its bitstream; this client decodes %s", PYROWAVE_BITSTREAM_ID);
+        } else if (strcmp(hostBitstream, PYROWAVE_BITSTREAM_ID) != 0) {
+            Log(LOG_W, @"PyroWave bitstream mismatch: host %s, client %s. Frames may not decode.", hostBitstream, PYROWAVE_BITSTREAM_ID);
+        }
+    }
+#endif
     memset(&currentVideoStats, 0, sizeof(currentVideoStats));
     memset(&lastVideoStats, 0, sizeof(lastVideoStats));
     return 0;
@@ -373,6 +387,13 @@ void ClStageComplete(int stage)
 
 void ClStageFailed(int stage, int errorCode)
 {
+#if TARGET_OS_TV
+    // The launch format is locked to PyroWave alone when it was chosen (see StreamManager)
+    if (stage == STAGE_RTSP_HANDSHAKE && (activeSupportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
+        !LiIsHostPyroWaveCapable()) {
+        Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another codec for this host.");
+    }
+#endif
     [_callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:LiGetPortFlagsFromStage(stage)];
 }
 
@@ -495,6 +516,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.fps = config.frameRate;
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
+#if TARGET_OS_TV
+    activeSupportedVideoFormats = config.supportedVideoFormats;
+#endif
     _streamConfig.audioConfiguration = config.audioConfiguration;
 #if TARGET_OS_TV
     if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
