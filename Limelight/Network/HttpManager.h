@@ -44,6 +44,9 @@
 - (NSURLRequest*) newPowerActionsRequest;
 - (NSURLRequest*) newSleepRequestWithToken:(NSString*)token;
 - (NSURLRequest*) newHardwareMetricsRequest;
+// Vibeshine runtime bitrate: capability probe (JSON) and GET /bitrate (XML)
+- (NSURLRequest*) newAbrCapabilitiesRequest;
+- (NSURLRequest*) newRuntimeBitrateRequest:(int)bitrateKbps;
 - (void) executeRequestSynchronously:(HttpRequest*)request;
 // Single attempt: no fallback request and redirects are not followed
 - (HttpRawResponse*) executeRawRequestSynchronously:(NSURLRequest*)request;

@@ -6,6 +6,18 @@
 #import "HostRuntimeControl.h"
 #import "HttpManager.h"
 
+#define MIN_RUNTIME_BITRATE_KBPS 500
+// Vibeshine master (and older) clamp GET /bitrate at 500 Mbps. Canary (019f6add4)
+// lifts that clamp; we only step above it once the host has shown it applies more.
+#define LEGACY_MAX_RUNTIME_BITRATE_KBPS 500000
+#define EXTENDED_MAX_RUNTIME_BITRATE_KBPS 2000000
+
+typedef NS_ENUM(int, RuntimeSupport) {
+    RuntimeSupportUnknown = 0,
+    RuntimeSupportYes,
+    RuntimeSupportNo,
+};
+
 // Hardware metrics: low poll rate, never faster than the host's interval_ms
 #define METRICS_MIN_POLL_INTERVAL_SEC 2.0
 #define METRICS_MAX_BACKOFF_SEC 30.0
@@ -18,6 +30,16 @@
     NSData* _serverCert;
     dispatch_queue_t _queue;
     BOOL _stopped;
+    BOOL _isNvidiaServerSoftware;
+    
+    // Runtime bitrate (main thread)
+    BOOL _probeStarted;
+    RuntimeSupport _runtimeBitrate;
+    RuntimeSupport _uncapped; // host applies more than 500 Mbps
+    int _currentBitrateKbps;
+    int _requestedBitrateKbps;
+    int _maxBitrateKbps;
+    BOOL _bitrateInFlight;
 
     // Hardware metrics (main thread)
     BOOL _metricsEnabled;
@@ -65,6 +87,179 @@
             }
         });
     });
+}
+
+#pragma mark - Runtime bitrate
+
+- (BOOL) runtimeBitrateSupported {
+    return !_stopped && _runtimeBitrate == RuntimeSupportYes;
+}
+
+- (int) currentBitrateKbps {
+    return _currentBitrateKbps;
+}
+
+- (int) maxBitrateKbps {
+    return _maxBitrateKbps;
+}
+
+- (void) showToast:(NSString*)text {
+    if (!_stopped && self.toastHandler != nil) {
+        self.toastHandler(text);
+    }
+}
+
+static NSString* formatMbps(int kbps) {
+    return (kbps % 1000) != 0 ? [NSString stringWithFormat:@"%.1f", kbps / 1000.0] : [NSString stringWithFormat:@"%d", kbps / 1000];
+}
+
+- (void) start {
+    // GFE has none of these endpoints, and nothing works without the paired channel
+    if (_probeStarted || _stopped || _isNvidiaServerSoftware || _serverCert == nil) {
+        return;
+    }
+    _probeStarted = YES;
+    
+    [self performRequest:^HttpRawResponse *(HttpManager *hMan) {
+        return [hMan executeRawRequestSynchronously:[hMan newAbrCapabilitiesRequest]];
+    } completion:^(HttpRawResponse *response) {
+        [self handleCapabilitiesResponse:response];
+    }];
+}
+
+- (void) handleCapabilitiesResponse:(HttpRawResponse*)response {
+    // Stock Sunshine: 404 (or anything that isn't the JSON below) means unsupported
+    id caps = response.httpStatus == 200 ? [response jsonObject] : nil;
+    id features = [caps isKindOfClass:[NSDictionary class]] ? caps[@"features"] : nil;
+    BOOL supported = [features isKindOfClass:[NSArray class]] && [(NSArray*)features containsObject:@"runtime_bitrate"];
+    _runtimeBitrate = supported ? RuntimeSupportYes : RuntimeSupportNo;
+    
+    if (supported) {
+        // Not sent by Vibeshine master or canary (as of 55001b69a); honoured if a host adds it
+        id maxKbps = caps[@"max_bitrate_kbps"];
+        if ([maxKbps isKindOfClass:[NSNumber class]] && [maxKbps doubleValue] > LEGACY_MAX_RUNTIME_BITRATE_KBPS) {
+            _maxBitrateKbps = (int)MIN([maxKbps doubleValue], (double)EXTENDED_MAX_RUNTIME_BITRATE_KBPS);
+            _uncapped = RuntimeSupportYes;
+        }
+    }
+    Log(LOG_I, @"Host runtime bitrate support: %@ (HTTP %ld, max %d kbps)",
+        supported ? @"yes" : @"no", (long)response.httpStatus, _maxBitrateKbps);
+}
+
+- (void) requestBitrateStep:(int)direction {
+    if (!self.runtimeBitrateSupported) {
+        return;
+    }
+    
+    // Step by ~10%, at least 1 Mbps, rounded to whole Mbps above 5 Mbps (as in Qt/Android)
+    int base = _requestedBitrateKbps;
+    int step = MAX(1000, base / 10);
+    int next = base + (direction > 0 ? step : -step);
+    if (next > 5000) {
+        next = ((next + 500) / 1000) * 1000;
+    }
+    [self requestBitrateKbps:next];
+}
+
+// Highest value we let the user ask for right now
+- (int) bitrateCeilingKbps {
+    if (_uncapped == RuntimeSupportUnknown && _requestedBitrateKbps >= LEGACY_MAX_RUNTIME_BITRATE_KBPS) {
+        // Already at the legacy cap and we don't know yet whether the host lifts it:
+        // allow one request above 500 Mbps and learn from the applied value.
+        return EXTENDED_MAX_RUNTIME_BITRATE_KBPS;
+    }
+    // Never force a step down just because the launch bitrate was above the cap
+    return MAX(_maxBitrateKbps, _requestedBitrateKbps);
+}
+
+- (void) requestBitrateKbps:(int)kbps {
+    if (!self.runtimeBitrateSupported) {
+        return;
+    }
+    
+    kbps = MAX(MIN_RUNTIME_BITRATE_KBPS, MIN(kbps, [self bitrateCeilingKbps]));
+    if (kbps == _requestedBitrateKbps && !_bitrateInFlight && kbps == _currentBitrateKbps) {
+        [self showToast:[NSString stringWithFormat:@"Bitrate: %@ Mbps", formatMbps(kbps)]];
+        return;
+    }
+    
+    _requestedBitrateKbps = kbps;
+    [self showToast:[NSString stringWithFormat:@"Bitrate: %@ Mbps...", formatMbps(kbps)]];
+    [self sendPendingBitrate];
+}
+
+- (void) sendPendingBitrate {
+    if (_bitrateInFlight || _stopped) {
+        return;
+    }
+    
+    int requested = _requestedBitrateKbps;
+    _bitrateInFlight = YES;
+    [self performRequest:^HttpRawResponse *(HttpManager *hMan) {
+        return [hMan executeRawRequestSynchronously:[hMan newRuntimeBitrateRequest:requested]];
+    } completion:^(HttpRawResponse *response) {
+        [self handleBitrateResponse:response requested:requested];
+    }];
+}
+
+- (void) handleBitrateResponse:(HttpRawResponse*)response requested:(int)requested {
+    _bitrateInFlight = NO;
+    
+    HttpResponse* xml = [response xmlResponse];
+    NSInteger applied = 0;
+    BOOL ok = response.httpStatus == 200 && [xml isStatusOk] &&
+              [xml getIntTag:@"bitrate" value:&applied] && applied > 0;
+    
+    if (ok) {
+        Log(LOG_I, @"Runtime bitrate change: requested %d kbps, host applied %ld kbps", requested, (long)applied);
+        if (requested > LEGACY_MAX_RUNTIME_BITRATE_KBPS && _uncapped == RuntimeSupportUnknown) {
+            // First request above 500 Mbps: a host that applies more has lifted the legacy
+            // clamp (Vibeshine canary). Otherwise keep the legacy cap for this stream.
+            if (applied > LEGACY_MAX_RUNTIME_BITRATE_KBPS) {
+                _uncapped = RuntimeSupportYes;
+                _maxBitrateKbps = EXTENDED_MAX_RUNTIME_BITRATE_KBPS;
+            }
+            else {
+                _uncapped = RuntimeSupportNo;
+            }
+        }
+        _currentBitrateKbps = (int)applied;
+    }
+    else {
+        Log(LOG_W, @"Runtime bitrate change to %d kbps failed: HTTP %ld, status %ld (%@)",
+            requested, (long)response.httpStatus, (long)xml.statusCode, xml.statusMessage);
+    }
+    
+    if (_requestedBitrateKbps != requested) {
+        // The user asked for something else meanwhile
+        [self sendPendingBitrate];
+        return;
+    }
+    
+    if (ok) {
+        _requestedBitrateKbps = (int)applied;
+        [self showToast:applied == requested ?
+         [NSString stringWithFormat:@"Bitrate: %@ Mbps", formatMbps((int)applied)] :
+         [NSString stringWithFormat:@"Bitrate: %@ Mbps (host limit)", formatMbps((int)applied)]];
+    }
+    else {
+        // Back to what the host is actually using; show the host's reason when it gave one
+        _requestedBitrateKbps = _currentBitrateKbps;
+        NSString* reason;
+        if (response.error != nil) {
+            reason = response.error.localizedDescription;
+        }
+        else if (xml.statusMessage.length > 0 && ![xml.statusMessage isEqualToString:@"Server Error"]) {
+            reason = [xml.statusMessage stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (reason.length > 200) {
+                reason = [[reason substringWithRange:[reason rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 200)]] stringByAppendingString:@"..."];
+            }
+        }
+        else {
+            reason = [NSString stringWithFormat:@"HTTP %ld", (long)(xml.statusCode != 0 ? xml.statusCode : response.httpStatus)];
+        }
+        [self showToast:[NSString stringWithFormat:@"Bitrate change failed: %@", reason]];
+    }
 }
 
 #pragma mark - Hardware metrics

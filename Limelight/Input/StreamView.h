@@ -16,6 +16,11 @@
 - (void) userInteractionBegan;
 - (void) userInteractionEnded;
 
+@optional
+// Vibeshine runtime bitrate hotkey (Ctrl+Alt+Shift+Up/Down, direction +1/-1).
+// Return NO to send the key to the host as usual.
+- (BOOL) hostBitrateStepRequested:(int)direction;
+
 @end
 
 #if TARGET_OS_TV

@@ -484,6 +484,27 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
 }
 
+// Vibeshine /api/abr/capabilities (JSON); stock Sunshine answers 404
+- (NSURLRequest*) newAbrCapabilitiesRequest {
+    if (![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    
+    NSString* urlString = [NSString stringWithFormat:@"%@/api/abr/capabilities", _baseHTTPSURL];
+    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
+}
+
+// Vibeshine runtime bitrate change for our running session; replies XML <bitrate>
+// with the applied value. The host identifies the session by our client certificate.
+- (NSURLRequest*) newRuntimeBitrateRequest:(int)bitrateKbps {
+    if (![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    
+    NSString* urlString = [NSString stringWithFormat:@"%@/bitrate?uniqueid=%@&bitrate=%d", _baseHTTPSURL, _uniqueId, bitrateKbps];
+    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
+}
+
 - (NSString*) bytesToHex:(NSData*)data {
     const unsigned char* bytes = [data bytes];
     NSMutableString *hex = [[NSMutableString alloc] init];

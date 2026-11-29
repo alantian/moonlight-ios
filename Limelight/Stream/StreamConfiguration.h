@@ -51,5 +51,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int playStationGamepadMask; // psmap; 0 = not sent
 // The host advertised hardware metrics v1 (CPU/GPU load during the stream)
 @property BOOL hostMetricsSupported;
+// GFE: none of the Vibeshine runtime endpoints are probed (set by StreamManager)
+@property BOOL isNvidiaServerSoftware;
 
 @end

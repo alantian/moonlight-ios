@@ -224,6 +224,7 @@
     
     [self resolveVirtualDisplayOptions:serverInfoResp];
     _config.hostMetricsSupported = [[serverInfoResp getStringTag:@"HardwareMetricsVersion"] intValue] == 1;
+    _config.isNvidiaServerSoftware = [serverState containsString:@"MJOLNIR"];
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
