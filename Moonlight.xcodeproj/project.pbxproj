@@ -137,7 +137,6 @@
 		FBDE86E019F7A837001C18A8 /* UIComputerView.m in Sources */ = {isa = PBXBuildFile; fileRef = FBDE86DF19F7A837001C18A8 /* UIComputerView.m */; };
 		FBDE86E619F82297001C18A8 /* UIAppView.m in Sources */ = {isa = PBXBuildFile; fileRef = FBDE86E519F82297001C18A8 /* UIAppView.m */; };
 		5FA0F6E4DEE67CCF9B4CA200 /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
-		40537B06B1805DC421C83C52 /* MoltenVK.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 838CBACEB66F48DCCAB583A3 /* MoltenVK.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -324,7 +323,6 @@
 		FBDE86E519F82297001C18A8 /* UIAppView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = UIAppView.m; sourceTree = "<group>"; };
 		B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveRenderer.mm; sourceTree = "<group>"; };
 		8B4DFE2BE49974525C162E93 /* PyroWaveRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveRenderer.h; sourceTree = "<group>"; };
-		838CBACEB66F48DCCAB583A3 /* MoltenVK.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MoltenVK.xcframework; path = Build/PyroWave/MoltenVK.xcframework; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -333,7 +331,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				9865DC30213260B40005B9B9 /* libmoonlight-common-tv.a in Frameworks */,
-				40537B06B1805DC421C83C52 /* MoltenVK.xcframework in Frameworks */,
 				9865DC3C2132922E0005B9B9 /* GameController.framework in Frameworks */,
 				98882A0D2AF60FA000C5A11C /* libavformat.a in Frameworks */,
 				98882A0E2AF60FA300C5A11C /* libavutil.a in Frameworks */,
@@ -442,7 +439,6 @@
 				FB89468F19F6AFB800339C8A /* libs */,
 				FB290CF119B2C406004C83CF /* Foundation.framework */,
 				FB290CF319B2C406004C83CF /* CoreGraphics.framework */,
-				838CBACEB66F48DCCAB583A3 /* MoltenVK.xcframework */,
 				FB290CF519B2C406004C83CF /* UIKit.framework */,
 				FB290CF719B2C406004C83CF /* CoreData.framework */,
 			);
@@ -701,6 +697,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = FB1A67682132419A00507771 /* Build configuration list for PBXNativeTarget "Moonlight TV" */;
 			buildPhases = (
+				6A7F0E1D2C3B4A5968778695 /* Prepare PyroWave */,
 				FB1A674F2132419700507771 /* Sources */,
 				FB1A67502132419700507771 /* Frameworks */,
 				FB1A67512132419700507771 /* Resources */,
@@ -835,6 +832,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		6A7F0E1D2C3B4A5968778695 /* Prepare PyroWave */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Prepare PyroWave";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave-tvos.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		FB1A674F2132419700507771 /* Sources */ = {
@@ -1032,6 +1052,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,
 					"-framework",
@@ -1050,6 +1071,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
 				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 			};
 			name = Debug;
 		};
@@ -1104,6 +1126,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,
 					"-framework",
@@ -1122,6 +1145,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 3;
 				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 			};
 			name = Release;
 		};

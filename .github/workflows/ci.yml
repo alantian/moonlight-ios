@@ -38,10 +38,6 @@ jobs:
       - name: Download ${{ matrix.platform }} platform
         run: xcodebuild -downloadPlatform ${{ matrix.platform }}
 
-      - name: Prepare tvOS PyroWave dependencies
-        if: matrix.platform == 'tvOS'
-        run: BuildScripts/prepare-pyrowave-tvos.sh
-
       - name: Build Debug
         run: xcodebuild -project Moonlight.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Debug -sdk ${{ matrix.sdk }} clean build
 

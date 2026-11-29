@@ -11,10 +11,16 @@ vulkan_headers_revision=6802bb4733b63ed5efd3adb308a6c885ef180ea1
 moltenvk_version=v1.4.2
 moltenvk_sha256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
 
+# Usage: prepare-pyrowave-tvos.sh [path/to/static/MoltenVK.xcframework]
+# Env: PYROWAVE_SDKS - SDKs to build for (default: appletvos appletvsimulator).
+# Idempotent and cached under Build/PyroWave: re-runs only redo what changed, so the
+# Xcode "Prepare PyroWave" build phase runs it on every build. Produces
+# Build/PyroWave/<sdk>/libpyrowave.a and Build/PyroWave/<sdk>/libMoltenVK.a.
 if [[ $# -gt 1 ]]; then
     echo "Usage: $0 [path/to/static/MoltenVK.xcframework]" >&2
     exit 2
 fi
+read -r -a sdks <<< "${PYROWAVE_SDKS:-appletvos appletvsimulator}"
 
 mkdir -p "$deps"
 codec="$deps/source"
@@ -57,7 +63,7 @@ if [[ ! -f "$codec/.prepared" || "$(cat "$codec/.prepared")" != "$source_key" ]]
     trap - EXIT
 fi
 
-"$root/BuildScripts/build-pyrowave-codec.sh" "$codec" "$deps"
+"$root/BuildScripts/build-pyrowave-codec.sh" "$codec" "$deps" "${sdks[@]}"
 
 framework="$deps/MoltenVK.xcframework"
 if [[ $# -eq 1 ]]; then
@@ -80,3 +86,21 @@ test -f "$framework_source/Info.plist"
 if [[ "$framework_source" != "$framework" ]]; then
     ditto "$framework_source" "$framework"
 fi
+
+# Link the static MoltenVK slice directly (OTHER_LDFLAGS), so Xcode doesn't need the
+# downloaded xcframework when it plans the build.
+for sdk in "${sdks[@]}"; do
+    case "$sdk" in
+        appletvos) slice=tvos-arm64_arm64e ;;
+        appletvsimulator) slice=tvos-arm64_x86_64-simulator ;;
+        iphoneos) slice=ios-arm64 ;;
+        iphonesimulator) slice=ios-arm64_x86_64-simulator ;;
+        *) echo "Unsupported SDK: $sdk" >&2; exit 2 ;;
+    esac
+    test -f "$framework/$slice/libMoltenVK.a"
+    if [[ ! "$deps/$sdk/libMoltenVK.a" -nt "$framework/$slice/libMoltenVK.a" ]]; then
+        mkdir -p "$deps/$sdk"
+        cp "$framework/$slice/libMoltenVK.a" "$deps/$sdk/libMoltenVK.a.tmp"
+        mv "$deps/$sdk/libMoltenVK.a.tmp" "$deps/$sdk/libMoltenVK.a"
+    fi
+done

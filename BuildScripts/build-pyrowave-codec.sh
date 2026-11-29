@@ -3,6 +3,11 @@ set -euo pipefail
 
 codec="$1"
 output="$2"
+shift 2
+sdks=("$@")
+if [[ ${#sdks[@]} -eq 0 ]]; then
+    sdks=(appletvos appletvsimulator)
+fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 framing="$root/Limelight/Stream/pyrowaveframing"
 granite="$codec/Granite"
@@ -81,7 +86,7 @@ compile() {
         -c "$source_file" -o "$object"
 }
 
-for sdk in appletvos appletvsimulator; do
+for sdk in "${sdks[@]}"; do
     libdir="$output/$sdk"
     if [[ -s "$libdir/libpyrowave.a" && "$libdir/libpyrowave.a" -nt "$0" && \
           "$libdir/libpyrowave.a" -nt "$codec/.prepared" &&
@@ -95,12 +100,17 @@ for sdk in appletvos appletvsimulator; do
     clang="$(xcrun --sdk "$sdk" --find clang++)"
     architectures=(arm64)
     suffix=""
-    if [[ "$sdk" == appletvsimulator ]]; then
+    case "$sdk" in
+        appletvos|appletvsimulator) os=tvos15.0 ;;
+        iphoneos|iphonesimulator) os=ios15.0 ;;
+        *) echo "Unsupported SDK: $sdk" >&2; exit 2 ;;
+    esac
+    if [[ "$sdk" == *simulator ]]; then
         suffix="-simulator"
         architectures+=(x86_64)
     fi
     for arch in "${architectures[@]}"; do
-        target="$arch-apple-tvos15.0$suffix"
+        target="$arch-apple-$os$suffix"
         architecture_flags=()
         if [[ "$arch" == x86_64 ]]; then
             architecture_flags+=(-msse4.1)
