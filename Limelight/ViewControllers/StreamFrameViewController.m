@@ -18,6 +18,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <Limelight.h>
+#include <stdatomic.h>
 
 #if TARGET_OS_TV
 #import <AVFoundation/AVDisplayCriteria.h>
@@ -29,6 +30,64 @@
 @property(readonly) int videoDynamicRange;
 @property(readonly, nonatomic) float refreshRate;
 - (id)initWithRefreshRate:(float)arg1 videoDynamicRange:(int)arg2;
+@end
+
+// Auto-reconnect limits, the same as our Qt client (qt-reconnect-deeplinks)
+static const int kReconnectMaxAttempts = 5;
+static const CFTimeInterval kReconnectBudgetSeconds = 60;
+
+// Passes the callbacks of one stream (one StreamManager) to the view controller until
+// it is closed. A reconnect closes the gate of the stream it stops, so late callbacks
+// from that stream (e.g. a failure it reports while stopping) can't act on the next one.
+@interface StreamCallbackGate : NSObject <ConnectionCallbacks>
+- (instancetype)initWithTarget:(id<ConnectionCallbacks>)target;
+- (void)close;
+@end
+
+@implementation StreamCallbackGate {
+    __weak id<ConnectionCallbacks> _target;
+    atomic_bool _open;
+}
+
+- (instancetype)initWithTarget:(id<ConnectionCallbacks>)target {
+    self = [super init];
+    _target = target;
+    atomic_init(&_open, true);
+    return self;
+}
+
+- (void)close {
+    atomic_store(&_open, false);
+}
+
+- (id<ConnectionCallbacks>)openTarget {
+    return atomic_load(&_open) ? _target : nil;
+}
+
+- (void)connectionStarted { [[self openTarget] connectionStarted]; }
+- (void)connectionTerminated:(int)errorCode { [[self openTarget] connectionTerminated:errorCode]; }
+- (void)stageStarting:(const char*)stageName { [[self openTarget] stageStarting:stageName]; }
+- (void)stageComplete:(const char*)stageName { [[self openTarget] stageComplete:stageName]; }
+- (void)stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
+    [[self openTarget] stageFailed:stageName withError:errorCode portTestFlags:portTestFlags];
+}
+- (void)launchFailed:(NSString*)message { [[self openTarget] launchFailed:message]; }
+- (void)rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {
+    [[self openTarget] rumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
+}
+- (void)connectionStatusUpdate:(int)status { [[self openTarget] connectionStatusUpdate:status]; }
+- (void)setHdrMode:(bool)enabled { [[self openTarget] setHdrMode:enabled]; }
+- (void)rumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger {
+    [[self openTarget] rumbleTriggers:controllerNumber leftTrigger:leftTrigger rightTrigger:rightTrigger];
+}
+- (void)setMotionEventState:(uint16_t)controllerNumber motionType:(uint8_t)motionType reportRateHz:(uint16_t)reportRateHz {
+    [[self openTarget] setMotionEventState:controllerNumber motionType:motionType reportRateHz:reportRateHz];
+}
+- (void)setControllerLed:(uint16_t)controllerNumber r:(uint8_t)r g:(uint8_t)g b:(uint8_t)b {
+    [[self openTarget] setControllerLed:controllerNumber r:r g:g b:b];
+}
+- (void)videoContentShown { [[self openTarget] videoContentShown]; }
+
 @end
 
 @implementation StreamFrameViewController {
@@ -52,6 +111,20 @@
     CGSize _keyboardSize;
     HostRuntimeControl *_hostRuntime;
     NSUInteger _toastGeneration;
+    
+    // Auto-reconnect (main thread)
+    StreamCallbackGate *_callbackGate;
+    BOOL _videoShown;            // the current connection has shown video
+    BOOL _closing;               // returnToMainFrame was called
+    BOOL _reconnecting;          // a reconnect is in progress
+    BOOL _reconnectAttemptActive;
+    BOOL _reconnectWhenActive;   // stopped for the background; reconnect when active
+    int _reconnectAttempt;
+    CFAbsoluteTime _reconnectStartTime;
+    NSString *_reconnectTitle;
+    NSTimer *_reconnectTimer;
+    int _reconnectSecondsLeft;
+    UIButton *_reconnectCancelButton;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
@@ -160,11 +233,7 @@
     _tipLabel.textAlignment = NSTextAlignmentCenter;
     _tipLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height * 0.9);
     
-    _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
-                                            renderView:_streamView
-                                   connectionCallbacks:self];
-    NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
-    [opQueue addOperation:_streamMan];
+    [self startStream];
     
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
@@ -219,6 +288,19 @@
     [self.view addSubview:_stageLabel];
     [self.view addSubview:_spinner];
     [self.view addSubview:_tipLabel];
+}
+
+- (void)startStream {
+    // Callbacks of an earlier stream of this view are no longer wanted
+    [_callbackGate close];
+    _callbackGate = [[StreamCallbackGate alloc] initWithTarget:self];
+    _videoShown = NO;
+    
+    _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
+                                            renderView:_streamView
+                                   connectionCallbacks:_callbackGate];
+    NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
+    [opQueue addOperation:_streamMan];
 }
 
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
@@ -411,6 +493,14 @@
 }
 
 - (void) returnToMainFrame {
+    // Ends any reconnect; callbacks of the current stream are no longer wanted
+    _closing = YES;
+    _reconnecting = NO;
+    _reconnectWhenActive = NO;
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [_callbackGate close];
+    
     // Reset display mode back to default
     [self updatePreferredDisplayMode:NO];
     
@@ -453,19 +543,224 @@
         [_inactivityTimer invalidate];
         _inactivityTimer = nil;
     }
+    
+    if (_reconnectWhenActive && !_closing) {
+        Log(LOG_I, @"Active again: reconnecting to the host");
+        _reconnectWhenActive = NO;
+        _reconnecting = NO;
+        [self beginReconnect:nil];
+    }
 }
 
 // This fires when the home button is pressed
 - (void)applicationDidEnterBackground:(UIApplication *)application {
-    Log(LOG_I, @"Terminating stream immediately for backgrounding");
-
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
         _inactivityTimer = nil;
     }
     
+    // iOS can't keep streaming in the background. With auto-reconnect, stop the
+    // stream but stay here, and resume the game when we're back (kiyor/moonlight-ios).
+    if (_settings.autoReconnect && !_closing && (_videoShown || _reconnecting)) {
+        Log(LOG_I, @"Stopping stream for backgrounding; will reconnect when active again");
+        [self pauseStreamForReconnect];
+        _reconnecting = YES;
+        _reconnectWhenActive = YES;
+        _reconnectAttemptActive = NO;
+        [self showReconnectStatus:@"Reconnecting..." cancellable:YES];
+        [self stopStreamThen:nil];
+        return;
+    }
+    
+    Log(LOG_I, @"Terminating stream immediately for backgrounding");
     [self returnToMainFrame];
 }
+
+#pragma mark - Auto-reconnect
+
+// Stops the current stream; `next` runs on the main thread once it is fully stopped
+- (void)stopStreamThen:(dispatch_block_t)next {
+    [_callbackGate close];
+    StreamManager* streamMan = _streamMan;
+    [streamMan stopStreamWithCompletion:^{
+        [streamMan removeRendererFromView];
+        if (next != nil) {
+            next();
+        }
+    }];
+}
+
+// Stream-only UI and helpers go away while there is no connection
+- (void)pauseStreamForReconnect {
+    [_statsUpdateTimer invalidate];
+    _statsUpdateTimer = nil;
+    [self updateOverlayText:nil];
+    [_hostRuntime stop];
+    _hostRuntime = nil;
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [_controllerSupport connectionLost];
+    if ([self.presentedViewController isKindOfClass:[UIAlertController class]]) {
+        // The in-stream menu acts on the stopped stream
+        [self dismissViewControllerAnimated:NO completion:nil];
+    }
+}
+
+// `context` (optional) is shown before the status, e.g. "Connection lost."
+- (void)beginReconnect:(NSString*)context {
+    if (_closing || _reconnecting) {
+        return;
+    }
+    _reconnecting = YES;
+    _reconnectAttempt = 0;
+    _reconnectStartTime = CFAbsoluteTimeGetCurrent();
+    _reconnectTitle = context.length > 0 ? [context stringByAppendingString:@" "] : @"";
+    [self pauseStreamForReconnect];
+    [self showReconnectStatus:[_reconnectTitle stringByAppendingString:@"Reconnecting..."] cancellable:YES];
+    [self stopStreamThen:^{
+        [self startReconnectAttempt];
+    }];
+}
+
+- (void)startReconnectAttempt {
+    if (_closing || !_reconnecting || _reconnectWhenActive) {
+        return;
+    }
+    if ([UIApplication sharedApplication].applicationState == UIApplicationStateBackground) {
+        _reconnectWhenActive = YES;
+        return;
+    }
+    
+    _reconnectAttempt++;
+    _reconnectAttemptActive = YES;
+    Log(LOG_I, @"Reconnect attempt %d of %d", _reconnectAttempt, kReconnectMaxAttempts);
+    [self showReconnectStatus:[NSString stringWithFormat:@"%@Reconnecting (attempt %d of %d)...", _reconnectTitle, _reconnectAttempt, kReconnectMaxAttempts]
+                  cancellable:YES];
+    
+    // Always /resume the running game (see StreamManager). StreamManager creates fresh
+    // remote input AES key/IV for each attempt, so the new session never reuses the
+    // old one's AES-GCM key with a restarted nonce sequence.
+    self.streamConfig.isReconnect = YES;
+    [self startStream];
+}
+
+// The current attempt failed before the stream started
+- (void)reconnectAttemptFailed:(NSString*)reason {
+    if (_closing || !_reconnecting || _reconnectWhenActive || !_reconnectAttemptActive) {
+        return;
+    }
+    _reconnectAttemptActive = NO;
+    Log(LOG_W, @"Reconnect attempt %d failed: %@", _reconnectAttempt, reason);
+    
+    [self stopStreamThen:^{
+        if (self->_closing || !self->_reconnecting || self->_reconnectWhenActive) {
+            return;
+        }
+        int delay = 1 << MIN(self->_reconnectAttempt - 1, 3); // 1, 2, 4, 8 s
+        CFTimeInterval elapsed = CFAbsoluteTimeGetCurrent() - self->_reconnectStartTime;
+        if (self->_reconnectAttempt >= kReconnectMaxAttempts || elapsed + delay > kReconnectBudgetSeconds) {
+            [self reconnectGaveUp:reason];
+            return;
+        }
+        self->_reconnectSecondsLeft = delay;
+        [self updateReconnectCountdown];
+        self->_reconnectTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                                 target:self
+                                                               selector:@selector(reconnectCountdownTick:)
+                                                               userInfo:nil
+                                                                repeats:YES];
+    }];
+}
+
+- (void)updateReconnectCountdown {
+    [self showReconnectStatus:[NSString stringWithFormat:@"%@Retrying in %d s (attempt %d of %d)...",
+                               _reconnectTitle, _reconnectSecondsLeft, _reconnectAttempt + 1, kReconnectMaxAttempts]
+                  cancellable:YES];
+}
+
+- (void)reconnectCountdownTick:(NSTimer*)timer {
+    if (--_reconnectSecondsLeft > 0) {
+        [self updateReconnectCountdown];
+        return;
+    }
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [self startReconnectAttempt];
+}
+
+- (void)reconnectSucceeded {
+    Log(LOG_I, @"Reconnected after %d attempt(s)", _reconnectAttempt);
+    _reconnecting = NO;
+    _reconnectAttemptActive = NO;
+    [self hideReconnectCancelButton];
+}
+
+- (void)reconnectGaveUp:(NSString*)reason {
+    Log(LOG_W, @"Giving up reconnecting after %d attempt(s)", _reconnectAttempt);
+    _reconnecting = NO;
+    _videoShown = NO;
+    [self hideReconnectCancelButton];
+    [_spinner stopAnimating];
+    _stageLabel.hidden = YES;
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    
+    NSString* message = [NSString stringWithFormat:@"Moonlight couldn't reconnect to your host PC.\n\n%@", reason];
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Lost"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [Utils addHelpOptionToDialog:alert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        [self returnToMainFrame];
+    }]];
+    [self presentAlertDismissingStreamMenu:alert];
+}
+
+- (void)reconnectCancelTapped {
+    Log(LOG_I, @"User cancelled the reconnect");
+    [self returnToMainFrame];
+}
+
+- (void)showReconnectStatus:(NSString*)text cancellable:(BOOL)cancellable {
+    [_spinner startAnimating];
+    [self.view bringSubviewToFront:_spinner];
+    _stageLabel.text = text;
+    [_stageLabel sizeToFit];
+    _stageLabel.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2);
+    _stageLabel.hidden = NO;
+    [self.view bringSubviewToFront:_stageLabel];
+    
+    if (!cancellable) {
+        [self hideReconnectCancelButton];
+        return;
+    }
+    if (_reconnectCancelButton == nil) {
+        _reconnectCancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_reconnectCancelButton setTitle:@"Cancel" forState:UIControlStateNormal];
+        [_reconnectCancelButton addTarget:self action:@selector(reconnectCancelTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
+        [self.view addSubview:_reconnectCancelButton];
+    }
+    [_reconnectCancelButton sizeToFit];
+    _reconnectCancelButton.center = CGPointMake(self.view.bounds.size.width / 2,
+                                                CGRectGetMaxY(_stageLabel.frame) + _reconnectCancelButton.bounds.size.height);
+    _reconnectCancelButton.hidden = NO;
+    [self.view bringSubviewToFront:_reconnectCancelButton];
+#if TARGET_OS_TV
+    [self setNeedsFocusUpdate];
+#endif
+}
+
+- (void)hideReconnectCancelButton {
+    _reconnectCancelButton.hidden = YES;
+}
+
+#if TARGET_OS_TV
+- (NSArray<id<UIFocusEnvironment>>*)preferredFocusEnvironments {
+    if (_reconnectCancelButton != nil && !_reconnectCancelButton.hidden) {
+        return @[_reconnectCancelButton];
+    }
+    return [super preferredFocusEnvironments];
+}
+#endif
 
 - (void)edgeSwiped {
 #if !TARGET_OS_TV
@@ -563,6 +858,10 @@
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_reconnecting) {
+            [self reconnectSucceeded];
+        }
+        
         // Leave the spinner spinning until it's obscured by
         // the first frame of video.
         self->_stageLabel.hidden = YES;
@@ -585,6 +884,7 @@
         [self->_hostRuntime start];
         
         if (self->_settings.statsOverlay) {
+            [self->_statsUpdateTimer invalidate];
             self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
                                                                        target:self
                                                                      selector:@selector(updateStatsOverlay)
@@ -614,6 +914,8 @@
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
     
     dispatch_async(dispatch_get_main_queue(), ^{
+        // This stream is over: don't reconnect it when going to the background
+        self->_videoShown = NO;
         [self->_hostRuntime stop];
         
         // Allow the display to go to sleep now
@@ -693,6 +995,10 @@
 - (void) stageStarting:(const char*)stageName {
     Log(LOG_I, @"Starting %s", stageName);
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_reconnecting) {
+            // Keep showing the reconnect status
+            return;
+        }
         NSString* lowerCase = [NSString stringWithFormat:@"%s in progress...", stageName];
         NSString* titleCase = [[[lowerCase substringToIndex:1] uppercaseString] stringByAppendingString:[lowerCase substringFromIndex:1]];
         [self->_stageLabel setText:titleCase];
@@ -709,7 +1015,13 @@
     
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
 
+    NSString* stage = @(stageName);
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_reconnecting) {
+            [self reconnectAttemptFailed:[NSString stringWithFormat:@"%@ failed with error %d", stage, errorCode]];
+            return;
+        }
+        
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         
@@ -748,6 +1060,11 @@
     Log(LOG_I, @"Launch failed: %@", message);
     
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_reconnecting) {
+            [self reconnectAttemptFailed:message];
+            return;
+        }
+        
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         
@@ -861,6 +1178,7 @@
 }
 
 - (void) videoContentShown {
+    _videoShown = YES;
     [_spinner stopAnimating];
     [self.view setBackgroundColor:[UIColor blackColor]];
 }

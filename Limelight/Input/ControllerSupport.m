@@ -1262,6 +1262,15 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     }
 }
 
+// The stream stopped and a new one will start (auto-reconnect): the new session must
+// get the controller arrivals again
+-(void) connectionLost
+{
+    for (Controller* controller in [_controllers allValues]) {
+        controller.reportedArrival = NO;
+    }
+}
+
 -(void) cleanup
 {
     [[NSNotificationCenter defaultCenter] removeObserver:_controllerConnectObserver];

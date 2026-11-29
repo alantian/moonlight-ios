@@ -92,7 +92,9 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
         [_view.layer replaceSublayer:oldLayer with:displayLayer];
     }
     else {
-        [_view.layer addSublayer:displayLayer];
+        // At the bottom, so the video of a reconnected stream (new renderer) stays
+        // under the on-screen controls that were added after the first one
+        [_view.layer insertSublayer:displayLayer atIndex:0];
     }
     
     if (formatDesc != nil) {
@@ -115,6 +117,12 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     [self reinitializeDisplayLayer];
     
     return self;
+}
+
+// Main thread only, after the stream was stopped (reconnect replaces this renderer)
+- (void)removeDisplayLayer
+{
+    [displayLayer removeFromSuperlayer];
 }
 
 - (void)setPyroWaveRenderer:(PyroWaveRenderer*)renderer

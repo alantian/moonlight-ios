@@ -30,6 +30,7 @@
     Connection* _connection;
     VideoDecoderRenderer* _renderer;
     NSMutableArray<NSString*>* _launchWarnings;
+    BOOL _stopped; // guarded by @synchronized(self)
 }
 
 - (id) initWithConfig:(StreamConfiguration*)config renderView:(UIView*)view connectionCallbacks:(id<ConnectionCallbacks>)callbacks {
@@ -233,7 +234,9 @@
     // Vibeshine dispatches its remote-session controls (Remote Monitor/Input,
     // Resume, the running-game copy) only from /launch; /resume would just
     // reattach to the running game.
-    if ([serverState hasSuffix:@"_SERVER_BUSY"] && _config.hostControl == HostControlNone) {
+    // An automatic reconnect always resumes: launching again could start a new
+    // instance if the host already ended the game.
+    if (([serverState hasSuffix:@"_SERVER_BUSY"] || _config.isReconnect) && _config.hostControl == HostControlNone) {
         // App already running, resume it
         if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
             return;
@@ -250,12 +253,22 @@
     
     // Initializing the renderer must be done on the main thread
     dispatch_async(dispatch_get_main_queue(), ^{
+        @synchronized (self) {
+            if (self->_stopped) {
+                // stopStream came while we were talking to the host
+                Log(LOG_I, @"Stream stopped before the connection was created");
+                return;
+            }
+        }
         VideoDecoderRenderer* renderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height useFramePacing:self->_config.useFramePacing];
         self->_renderer = renderer;
         [renderer setPyroWaveRenderer:pyroWaveRenderer];
-        self->_connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
+        Connection* connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
+        @synchronized (self) {
+            self->_connection = connection;
+        }
         NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
-        [opQueue addOperation:self->_connection];
+        [opQueue addOperation:connection];
     });
 }
 
@@ -267,7 +280,29 @@
 
 - (void) stopStream
 {
-    [_connection terminate];
+    [self stopStreamWithCompletion:nil];
+}
+
+// Must be called on the main thread (the connection is created there)
+- (void) stopStreamWithCompletion:(dispatch_block_t)completion
+{
+    Connection* connection;
+    @synchronized (self) {
+        _stopped = YES;
+        connection = _connection;
+    }
+    if (connection != nil) {
+        [connection terminateWithCompletion:completion];
+    }
+    else if (completion != nil) {
+        dispatch_async(dispatch_get_main_queue(), completion);
+    }
+}
+
+// Must be called on the main thread
+- (void) removeRendererFromView
+{
+    [_renderer removeDisplayLayer];
 }
 
 - (BOOL) launchApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {

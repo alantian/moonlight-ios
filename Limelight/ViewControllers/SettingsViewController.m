@@ -29,6 +29,7 @@
     UISlider* _virtualDisplayScaleSlider;
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
+    UISegmentedControl* _autoReconnectSelector;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -438,6 +439,12 @@ BOOL isCustomResolution(CGSize res) {
     }
     _vibeNextY += 32;
     
+    [self addVibeLabel:@"Reconnect Automatically" bold:YES];
+    _autoReconnectSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.autoReconnect ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
+    _vibeNextY += 24;
+    
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
     
@@ -535,6 +542,7 @@ BOOL isCustomResolution(CGSize res) {
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
+    [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (clientName.length > 0) {
