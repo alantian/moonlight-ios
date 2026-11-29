@@ -10,6 +10,7 @@
 #import "Utils.h"
 
 #import <VideoToolbox/VideoToolbox.h>
+#import <Network/Network.h>
 
 #define SDL_MAIN_HANDLED
 #import <SDL.h>
@@ -34,6 +35,7 @@ static OpusMSDecoder* opusDecoder;
 static id<ConnectionCallbacks> _callbacks;
 static int lastFrameNumber;
 static int activeVideoFormat;
+static int activeSupportedVideoFormats;
 static video_stats_t currentVideoStats;
 static video_stats_t lastVideoStats;
 static NSLock* videoStatsLock;
@@ -45,11 +47,55 @@ static int audioFrameSize;
 
 static VideoDecoderRenderer* renderer;
 
+static int PyroWaveEthernetLinkMbps(const char* host, const char* rtspSessionUrl)
+{
+    NSNumber* rtspPort = [NSURLComponents componentsWithString:@(rtspSessionUrl)].port;
+    NSString* port = rtspPort ? rtspPort.stringValue : @"48010";
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port.UTF8String);
+    nw_parameters_t parameters = nw_parameters_create_secure_udp(NW_PARAMETERS_DISABLE_PROTOCOL,
+                                                                  NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    nw_connection_t connection = nw_connection_create(endpoint, parameters);
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    __block int linkMbps = 0;
+    __weak nw_connection_t weakConnection = connection;
+    nw_connection_set_state_changed_handler(connection, ^(nw_connection_state_t state, nw_error_t error) {
+        if (state == nw_connection_state_ready) {
+            nw_connection_t activeConnection = weakConnection;
+            nw_path_t path = activeConnection ? nw_connection_copy_current_path(activeConnection) : nil;
+            if (path && nw_path_uses_interface_type(path, nw_interface_type_wired)) {
+                // Wired path (Apple TV Ethernet port or a USB Ethernet adapter): advertise a 1 Gbps line-rate ceiling.
+                linkMbps = 1000;
+            }
+        } else if (state != nw_connection_state_failed) {
+            return;
+        }
+        dispatch_semaphore_signal(ready);
+    });
+    nw_connection_set_queue(connection, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    nw_connection_start(connection);
+    const int result = dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC)) == 0
+        ? linkMbps : 0;
+    nw_connection_cancel(connection);
+    return result;
+}
+
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
 {
-    [renderer setupWithVideoFormat:videoFormat width:width height:height frameRate:redrawRate];
+    int result = [renderer setupWithVideoFormat:videoFormat width:width height:height frameRate:redrawRate];
+    if (result != 0) {
+        return result;
+    }
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
+    if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        // The PyroWave bitstream has no version field; the host advertises the codec revision.
+        const char* hostBitstream = LiGetHostPyroWaveBitstreamId();
+        if (hostBitstream[0] == 0) {
+            Log(LOG_W, @"PyroWave host did not advertise its bitstream; this client decodes %s", PYROWAVE_BITSTREAM_ID);
+        } else if (strcmp(hostBitstream, PYROWAVE_BITSTREAM_ID) != 0) {
+            Log(LOG_W, @"PyroWave bitstream mismatch: host %s, client %s. Frames may not decode.", hostBitstream, PYROWAVE_BITSTREAM_ID);
+        }
+    }
     memset(&currentVideoStats, 0, sizeof(currentVideoStats));
     memset(&lastVideoStats, 0, sizeof(lastVideoStats));
     return 0;
@@ -84,6 +130,8 @@ void DrStop(void)
 {
     switch (activeVideoFormat)
     {
+        case VIDEO_FORMAT_PYROWAVE:
+            return @"PyroWave";
         case VIDEO_FORMAT_H264:
             return @"H.264";
         case VIDEO_FORMAT_H264_HIGH8_444:
@@ -131,14 +179,6 @@ void DrStop(void)
 
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 {
-    int offset = 0;
-    int ret;
-    unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
-    if (data == NULL) {
-        // A frame was lost due to OOM condition
-        return DR_NEED_IDR;
-    }
-    
     CFTimeInterval now = CACurrentMediaTime();
     if (!lastFrameNumber) {
         currentVideoStats.startTime = now;
@@ -148,6 +188,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
         // Flip stats roughly every second
         if (now - currentVideoStats.startTime >= 1.0f) {
             currentVideoStats.endTime = now;
+            currentVideoStats.isPyroWave = (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) != 0;
             
             [videoStatsLock lock];
             lastVideoStats = currentVideoStats;
@@ -178,6 +219,19 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     
     currentVideoStats.receivedFrames++;
     currentVideoStats.totalFrames++;
+
+    if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        currentVideoStats.pyroWavePartialFrames += [renderer submitPyroWaveDecodeUnit:decodeUnit];
+        // Every PyroWave frame is independent.
+        return DR_OK;
+    }
+
+    int offset = 0;
+    int ret;
+    unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
+    if (data == NULL) {
+        return DR_NEED_IDR;
+    }
 
     PLENTRY entry = decodeUnit->bufferList;
     while (entry != NULL) {
@@ -319,6 +373,11 @@ void ClStageComplete(int stage)
 
 void ClStageFailed(int stage, int errorCode)
 {
+    // The launch format is locked to PyroWave alone when it was chosen (see StreamManager)
+    if (stage == STAGE_RTSP_HANDSHAKE && (activeSupportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
+        !LiIsHostPyroWaveCapable()) {
+        Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another codec for this host.");
+    }
     [_callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:LiGetPortFlagsFromStage(stage)];
 }
 
@@ -441,7 +500,12 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.fps = config.frameRate;
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
+    activeSupportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
+    if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
+        _streamConfig.colorSpace = COLORSPACE_REC_709;
+        _streamConfig.colorRange = COLOR_RANGE_LIMITED;
+    }
     
     // Since we require iOS 12 or above, we're guaranteed to be running
     // on a 64-bit device with ARMv8 crypto instructions, so we don't
@@ -497,6 +561,11 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
 -(void) main
 {
+    if ((_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
+        _streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
+        _streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(_hostString, _rtspSessionUrl);
+        Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps", _streamConfig.pyrowaveLinkMbps);
+    }
     [initLock lock];
     LiStartConnection(&_serverInfo,
                       &_streamConfig,

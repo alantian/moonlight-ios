@@ -28,6 +28,8 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int height;
 @property int frameRate;
 @property int bitRate;
+@property int pyroWaveBitrate;
+@property BOOL pyroWaveHoldLastFrame;
 @property int riKeyId;
 @property NSData* riKey;
 @property int gamepadMask;

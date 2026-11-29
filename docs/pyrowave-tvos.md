@@ -1,0 +1,24 @@
+# PyroWave on Apple TV, iPhone and iPad
+
+On iPhone and iPad the same options are in Moonlight's own settings: **Preferred Codec → PyroWave**, **PyroWave Bitrate** and **Hold Last Good PyroWave Frame** (at the bottom). Everything below applies to both; use a wired connection (e.g. a USB Ethernet adapter) for higher bitrates.
+
+
+The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Use a host that offers PyroWave, such as [Vibeshine](https://github.com/Nonary/vibeshine). Moonlight uses PyroWave only when the host advertises it unambiguously (its `/serverinfo` carries a PyroWave key or an unambiguous PyroWave codec bit); otherwise it falls back to a standard codec and bitrate. When PyroWave is used, Moonlight requests it alone: if the host then does not confirm PyroWave during the RTSP handshake, the connection fails instead of streaming another codec at the PyroWave bitrate — choose another codec for that host.
+
+## Enable PyroWave
+
+1. Install `Moonlight-tvOS.ipa` from this fork's [releases](https://github.com/alantian/moonlight-ios/releases), or build the **Moonlight TV** target (the codec, its sha-pinned sources and MoltenVK are fetched and built by the target's *Prepare PyroWave* build phase into `Build/PyroWave`).
+2. On Apple TV, open **Settings → Apps → Moonlight → Preferred Codec** and select **PyroWave**. If you renamed the build, use its installed app name in Settings.
+3. Choose **PyroWave Bitrate** and start or reconnect to your stream. Moonlight uses this setting for PyroWave and uses the regular bitrate setting for other codecs.
+
+## Tune picture quality
+
+| Setting | What it does |
+| --- | --- |
+| **PyroWave Bitrate** | Sets the stream budget from 100 to 800 Mbps. The default is 150 Mbps. Increase it if the picture needs more fine detail and the connection can carry it. |
+| **Hold Last Good PyroWave Frame** | Briefly holds the most recent complete frame when packets are missing. If loss continues, Moonlight resumes decoding partial frames after about 100 ms. This option is off by default. |
+| **Statistics Overlay** | Shows the active codec and counts frames that arrived with missing packets. A partially received PyroWave frame can still display, so this count can rise while the whole-frame drop rate stays at zero. |
+
+Use wired Ethernet for higher bitrates. On wired Apple TV connections, Moonlight advertises the receiver's Ethernet limit to hosts that support PyroWave sender pacing. If fine text shimmers and the overlay shows missing packets, lower **PyroWave Bitrate** and reconnect to compare the same scene.
+
+**Downgrading:** if you install an older build without PyroWave on Apple TV while the Video Codec setting is PyroWave, streams fail until you pick another codec in Settings (the old build does not know that value).

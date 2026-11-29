@@ -32,6 +32,13 @@
 - (void) populateWithData:(NSData *)data;
 - (void) populateHost:(TemporaryHost*)host;
 
+// YES if the host advertises PyroWave unambiguously before launch: SCM_PYROWAVE
+// alone is SCM_MPEG2 on stock Sunshine, so it only counts together with a
+// PyroWave* serverinfo key (Vibeshine, paired HTTPS serverinfo) or with the SCM
+// bits stock Sunshine has not assigned (SCM_MASK_PYROWAVE_UNAMBIGUOUS).
+// moonlight-common-c additionally requires the PyroWave RTSP DESCRIBE markers
+// (LiIsHostPyroWaveCapable()) before negotiating it.
+- (BOOL) isPyroWaveAdvertised;
 // Vibeshine/Apollo boolean extension tags ("true"/"1"); NO if absent (stock hosts)
 - (BOOL) getFlagTag:(NSString*)tag;
 

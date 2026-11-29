@@ -200,13 +200,55 @@
 				<string>0</string>
 				<string>1</string>
 				<string>2</string>
+				<string>4</string>
 			</array>
 			<key>Titles</key>
 			<array>
 				<string>Auto</string>
 				<string>H.264</string>
 				<string>HEVC</string>
+				<string>PyroWave</string>
 			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>PyroWave Bitrate</string>
+			<key>Key</key>
+			<string>pyroWaveBitrate</string>
+			<key>DefaultValue</key>
+			<string>150000</string>
+			<key>Titles</key>
+			<array>
+				<string>100 Mbps</string>
+				<string>150 Mbps</string>
+				<string>200 Mbps</string>
+				<string>300 Mbps</string>
+				<string>450 Mbps</string>
+				<string>600 Mbps</string>
+				<string>800 Mbps</string>
+			</array>
+			<key>Values</key>
+			<array>
+				<string>100000</string>
+				<string>150000</string>
+				<string>200000</string>
+				<string>300000</string>
+				<string>450000</string>
+				<string>600000</string>
+				<string>800000</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Hold Last Good PyroWave Frame</string>
+			<key>Key</key>
+			<string>pyroWaveHoldLastFrame</string>
+			<key>DefaultValue</key>
+			<false/>
 		</dict>
 		<dict>
 			<key>Type</key>

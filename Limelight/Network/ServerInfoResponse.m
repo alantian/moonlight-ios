@@ -9,6 +9,8 @@
 #import "ServerInfoResponse.h"
 #import <libxml2/libxml/xmlreader.h>
 
+#include <Limelight.h>
+
 @implementation ServerInfoResponse
 @synthesize data, statusCode, statusMessage;
 
@@ -109,6 +111,24 @@
     host.virtualDisplayCapable = [self getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
     host.virtualDisplayDriverReady = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY];
     host.virtualDisplayHdrCapable = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE];
+}
+
+- (BOOL) isPyroWaveAdvertised {
+    NSString *serverCodecModeString = [self getStringTag:@"ServerCodecModeSupport"];
+    int serverCodecModeSupport = serverCodecModeString != nil ? [[serverCodecModeString trim] intValue] : 0;
+    if (!(serverCodecModeSupport & SCM_PYROWAVE)) {
+        return NO;
+    }
+    if (serverCodecModeSupport & SCM_MASK_PYROWAVE_UNAMBIGUOUS) {
+        return YES;
+    }
+    for (NSString *key in @[@"PyroWaveWireBudgetVersion", @"PyroWaveHostLinkMbps",
+                            @"PyroWaveUdpProbeVersion", @"PyroWaveBandwidthProbeBytes"]) {
+        if ([[self getStringTag:key] trim].length > 0) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 @end

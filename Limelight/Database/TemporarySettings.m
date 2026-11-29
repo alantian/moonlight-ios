@@ -39,6 +39,8 @@
     self.audioConfig = [NSNumber numberWithInteger:[[NSUserDefaults standardUserDefaults] integerForKey:@"audioConfig"]];
     assert([self.audioConfig intValue] != 0);
     self.preferredCodec = (typeof(self.preferredCodec))[[NSUserDefaults standardUserDefaults] integerForKey:@"preferredCodec"];
+    self.pyroWaveBitrate = [[NSUserDefaults standardUserDefaults] integerForKey:@"pyroWaveBitrate"];
+    self.pyroWaveHoldLastFrame = [[NSUserDefaults standardUserDefaults] boolForKey:@"pyroWaveHoldLastFrame"];
     self.useFramePacing = [[NSUserDefaults standardUserDefaults] integerForKey:@"useFramePacing"] != 0;
     self.playAudioOnPC = [[NSUserDefaults standardUserDefaults] boolForKey:@"audioOnPC"];
     self.enableHdr = [[NSUserDefaults standardUserDefaults] boolForKey:@"enableHdr"];
@@ -87,6 +89,17 @@
     self.btMouseSupport = settings.btMouseSupport;
     self.absoluteTouchMode = settings.absoluteTouchMode;
     self.statsOverlay = settings.statsOverlay;
+    
+    // PyroWave settings live in NSUserDefaults (same keys as the tvOS Settings.bundle)
+    // rather than in the Core Data model, so no model migration is needed. Choosing
+    // PyroWave keeps CODEC_PREF_AUTO in Core Data as the stock-codec fallback.
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    [defaults registerDefaults:@{ @"pyroWaveBitrate": @150000 }];
+    if ([defaults boolForKey:@"preferPyroWave"]) {
+        self.preferredCodec = CODEC_PREF_PYROWAVE;
+    }
+    self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
+    self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
 #endif
     [self readVibeshineSettings];
     self.uniqueId = settings.uniqueId;

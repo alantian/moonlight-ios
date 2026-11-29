@@ -16,6 +16,11 @@
 @implementation SettingsViewController {
     NSInteger _bitrate;
     NSInteger _lastSelectedResolutionIndex;
+    NSInteger _pyroWaveBitrate;
+    UILabel* _pyroWaveBitrateLabel;
+    UISlider* _pyroWaveBitrateSlider;
+    UILabel* _pyroWaveHoldLabel;
+    UISegmentedControl* _pyroWaveHoldSelector;
     
     // Code-built "Vibeshine Host Options" section (storyboards untouched)
     CGFloat _vibeNextY;
@@ -56,6 +61,19 @@ static const int bitrateTable[] = {
     100000,
     120000,
     150000,
+};
+
+// PyroWave (Vibeshine extension) has its own bitrate: it is an intra-only codec
+// that needs far more bandwidth than H.264/HEVC/AV1. Same values as the tvOS
+// Settings.bundle.
+static const int pyroWaveBitrateTable[] = {
+    100000,
+    150000,
+    200000,
+    300000,
+    450000,
+    600000,
+    800000,
 };
 
 const int RESOLUTION_TABLE_SIZE = 7;
@@ -221,17 +239,27 @@ BOOL isCustomResolution(CGSize res) {
         // they support HEVC decoding (A9 or later).
         [self.resolutionSelector setEnabled:NO forSegmentAtIndex:3];
     }
+    // PyroWave goes right before Auto, which stays the last segment. It is only
+    // used if the host advertises it (otherwise the stock codecs are used).
+    [self.codecSelector insertSegmentWithTitle:@"PyroWave" atIndex:self.codecSelector.numberOfSegments - 1 animated:NO];
     switch (currentSettings.preferredCodec) {
+        case CODEC_PREF_PYROWAVE:
+            [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 2];
+            break;
+            
         case CODEC_PREF_AUTO:
             [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 1];
             break;
             
+        // AV1 / HEVC sit at fixed positions only if this device kept their segments; otherwise
+        // (e.g. a preference restored from a device with AV1 decode) that position now holds
+        // PyroWave, which must never be selected implicitly -> fall back to Auto as upstream does.
         case CODEC_PREF_AV1:
-            [self.codecSelector setSelectedSegmentIndex:2];
+            [self.codecSelector setSelectedSegmentIndex:2 < self.codecSelector.numberOfSegments - 2 ? 2 : self.codecSelector.numberOfSegments - 1];
             break;
             
         case CODEC_PREF_HEVC:
-            [self.codecSelector setSelectedSegmentIndex:1];
+            [self.codecSelector setSelectedSegmentIndex:1 < self.codecSelector.numberOfSegments - 2 ? 1 : self.codecSelector.numberOfSegments - 1];
             break;
             
         case CODEC_PREF_H264:
@@ -271,8 +299,80 @@ BOOL isCustomResolution(CGSize res) {
     [self.bitrateSlider addTarget:self action:@selector(bitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
     [self updateBitrateText];
     [self updateResolutionDisplayViewText];
+    [self addPyroWaveSettings:currentSettings];
     
     [self addVibeshineSettings:currentSettings];
+}
+
+// Appends the PyroWave rows below the storyboard's (fixed-frame) settings.
+- (void) addPyroWaveSettings:(TemporarySettings*)currentSettings {
+    CGFloat bottom = 0;
+    for (UIView* view in self.scrollView.subviews) {
+        if ([view isKindOfClass:[UILabel class]] || [view isKindOfClass:[UISegmentedControl class]] ||
+            [view isKindOfClass:[UISlider class]]) {
+            bottom = MAX(bottom, CGRectGetMaxY(view.frame));
+        }
+    }
+    CGRect labelFrame = self.bitrateLabel.frame;
+    CGFloat labelToControl = self.bitrateSlider.frame.origin.y - labelFrame.origin.y;
+    
+    _pyroWaveBitrate = currentSettings.pyroWaveBitrate;
+    int sliderIndex = 0;
+    for (int i = 0; i < sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable); i++) {
+        if (_pyroWaveBitrate >= pyroWaveBitrateTable[i]) {
+            sliderIndex = i;
+        }
+    }
+    _pyroWaveBitrate = pyroWaveBitrateTable[sliderIndex];
+    
+    _pyroWaveBitrateLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, bottom + 20, labelFrame.size.width, labelFrame.size.height)];
+    _pyroWaveBitrateLabel.font = self.bitrateLabel.font;
+    _pyroWaveBitrateLabel.textColor = self.bitrateLabel.textColor;
+    [self.scrollView addSubview:_pyroWaveBitrateLabel];
+    
+    CGRect sliderFrame = self.bitrateSlider.frame;
+    _pyroWaveBitrateSlider = [[UISlider alloc] initWithFrame:CGRectMake(sliderFrame.origin.x, _pyroWaveBitrateLabel.frame.origin.y + labelToControl,
+                                                                        sliderFrame.size.width, sliderFrame.size.height)];
+    _pyroWaveBitrateSlider.minimumValue = 0;
+    _pyroWaveBitrateSlider.maximumValue = (sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable)) - 1;
+    _pyroWaveBitrateSlider.value = sliderIndex;
+    [_pyroWaveBitrateSlider addTarget:self action:@selector(pyroWaveBitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
+    [self.scrollView addSubview:_pyroWaveBitrateSlider];
+    
+    _pyroWaveHoldLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, CGRectGetMaxY(_pyroWaveBitrateSlider.frame) + 20,
+                                                                   labelFrame.size.width, labelFrame.size.height)];
+    _pyroWaveHoldLabel.font = self.bitrateLabel.font;
+    _pyroWaveHoldLabel.textColor = self.bitrateLabel.textColor;
+    _pyroWaveHoldLabel.adjustsFontSizeToFitWidth = YES;
+    _pyroWaveHoldLabel.text = @"Hold Last Good PyroWave Frame";
+    [self.scrollView addSubview:_pyroWaveHoldLabel];
+    
+    CGRect selectorFrame = self.statsOverlaySelector.frame;
+    _pyroWaveHoldSelector = [[UISegmentedControl alloc] initWithItems:@[@"No", @"Yes"]];
+    _pyroWaveHoldSelector.frame = CGRectMake(selectorFrame.origin.x, _pyroWaveHoldLabel.frame.origin.y + labelToControl,
+                                             selectorFrame.size.width, selectorFrame.size.height);
+    _pyroWaveHoldSelector.selectedSegmentIndex = currentSettings.pyroWaveHoldLastFrame ? 1 : 0;
+    [self.scrollView addSubview:_pyroWaveHoldSelector];
+    
+    [self.codecSelector addTarget:self action:@selector(updatePyroWaveSettingsState) forControlEvents:UIControlEventValueChanged];
+    [self updatePyroWaveBitrateText];
+    [self updatePyroWaveSettingsState];
+}
+
+- (void) pyroWaveBitrateSliderMoved {
+    _pyroWaveBitrate = pyroWaveBitrateTable[(int)lroundf(_pyroWaveBitrateSlider.value)];
+    [self updatePyroWaveBitrateText];
+}
+
+- (void) updatePyroWaveBitrateText {
+    _pyroWaveBitrateLabel.text = [NSString stringWithFormat:@"PyroWave Bitrate: %ld Mbps", (long)(_pyroWaveBitrate / 1000)];
+}
+
+- (void) updatePyroWaveSettingsState {
+    BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
+    _pyroWaveBitrateSlider.enabled = pyroWave;
+    _pyroWaveHoldSelector.enabled = pyroWave;
+    _pyroWaveBitrateLabel.alpha = _pyroWaveHoldLabel.alpha = pyroWave ? 1.0 : 0.5;
 }
 
 #pragma mark - Vibeshine host options
@@ -665,6 +765,10 @@ BOOL isCustomResolution(CGSize res) {
     if (self.codecSelector.selectedSegmentIndex == self.codecSelector.numberOfSegments - 1) {
         return CODEC_PREF_AUTO;
     }
+    // PyroWave is always right before Auto
+    else if (self.codecSelector.selectedSegmentIndex == self.codecSelector.numberOfSegments - 2) {
+        return CODEC_PREF_PYROWAVE;
+    }
     else {
         switch (self.codecSelector.selectedSegmentIndex) {
             case 0:
@@ -713,6 +817,18 @@ BOOL isCustomResolution(CGSize res) {
     BOOL swapABXYButtons = [self.swapABXYButtonsSelector selectedSegmentIndex] == 1;
     BOOL audioOnPC = [self.audioOnPCSelector selectedSegmentIndex] == 1;
     uint32_t preferredCodec = [self getChosenCodecPreference];
+    // PyroWave settings are stored in NSUserDefaults (see TemporarySettings); Core Data
+    // keeps Auto as the stock-codec fallback, so the stored settings stay valid for
+    // builds without PyroWave.
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:preferredCodec == CODEC_PREF_PYROWAVE forKey:@"preferPyroWave"];
+    if (preferredCodec == CODEC_PREF_PYROWAVE) {
+        preferredCodec = CODEC_PREF_AUTO;
+    }
+    if (_pyroWaveHoldSelector != nil) {
+        [defaults setInteger:_pyroWaveBitrate forKey:@"pyroWaveBitrate"];
+        [defaults setBool:_pyroWaveHoldSelector.selectedSegmentIndex == 1 forKey:@"pyroWaveHoldLastFrame"];
+    }
     BOOL btMouseSupport = [self.btMouseSelector selectedSegmentIndex] == 1;
     BOOL useFramePacing = [self.framePacingSelector selectedSegmentIndex] == 1;
     BOOL absoluteTouchMode = [self.touchModeSelector selectedSegmentIndex] == 1;
