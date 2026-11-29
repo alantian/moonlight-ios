@@ -22,6 +22,11 @@
 // Sunshine extension
 #define TAG_EXTERNAL_PORT @"ExternalPort"
 
+// Vibeshine/Apollo extensions
+#define TAG_VIRTUAL_DISPLAY_CAPABLE @"VirtualDisplayCapable"
+#define TAG_VIRTUAL_DISPLAY_DRIVER_READY @"VirtualDisplayDriverReady"
+#define TAG_VIRTUAL_DISPLAY_HDR_CAPABLE @"VirtualDisplayHDRCapable"
+
 @interface ServerInfoResponse : HttpResponse <Response>
 
 - (void) populateWithData:(NSData *)data;
@@ -34,6 +39,8 @@
 // moonlight-common-c additionally requires the PyroWave RTSP DESCRIBE markers
 // (LiIsHostPyroWaveCapable()) before negotiating it.
 - (BOOL) isPyroWaveAdvertised;
+// Vibeshine/Apollo boolean extension tags ("true"/"1"); NO if absent (stock hosts)
+- (BOOL) getFlagTag:(NSString*)tag;
 
 @end
 

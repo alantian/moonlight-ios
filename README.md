@@ -26,8 +26,18 @@ app every 7 days).
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
+- **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
+  Apple TV), each sent only to hosts that support it:
+  - *Virtual Display* (Host Decides / Always / Never) and *Host Display Scale*, sent only when the host
+    reports virtual display support; app long-press offers *Launch in Virtual Display* / *Launch on Primary
+    Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)).
+  - *Client Name* reported to the host (defaults to the device name).
+  - *Request VRR Capture* (iPhone/iPad, default off; from
+    [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)).
+  - PlayStation-controller hint (`psmap`), host launch warnings shown as an in-stream toast (from
+    Nonary/moonlight-qt), and box art refreshed when the host's cover art changes (`ArtVersion`).
 
-*In progress:* the Vibeshine host features already in the [Android](https://github.com/alantian/moonlight-android) and
+*In progress:* the other Vibeshine host features (host actions, runtime bitrate, …) already in the [Android](https://github.com/alantian/moonlight-android) and
 [PC](https://github.com/alantian/moonlight-qt) forks.
 
 ## Builds, branches, provenance

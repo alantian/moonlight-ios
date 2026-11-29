@@ -19,4 +19,8 @@
 
 - (NSString*) getStatsOverlayText;
 
+// Non-fatal messages gathered while launching (e.g. Vibeshine's clientWarning),
+// to be shown once the stream has started. Safe to call from any thread.
+- (NSArray<NSString*>*) getLaunchWarnings;
+
 @end

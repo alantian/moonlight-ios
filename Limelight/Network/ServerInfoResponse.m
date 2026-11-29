@@ -19,6 +19,11 @@
     [super parseData];
 }
 
+- (BOOL) getFlagTag:(NSString*)tag {
+    NSString* value = [[self getStringTag:tag] trim];
+    return value != nil && ([value caseInsensitiveCompare:@"true"] == NSOrderedSame || [value isEqualToString:@"1"]);
+}
+
 - (void) populateHost:(TemporaryHost*)host {
     host.name = [[self getStringTag:TAG_HOSTNAME] trim];
     host.uuid = [[self getStringTag:TAG_UNIQUE_ID] trim];
@@ -101,6 +106,11 @@
     if (serverCodecModeString != nil) {
         host.serverCodecModeSupport = [[serverCodecModeString trim] intValue];
     }
+    
+    // Vibeshine/Apollo virtual display support (absent on stock Sunshine and GFE)
+    host.virtualDisplayCapable = [self getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
+    host.virtualDisplayDriverReady = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY];
+    host.virtualDisplayHdrCapable = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE];
 }
 
 - (BOOL) isPyroWaveAdvertised {

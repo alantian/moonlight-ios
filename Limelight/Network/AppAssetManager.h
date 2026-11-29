@@ -20,6 +20,10 @@
 
 - (id) initWithCallback:(id<AppAssetCallback>)callback;
 - (void) retrieveAssetsFromHost:(TemporaryHost*)host;
+
+// Records which ArtVersion (Vibeshine) the cached box art belongs to; clears the
+// record for hosts that don't report one. Call after writing the box art.
++ (void) storeArtVersionForApp:(TemporaryApp*)app;
 - (void) stopRetrieving;
 + (NSString*) boxArtPathForApp:(TemporaryApp*)app;
 
