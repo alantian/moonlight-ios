@@ -624,6 +624,10 @@ static BOOL isTransportFailure(int errorCode)
 
 // Stream-only UI and helpers go away while there is no connection
 - (void)pauseStreamForReconnect {
+#if !TARGET_OS_TV
+    // Touches tracked in the old session must not continue (MOVE/UP without DOWN) in the new one
+    [_streamView cancelAllNativeTouches];
+#endif
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
     [self updateOverlayText:nil];

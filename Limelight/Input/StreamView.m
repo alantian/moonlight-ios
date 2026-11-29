@@ -535,7 +535,7 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
         contactArea = MIN(MAX((float)(touch.majorRadius * 2 / videoSize.width), 0.0f), 1.0f);
     }
     int err = LiSendTouchEvent(type, pointerId.unsignedIntValue, location.x, location.y,
-                               0.0f, contactArea, 0.0f, LI_ROT_UNKNOWN);
+                               0.0f, contactArea, contactArea, LI_ROT_UNKNOWN);
     if (err < 0 && type != LI_TOUCH_EVENT_MOVE) {
         // The queue was full and a reliable event got dropped, so the host may think a
         // contact is still down. Clear everything once our fingers are up.
