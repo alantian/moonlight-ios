@@ -101,7 +101,9 @@
     }
     self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
-    self.pencilAsPen = settings.pencilAsPen;
+    // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
+    [defaults registerDefaults:@{ PREF_PENCIL_AS_PEN: @YES }];
+    self.pencilAsPen = [defaults boolForKey:PREF_PENCIL_AS_PEN];
 #endif
     [self readVibeshineSettings];
     self.uniqueId = settings.uniqueId;

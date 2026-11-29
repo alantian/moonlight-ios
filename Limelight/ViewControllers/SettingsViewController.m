@@ -851,8 +851,8 @@ BOOL isCustomResolution(CGSize res) {
                            enableHdr:enableHdr
                       btMouseSupport:btMouseSupport
                    absoluteTouchMode:absoluteTouchMode
-                        statsOverlay:statsOverlay
-                         pencilAsPen:pencilAsPen];
+                        statsOverlay:statsOverlay];
+    [[NSUserDefaults standardUserDefaults] setBool:pencilAsPen forKey:PREF_PENCIL_AS_PEN];
     [self saveVibeshineSettings];
 }
 
