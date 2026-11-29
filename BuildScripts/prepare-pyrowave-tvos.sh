@@ -3,12 +3,11 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 deps="$root/Build/PyroWave"
-# Keep PyroWave aligned with the bitstream ID in moonlight-common-c.
+# Keep PyroWave aligned with PYROWAVE_BITSTREAM_ID in the moonlight-common-c submodule.
 pyrowave_revision=186f0393b77f7755953b5ecde994bb1cec2e4155
 granite_revision=b6cffd5ce81f540f0855e6778428483e14763d9b
 volk_revision=47cddf7ed97b94118a08aacb548a411188e016cc
 vulkan_headers_revision=6802bb4733b63ed5efd3adb308a6c885ef180ea1
-common_revision=0577df88362d2cb756732c3968e36ed1414a6c88
 moltenvk_version=v1.4.2
 moltenvk_sha256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
 
@@ -59,14 +58,6 @@ if [[ ! -f "$codec/.prepared" || "$(cat "$codec/.prepared")" != "$source_key" ]]
 fi
 
 "$root/BuildScripts/build-pyrowave-codec.sh" "$codec" "$deps"
-
-common="$deps/common"
-if [[ ! -f "$common/src/Limelight.h" || ! -f "$common/enet/include/enet/enet.h" || ! -f "$common/nanors/rs.h" ]]; then
-    git init "$common"
-    git -C "$common" fetch --depth 1 https://github.com/Nonary/moonlight-common-c.git "$common_revision"
-    git -C "$common" checkout --detach FETCH_HEAD
-    git -C "$common" submodule update --init --recursive --depth 1
-fi
 
 framework="$deps/MoltenVK.xcframework"
 if [[ $# -eq 1 ]]; then

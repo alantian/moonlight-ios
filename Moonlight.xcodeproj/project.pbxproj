@@ -1000,7 +1000,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
-					"$(PROJECT_DIR)/Build/PyroWave/common/src",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
@@ -1072,7 +1072,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
-					"$(PROJECT_DIR)/Build/PyroWave/common/src",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
