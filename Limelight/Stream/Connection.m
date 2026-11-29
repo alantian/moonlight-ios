@@ -105,12 +105,13 @@ int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void*
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
     if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
-        // The PyroWave bitstream has no version field; the host advertises the codec revision.
+        // The PyroWave bitstream has no version field; the host advertises the codec
+        // revision, which must be in our bitstream family (v1).
         const char* hostBitstream = LiGetHostPyroWaveBitstreamId();
         if (hostBitstream[0] == 0) {
-            Log(LOG_W, @"PyroWave host did not advertise its bitstream; this client decodes %s", PYROWAVE_BITSTREAM_ID);
-        } else if (strcmp(hostBitstream, PYROWAVE_BITSTREAM_ID) != 0) {
-            Log(LOG_W, @"PyroWave bitstream mismatch: host %s, client %s. Frames may not decode.", hostBitstream, PYROWAVE_BITSTREAM_ID);
+            Log(LOG_W, @"PyroWave host did not advertise its bitstream; this client decodes %s (e.g. %s)", PYROWAVE_BITSTREAM_FAMILY, PYROWAVE_BITSTREAM_ID);
+        } else if (!LiIsPyroWaveBitstreamCompatible(hostBitstream)) {
+            Log(LOG_W, @"PyroWave bitstream mismatch: host %s is not a known %s revision. Frames may not decode.", hostBitstream, PYROWAVE_BITSTREAM_FAMILY);
         }
     }
     memset(&currentVideoStats, 0, sizeof(currentVideoStats));
