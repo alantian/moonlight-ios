@@ -26,6 +26,7 @@
 #import "TemporaryApp.h"
 #import "IdManager.h"
 #import "ConnectionHelper.h"
+#import "PyroWaveCalibrationAlert.h"
 #import "PyroWaveLinkCalibrator.h"
 
 #if !TARGET_OS_TV
@@ -499,6 +500,12 @@ static NSMutableSet* hostList;
             self->_showHiddenApps = YES;
             [self hostClicked:host view:view];
         }]];
+        // Vibeshine PyroWave link calibration; the calibrator re-checks serverinfo before any probe.
+        if (host.serverCodecModeSupport & SCM_PYROWAVE) {
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Calibrate PyroWave Link" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                [PyroWaveCalibrationAlert presentForHost:host from:[self activeViewController]];
+            }]];
+        }
         
 #if !TARGET_OS_TV
         if (host.isNvidiaServerSoftware) {
