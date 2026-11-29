@@ -525,7 +525,7 @@ static NSMutableSet* hostList;
 
         // Vibeshine power actions: only when serverinfo advertises v1 and this device may use it
         if (host.canSleep) {
-            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Sleep PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Sleep Host" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
                 [self confirmSleepHost:host];
             }]];
         }

@@ -325,7 +325,7 @@ static NSString* sanitizedHostString(id value, NSUInteger maxLength) {
                 [parts addObject:[NSString stringWithFormat:@"%.0f%% encoder", encoder.doubleValue]];
             }
             if (temperature != nil) {
-                [parts addObject:[NSString stringWithFormat:@"%.0f C", temperature.doubleValue]];
+                [parts addObject:[NSString stringWithFormat:@"%.0f °C", temperature.doubleValue]];
             }
             if (vramUsed != nil) {
                 NSString* vram = [NSString stringWithFormat:@"VRAM %.0f MB", vramUsed.doubleValue];

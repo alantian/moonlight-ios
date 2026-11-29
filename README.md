@@ -67,17 +67,17 @@ Settings and paired PCs are kept across refreshes and updates.
   see the stock messages and overlay.
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
   Apple TV), each sent only to hosts that support it:
-  - *Virtual Display* (Host Decides / Always / Never) and *Host Display Scale*, sent only when the host
+  - *Use a Virtual Display on the Host* (Automatic / Always / Never) and *Host Display Scale*, sent only when the host
     reports virtual display support; app long-press offers *Launch in Virtual Display* / *Launch on Primary
     Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)).
   - *Client Name* reported to the host (defaults to the device name).
-  - *Request VRR Capture* (iPhone/iPad, default off; from
+  - *Request VRR from Host* (iPhone/iPad, default off; from
     [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)).
   - PlayStation-controller hint (`psmap`), host launch warnings shown as an in-stream toast (from
     Nonary/moonlight-qt), and box art refreshed when the host's cover art changes (`ArtVersion`).
 
 - **Vibeshine host controls**, each shown only when the host advertises it (stock hosts see no change):
-  - *Sleep PC* in the PC's long-press menu (host power actions; needs the host admin to allow this device),
+  - *Sleep Host* in the PC's long-press menu (host power actions; needs the host admin to allow this device),
     with a confirmation and a single request.
   - *Live bitrate changes*: on hosts that support it, the left-edge swipe (iPhone/iPad) or Play/Pause
     (Apple TV) opens a small in-stream menu (bitrate up/down, presets, disconnect) instead of disconnecting

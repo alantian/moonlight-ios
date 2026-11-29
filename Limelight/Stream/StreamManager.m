@@ -143,7 +143,7 @@
     }
     
     if ([code isEqualToString:@"virtual_display_disabled_by_client"]) {
-        [self addLaunchWarning:@"Moonlight disabled the virtual display requested by the host. Streaming continues with the existing display. To use a virtual display, change \"Virtual Display\" in Moonlight's settings."];
+        [self addLaunchWarning:@"Moonlight disabled the virtual display requested by the host. Streaming continues with the existing display. To use a virtual display, change \"Use a Virtual Display on the Host\" in Moonlight's settings."];
     }
     else {
         NSString* message = [resp getStringTag:@"clientWarningMessage"];
@@ -478,7 +478,7 @@
                                     (boundUs / 100 + (boundUs % 100 != 0)) / 10.0];
         }
         else {
-            captureLatencyString = @"\nGlass to Glass Latency (estimate): unavailable";
+            captureLatencyString = @"\nGlass to Glass Latency (estimate): N/A";
         }
     }
     NSString* queueDelayString;

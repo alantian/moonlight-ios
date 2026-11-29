@@ -500,14 +500,14 @@ BOOL isCustomResolution(CGSize res) {
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
     
-    [self addVibeLabel:@"Virtual Display" bold:YES];
+    [self addVibeLabel:@"Use a Virtual Display on the Host" bold:YES];
     NSInteger vdIndex;
     switch (currentSettings.virtualDisplayMode) {
         case VirtualDisplayModeAlways: vdIndex = 1; break;
         case VirtualDisplayModeNever: vdIndex = 2; break;
         default: vdIndex = 0; break;
     }
-    _virtualDisplaySelector = [self addVibeSegmentedControl:@[@"Host Decides", @"Always", @"Never"] selected:vdIndex];
+    _virtualDisplaySelector = [self addVibeSegmentedControl:@[@"Automatic", @"Always", @"Never"] selected:vdIndex];
     
     _virtualDisplayScaleLabel = [self addVibeLabel:@"" bold:YES];
     _virtualDisplayScaleSlider = [[UISlider alloc] init];
@@ -539,7 +539,7 @@ BOOL isCustomResolution(CGSize res) {
     [self addVibeLabel:@"Name shown by the host for this device's sessions and virtual displays. Leave empty to use the device name." bold:NO];
     _vibeNextY += 8;
     
-    [self addVibeLabel:@"Request VRR Capture" bold:YES];
+    [self addVibeLabel:@"Request VRR from Host" bold:YES];
     _clientVrrSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.clientVrrRequested ? 1 : 0];
     _vibeNextY -= 8;
     [self addVibeLabel:@"Ask the host to capture its virtual display with variable-refresh timing for lower latency (Vibeshine). Best on ProMotion displays." bold:NO];
