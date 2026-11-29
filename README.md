@@ -51,7 +51,9 @@ Settings and paired PCs are kept across refreshes and updates.
   MoltenVK); the codec, framing parser and link policy come from the shared
   [alantian/moonlight-pyrowave](https://github.com/alantian/moonlight-pyrowave) stack (submodule, same commit
   family as the Qt client) and are built offline by an Xcode build phase. Follows a host-side resolution cap
-  (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. See
+  (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. Warns
+  "Severe packet loss detected" when unrecovered packet loss makes the picture shimmer (packet-loss warning from
+  [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt), same thresholds and wording as the Qt client). See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
 - **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
