@@ -158,9 +158,16 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
 #endif
 
 
+static BOOL s_streamActive = NO;
+
++ (BOOL)isStreamActive {
+    return s_streamActive;
+}
+
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    s_streamActive = YES;
     
     [self.navigationController setNavigationBarHidden:YES animated:YES];
     
@@ -345,6 +352,7 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
 - (void)willMoveToParentViewController:(UIViewController *)parent {
     // Only cleanup when we're being destroyed
     if (parent == nil) {
+        s_streamActive = NO;
         [_controllerSupport cleanup];
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         [_streamMan stopStream];

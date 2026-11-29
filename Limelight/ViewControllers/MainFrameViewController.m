@@ -55,6 +55,7 @@
     NSArray* _sortedAppList;
     NSCache* _boxArtCache;
     bool _background;
+    int _deepLinkRetries;
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
 #endif
@@ -1327,6 +1328,301 @@ static NSMutableSet* hostList;
     }
 }
 
+#pragma mark - moonlight:// links
+
+// moonlight://stream?host=<name|uuid|address>&app=<app name>, same grammar, validation
+// and wording as the Qt client (app/cli/deeplinkparser.cpp, cli/startstream.cpp). Any web
+// page or app can open such a link, so: only the stream action exists (links never pair
+// or quit), the host must already be known and paired locally (pinned server certificate)
+// before anything contacts it, and the user always confirms the stream first.
+
+// Host names, IPv4/IPv6 literals (optionally bracketed, with zone id) and
+// UUIDs only. Notably no leading '-', whitespace or shell/option syntax.
+static BOOL isValidDeepLinkHost(NSString* host)
+{
+    static NSRegularExpression* re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9\\[][A-Za-z0-9._:%\\-\\[\\]]*$" options:0 error:nil];
+    });
+    return host.length > 0 && host.length <= 253 &&
+        [re numberOfMatchesInString:host options:0 range:NSMakeRange(0, host.length)] == 1;
+}
+
+// App names are free text, but reject control characters and absurd lengths
+static BOOL isValidDeepLinkAppName(NSString* app)
+{
+    if (app.length == 0 || app.length > 256 ||
+            [app stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length == 0) {
+        return NO;
+    }
+    // Cc + Cf, plus U+2028/U+2029
+    NSMutableCharacterSet* forbidden = [NSCharacterSet.controlCharacterSet mutableCopy];
+    [forbidden addCharactersInString:@"  "];
+    return [app rangeOfCharacterFromSet:forbidden].location == NSNotFound;
+}
+
+// YES for a well-formed stream link. Values are percent-decoded ('+' stays '+'); the
+// first host/app item wins. Pair, quit and anything else return NO.
+static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOut)
+{
+    NSURLComponents* components = url != nil ? [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO] : nil;
+    if (components == nil ||
+            [components.scheme caseInsensitiveCompare:@"moonlight"] != NSOrderedSame ||
+            components.host == nil ||
+            [components.host caseInsensitiveCompare:@"stream"] != NSOrderedSame) {
+        return NO;
+    }
+
+    NSString* host = nil;
+    NSString* app = nil;
+    for (NSURLQueryItem* item in components.queryItems) {
+        if (host == nil && [item.name isEqualToString:@"host"]) {
+            host = item.value ?: @"";
+        }
+        else if (app == nil && [item.name isEqualToString:@"app"]) {
+            app = item.value ?: @"";
+        }
+    }
+
+    if (!isValidDeepLinkHost(host) || !isValidDeepLinkAppName(app)) {
+        return NO;
+    }
+    *hostOut = host;
+    *appOut = app;
+    return YES;
+}
+
+static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
+{
+    if (address == nil) {
+        return NO;
+    }
+    if ([address caseInsensitiveCompare:value] == NSOrderedSame) {
+        return YES;
+    }
+    NSString* bare = [Utils addressPortStringToAddress:address];
+    return bare != nil && [bare caseInsensitiveCompare:value] == NSOrderedSame;
+}
+
+// Known host matching the name, UUID or one of its addresses (case-insensitive, as Qt's
+// ComputerSeeker), without any network activity
+- (TemporaryHost*) findHostForDeepLink:(NSString*)value {
+    @synchronized(hostList) {
+        for (TemporaryHost* host in hostList) {
+            if ([host.name caseInsensitiveCompare:value] == NSOrderedSame ||
+                    [host.uuid caseInsensitiveCompare:value] == NSOrderedSame ||
+                    deepLinkMatchesAddress(host.address, value) ||
+                    deepLinkMatchesAddress(host.localAddress, value) ||
+                    deepLinkMatchesAddress(host.externalAddress, value) ||
+                    deepLinkMatchesAddress(host.ipv6Address, value)) {
+                return host;
+            }
+        }
+    }
+    return nil;
+}
+
+- (void) showDeepLinkError:(NSString*)message {
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Cannot Open Link"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+}
+
+- (void) handlePendingDeepLink {
+    AppDelegate* delegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
+    if (delegate.pendingDeepLink == nil || _background) {
+        // Nothing to do, or handled when we're back in the foreground
+        return;
+    }
+
+    // Don't race a loading frame or another dialog (dismissing the loading frame would
+    // also dismiss anything presented over it); retry shortly, for a bounded time.
+    if (self.presentedViewController != nil || self.navigationController.topViewController != self) {
+        if (_deepLinkRetries++ < 40) {
+            [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(handlePendingDeepLink) object:nil];
+            [self performSelector:@selector(handlePendingDeepLink) withObject:nil afterDelay:0.5];
+        }
+        else {
+            Log(LOG_W, @"Dropping moonlight:// link: the UI stayed busy");
+            delegate.pendingDeepLink = nil;
+            _deepLinkRetries = 0;
+        }
+        return;
+    }
+
+    NSURL* link = delegate.pendingDeepLink;
+    delegate.pendingDeepLink = nil;
+    _deepLinkRetries = 0;
+
+    if ([StreamFrameViewController isStreamActive]) {
+        [self showDeepLinkError:@"A stream is already running. End it before opening a moonlight:// link."];
+        return;
+    }
+
+    NSString* hostValue;
+    NSString* appValue;
+    if (!parseStreamDeepLink(link, &hostValue, &appValue)) {
+        Log(LOG_W, @"Ignoring malformed or unsupported moonlight:// link");
+        [self showDeepLinkError:@"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported."];
+        return;
+    }
+
+    TemporaryHost* host = [self findHostForDeepLink:hostValue];
+    if (host == nil || host.serverCert == nil || host.uuid.length == 0) {
+        [self showDeepLinkError:[NSString stringWithFormat:@"Computer %@ has not been paired. Please open Moonlight to pair before streaming.", hostValue]];
+        return;
+    }
+
+    // A real app (case-insensitive name, as Qt) from the host's saved app list.
+    // Vibeshine host controls (Terminate, Disconnect, Remote Input, ...) are never link targets.
+    TemporaryApp* app = nil;
+    for (TemporaryApp* candidate in host.appList) {
+        if ([candidate hostControl] == HostControlNone && ![candidate isHostAction] &&
+                candidate.name != nil && [candidate.name caseInsensitiveCompare:appValue] == NSOrderedSame) {
+            app = candidate;
+            break;
+        }
+    }
+    if (app == nil) {
+        [self showDeepLinkError:[NSString stringWithFormat:@"Failed to find application %@", appValue]];
+        return;
+    }
+
+    // Plain-text alert: names from the host can't inject markup
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:@"Start streaming?"
+                                                                     message:[NSString stringWithFormat:@"A link wants to start streaming \"%@\" from host \"%@\". Start streaming?", app.name, host.name]
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"No" style:UIAlertActionStyleCancel handler:nil]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Yes" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self startDeepLinkStream:app];
+    }]];
+    [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+}
+
+// After the user confirmed: refresh serverinfo, re-check pairing, then stream like a tap
+// on the app (asking before quitting another running app)
+- (void) startDeepLinkStream:(TemporaryApp*)app {
+    if ([StreamFrameViewController isStreamActive] || self.navigationController.topViewController != self) {
+        [self showDeepLinkError:@"A stream is already running. End it before opening a moonlight:// link."];
+        return;
+    }
+
+#if !TARGET_OS_TV
+    if (currentPosition != FrontViewPositionLeft) {
+        // Close (and save) the settings before prepareToStreamApp, as appClicked does
+        [[self revealViewController] revealToggleAnimated:NO];
+    }
+#endif
+
+    TemporaryHost* host = app.host;
+    [self showLoadingFrame: ^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            // Give discovery a moment to find the host
+            for (int i = 0; i < 10 && host.state == StateUnknown; i++) {
+                sleep(1);
+            }
+
+            NSString* error = nil;
+            if (host.state != StateOnline || host.activeAddress == nil) {
+                error = [NSString stringWithFormat:@"Failed to connect to %@", host.name];
+            }
+            else {
+                HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+                ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+                [self->_discMan pauseDiscoveryForHost:host];
+                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                                    fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+                [self->_discMan resumeDiscoveryForHost:host];
+
+                if (![serverInfoResp isStatusOk]) {
+                    error = [NSString stringWithFormat:@"Failed to connect to %@", host.name];
+                }
+                else {
+                    [serverInfoResp populateHost:host];
+                    if (host.pairState != PairStatePaired) {
+                        error = [NSString stringWithFormat:@"Computer %@ has not been paired. Please open Moonlight to pair before streaming.", host.name];
+                    }
+                }
+            }
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame: ^{
+                    if (error != nil) {
+                        [self showDeepLinkError:error];
+                        return;
+                    }
+
+                    NSString* currentGame = host.currentGame;
+                    if (currentGame == nil || [currentGame isEqualToString:@"0"] || [currentGame isEqualToString:app.id]) {
+                        [self prepareToStreamApp:app];
+                        [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+                        return;
+                    }
+
+                    TemporaryApp* running = [self findRunningApp:host];
+                    NSString* runningName = running.name ?: @"<UNKNOWN>";
+                    UIAlertController* quit = [UIAlertController alertControllerWithTitle:nil
+                                                                                  message:[NSString stringWithFormat:@"Are you sure you want to quit %@? Any unsaved progress will be lost.", runningName]
+                                                                           preferredStyle:UIAlertControllerStyleAlert];
+                    [quit addAction:[UIAlertAction actionWithTitle:@"No" style:UIAlertActionStyleCancel handler:nil]];
+                    [quit addAction:[UIAlertAction actionWithTitle:@"Yes" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+                        [self quitRunningAppAndStream:app];
+                    }]];
+                    [[self activeViewController] presentViewController:quit animated:YES completion:nil];
+                }];
+            });
+        });
+    }];
+}
+
+- (void) quitRunningAppAndStream:(TemporaryApp*)app {
+    TemporaryHost* host = app.host;
+    [self showLoadingFrame: ^{
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
+            HttpResponse* quitResponse = [[HttpResponse alloc] init];
+            [self->_discMan pauseDiscoveryForHost:host];
+            [hMan executeRequestSynchronously:[HttpRequest requestForResponse:quitResponse withUrlRequest:[hMan newQuitAppRequest]]];
+            if (quitResponse.statusCode == 200) {
+                ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                                    fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+                if (![serverInfoResp isStatusOk] || [[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"]) {
+                    // Newer GFE versions accept the quit without quitting (see appLongClicked)
+                    quitResponse.statusCode = 599;
+                }
+                else {
+                    [serverInfoResp populateHost:host];
+                }
+            }
+            [self->_discMan resumeDiscoveryForHost:host];
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self hideLoadingFrame: ^{
+                    if (quitResponse.statusCode != 200) {
+                        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Quitting App Failed"
+                                                                                       message:@"Failed to quit app. If this app was started by "
+                                                    "another device, you'll need to quit from that device."
+                                                                                preferredStyle:UIAlertControllerStyleAlert];
+                        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                        [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+                        return;
+                    }
+                    host.currentGame = @"0";
+                    if ([StreamFrameViewController isStreamActive]) {
+                        return;
+                    }
+                    [self prepareToStreamApp:app];
+                    [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+                }];
+            });
+        });
+    }];
+}
+
 -(void)handlePendingShortcutAction
 {
     // Check if we have a pending shortcut action
@@ -1365,6 +1661,7 @@ static NSMutableSet* hostList;
     
     // Check for a pending shortcut action when returning to foreground
     [self handlePendingShortcutAction];
+    [self handlePendingDeepLink];
 }
 
 -(void)handleEnterBackground
@@ -1391,6 +1688,13 @@ static NSMutableSet* hostList;
     
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
+    [self handlePendingDeepLink];
+
+    // moonlight:// links opened while we're already running
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(handlePendingDeepLink)
+                                                 name: MLDeepLinkReceivedNotification
+                                               object: nil];
     
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleReturnToForeground)
