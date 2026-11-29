@@ -662,6 +662,20 @@ static NSMutableSet* hostList;
     
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
     
+    // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)
+    switch (streamSettings.virtualDisplayMode) {
+        case VirtualDisplayModeAlways:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestOn;
+            break;
+        case VirtualDisplayModeNever:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestOff;
+            break;
+        default:
+            _streamConfig.virtualDisplayRequest = VirtualDisplayRequestDefault;
+            break;
+    }
+    _streamConfig.virtualDisplayScale = streamSettings.virtualDisplayScale;
+    
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
 #if defined(__IPHONE_16_0) || defined(__TVOS_16_0)

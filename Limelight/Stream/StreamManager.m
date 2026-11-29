@@ -99,6 +99,33 @@
     return result;
 }
 
+// virtualDisplay/scaleFactor are Vibeshine/Apollo extensions: only send them when the
+// host advertises VirtualDisplayCapable, so stock hosts see exactly the upstream request.
+// A requested virtual display is not forced when the host reports its driver is not
+// ready (the host's default display is used instead), as in our Qt client.
+- (void) resolveVirtualDisplayOptions:(ServerInfoResponse*)serverInfoResp {
+    BOOL capable = [serverInfoResp getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
+    if (!capable) {
+        if (_config.virtualDisplayRequest == VirtualDisplayRequestOn) {
+            Log(LOG_I, @"Host does not advertise VirtualDisplayCapable; not requesting a virtual display");
+        }
+        _config.virtualDisplayRequest = VirtualDisplayRequestDefault;
+        _config.virtualDisplayScale = 0;
+        return;
+    }
+    
+    if (_config.virtualDisplayRequest == VirtualDisplayRequestOn) {
+        if (![serverInfoResp getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY]) {
+            _config.virtualDisplayRequest = VirtualDisplayRequestDefault;
+            [self addLaunchWarning:@"The host's virtual display driver is not ready. Streaming will use the host's default display."];
+        }
+        else if ((_config.supportedVideoFormats & VIDEO_FORMAT_MASK_10BIT) &&
+                 ![serverInfoResp getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE]) {
+            [self addLaunchWarning:@"The host's virtual display doesn't support HDR. The stream may be SDR."];
+        }
+    }
+}
+
 // Vibeshine may attach a non-fatal clientWarning (+ clientWarningMessage) to a successful
 // /launch or /resume. Recognized codes get local text; otherwise show the host's message.
 // Stock hosts never send these fields.
@@ -164,6 +191,8 @@
     // Populate the config's version fields from serverinfo
     _config.appVersion = appversion;
     _config.gfeVersion = gfeVersion;
+    
+    [self resolveVirtualDisplayOptions:serverInfoResp];
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;

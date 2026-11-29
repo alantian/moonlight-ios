@@ -8,6 +8,17 @@
 
 #import "Settings+CoreDataClass.h"
 
+// Vibeshine host options live in NSUserDefaults on both iOS and tvOS (tvOS edits them
+// through Settings.bundle), so the Core Data model is unchanged.
+#define VIBE_PREF_VIRTUAL_DISPLAY_MODE  @"virtualDisplayMode"   // VirtualDisplayMode
+#define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
+
+typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
+    VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
+    VirtualDisplayModeAlways = 1, // virtualDisplay=1
+    VirtualDisplayModeNever = 2,  // virtualDisplay=0
+};
+
 @interface TemporarySettings : NSObject
 
 @property (nonatomic, retain) Settings * parent;
@@ -34,6 +45,8 @@
 @property (nonatomic) BOOL btMouseSupport;
 @property (nonatomic) BOOL absoluteTouchMode;
 @property (nonatomic) BOOL statsOverlay;
+@property (nonatomic) VirtualDisplayMode virtualDisplayMode;
+@property (nonatomic) int virtualDisplayScale;
 
 - (id) initFromSettings:(Settings*)settings;
 

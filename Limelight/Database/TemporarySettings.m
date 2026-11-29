@@ -86,9 +86,20 @@
     self.absoluteTouchMode = settings.absoluteTouchMode;
     self.statsOverlay = settings.statsOverlay;
 #endif
+    [self readVibeshineSettings];
     self.uniqueId = settings.uniqueId;
     
     return self;
+}
+
+- (void) readVibeshineSettings {
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    
+    NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
+    self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;
+    
+    NSInteger scale = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+    self.virtualDisplayScale = (scale >= 20 && scale <= 400) ? (int)scale : 100;
 }
 
 @end
