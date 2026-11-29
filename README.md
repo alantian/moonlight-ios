@@ -33,6 +33,7 @@ Vibeshine host features already in the [Android](https://github.com/alantian/moo
   e.g. via GitHub's "Sync fork"). Upstream is merged into `vibe` (never rebased), so history stays intact.
 - **Provenance:** features from other repos are cherry-picked with `-x` keeping their original authors;
   our adaptations are separate `Adapt(...)` commits.
+- **Protocol library:** uses [alantian/moonlight-common-c](https://github.com/alantian/moonlight-common-c/tree/vibe) (`vibe`).
 
 Please report issues with this fork here, not upstream. Everything below is the original upstream README.
 
