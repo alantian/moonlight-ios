@@ -10,6 +10,7 @@
 #import "Controller.h"
 
 #import "OnScreenControls.h"
+#import "RumbleShaper.h"
 
 #import "DataManager.h"
 #include "Limelight.h"
@@ -46,6 +47,13 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     char _controllerNumbers;
     bool _multiController;
     bool _swapABXYButtons;
+    
+    // Nil unless the user changed Rumble feel or Controller rumble intensity (stock rumble)
+    RumbleShaper* _rumbleShaper;
+    dispatch_queue_t _rumbleQueue;
+    // Bumped to cancel a pending Haptic boost-end replay, per controller (0-15 on the wire)
+    uint32_t _rumbleBoostGeneration[16];
+    BOOL _rumbleStopped;
 }
 
 // UPDATE_BUTTON_FLAG(controller, flag, pressed)
@@ -55,6 +63,91 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 #define MAX_MAGNITUDE(x, y) (abs(x) > abs(y) ? (x) : (y))
 
 -(void) rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor
+{
+    RumbleShaper* shaper = _rumbleShaper;
+    if (shaper == nil) {
+        // Stock rumble: the host's values go straight to the controller
+        [self dispatchRumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
+        return;
+    }
+    
+    @synchronized (shaper) {
+        [shaper setRaw:controllerNumber channel:RumbleChannelLow value:lowFreqMotor];
+        [shaper setRaw:controllerNumber channel:RumbleChannelHigh value:highFreqMotor];
+        [self shapedRumble:shaper controllerNumber:controllerNumber motors:YES triggers:NO];
+    }
+}
+
+-(void) rumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger
+{
+    RumbleShaper* shaper = _rumbleShaper;
+    if (shaper == nil) {
+        [self dispatchRumbleTriggers:controllerNumber leftTrigger:leftTrigger rightTrigger:rightTrigger];
+        return;
+    }
+    
+    @synchronized (shaper) {
+        [shaper setRaw:controllerNumber channel:RumbleChannelLeftTrigger value:leftTrigger];
+        [shaper setRaw:controllerNumber channel:RumbleChannelRightTrigger value:rightTrigger];
+        [self shapedRumble:shaper controllerNumber:controllerNumber motors:NO triggers:YES];
+    }
+}
+
+static uint64_t rumbleNowMs(void)
+{
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000000;
+}
+
+// Must be called with the shaper locked, so a boost-end replay can't interleave with host events
+-(void) shapedRumble:(RumbleShaper*)shaper controllerNumber:(unsigned short)controllerNumber motors:(BOOL)motors triggers:(BOOL)triggers
+{
+    uint64_t now = rumbleNowMs();
+    if (motors) {
+        unsigned short feltLow = [shaper feel:controllerNumber channel:RumbleChannelLow nowMs:now];
+        unsigned short feltHigh = [shaper feel:controllerNumber channel:RumbleChannelHigh nowMs:now];
+        [self dispatchRumble:controllerNumber lowFreqMotor:[shaper scale:feltLow] highFreqMotor:[shaper scale:feltHigh]];
+    }
+    if (triggers) {
+        unsigned short feltLeft = [shaper feel:controllerNumber channel:RumbleChannelLeftTrigger nowMs:now];
+        unsigned short feltRight = [shaper feel:controllerNumber channel:RumbleChannelRightTrigger nowMs:now];
+        [self dispatchRumbleTriggers:controllerNumber leftTrigger:[shaper scale:feltLeft] rightTrigger:[shaper scale:feltRight]];
+    }
+    [self scheduleRumbleBoostEnd:shaper controllerNumber:controllerNumber nowMs:now];
+}
+
+// The Haptic feel's transient boost ends without a host event, so replay the held values then.
+// Must be called with the shaper locked.
+-(void) scheduleRumbleBoostEnd:(RumbleShaper*)shaper controllerNumber:(unsigned short)controllerNumber nowMs:(uint64_t)now
+{
+    if (controllerNumber >= 16) {
+        return;
+    }
+    // Cancels any replay already pending for this controller
+    uint32_t generation = ++_rumbleBoostGeneration[controllerNumber];
+    int64_t delay = [shaper nextBoostEndMs:controllerNumber nowMs:now];
+    if (delay < 0) {
+        return;
+    }
+    BOOL motors = [shaper isBoosting:controllerNumber channel:RumbleChannelLow nowMs:now] ||
+        [shaper isBoosting:controllerNumber channel:RumbleChannelHigh nowMs:now];
+    BOOL triggers = [shaper isBoosting:controllerNumber channel:RumbleChannelLeftTrigger nowMs:now] ||
+        [shaper isBoosting:controllerNumber channel:RumbleChannelRightTrigger nowMs:now];
+    __weak ControllerSupport* weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), _rumbleQueue, ^{
+        ControllerSupport* strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        @synchronized (shaper) {
+            if (strongSelf->_rumbleStopped || strongSelf->_rumbleBoostGeneration[controllerNumber] != generation) {
+                return;
+            }
+            [strongSelf shapedRumble:shaper controllerNumber:controllerNumber motors:motors triggers:triggers];
+        }
+    });
+}
+
+-(void) dispatchRumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor
 {
     Controller* controller = [_controllers objectForKey:[NSNumber numberWithInteger:controllerNumber]];
     if (controller == nil && controllerNumber == 0 && _oscEnabled) {
@@ -69,7 +162,7 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     [controller.highFreqMotor setMotorAmplitude:highFreqMotor];
 }
 
--(void) rumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger
+-(void) dispatchRumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger
 {
     Controller* controller = [_controllers objectForKey:[NSNumber numberWithInteger:controllerNumber]];
     if (controller == nil && controllerNumber == 0 && _oscEnabled) {
@@ -1119,7 +1212,14 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     _oscController.playerIndex = 0;
 
     DataManager* dataMan = [[DataManager alloc] init];
-    _oscEnabled = (OnScreenControlsLevel)[[dataMan getSettings].onscreenControls integerValue] != OnScreenControlsLevelOff;
+    TemporarySettings* settings = [dataMan getSettings];
+    _oscEnabled = (OnScreenControlsLevel)[settings.onscreenControls integerValue] != OnScreenControlsLevelOff;
+    
+    _rumbleShaper = [RumbleShaper shaperWithFeel:settings.rumbleFeel intensity:settings.controllerRumbleIntensity];
+    if (_rumbleShaper != nil) {
+        _rumbleQueue = dispatch_queue_create("com.moonlight.rumble", DISPATCH_QUEUE_SERIAL);
+        Log(LOG_I, @"Rumble feel: %@, controller rumble intensity: %d%%", settings.rumbleFeel, settings.controllerRumbleIntensity);
+    }
     
     Log(LOG_I, @"Number of supported controllers connected: %d", [ControllerSupport getGamepadCount]);
     Log(LOG_I, @"Multi-controller: %d", _multiController);
@@ -1294,6 +1394,13 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     _keyboardDisconnectObserver = nil;
     
     _controllerNumbers = 0;
+    
+    if (_rumbleShaper != nil) {
+        // Drop any pending Haptic boost-end replay
+        @synchronized (_rumbleShaper) {
+            _rumbleStopped = YES;
+        }
+    }
     
     for (Controller* controller in [_controllers allValues]) {
         [self cleanupControllerHaptics:controller];

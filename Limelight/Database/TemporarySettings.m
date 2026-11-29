@@ -8,6 +8,7 @@
 
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
+#import "RumbleShaper.h"
 
 #import <sys/utsname.h>
 
@@ -118,6 +119,11 @@
     
     [defaults registerDefaults:@{ PREF_AUTO_RECONNECT: @YES }];
     self.autoReconnect = [defaults boolForKey:PREF_AUTO_RECONNECT];
+    
+    [defaults registerDefaults:@{ PREF_RUMBLE_FEEL: RUMBLE_FEEL_ORIGINAL,
+                                  PREF_CONTROLLER_RUMBLE_INTENSITY: @(RUMBLE_INTENSITY_DEFAULT) }];
+    self.rumbleFeel = [RUMBLE_FEEL_HAPTIC isEqualToString:[defaults stringForKey:PREF_RUMBLE_FEEL]] ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL;
+    self.controllerRumbleIntensity = [RumbleShaper clampIntensity:[defaults integerForKey:PREF_CONTROLLER_RUMBLE_INTENSITY]];
     
     NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;
