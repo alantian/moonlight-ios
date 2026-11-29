@@ -26,6 +26,7 @@
 #import "TemporaryApp.h"
 #import "IdManager.h"
 #import "ConnectionHelper.h"
+#import "PyroWaveLinkCalibrator.h"
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
@@ -673,6 +674,8 @@ static NSMutableSet* hostList;
         // StreamManager switches to PyroWave only if the host advertises it
         _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
         _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
+        // Only a pace calibrated against this host (Calibrate PyroWave Link); 0 is not sent.
+        _streamConfig.pyroWavePaceMbps = [PyroWaveLinkCalibrator calibratedPaceMbpsForHost:app.host.uuid];
     }
     // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)
     switch (streamSettings.virtualDisplayMode) {
