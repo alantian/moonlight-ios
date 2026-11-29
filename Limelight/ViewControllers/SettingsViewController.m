@@ -31,6 +31,7 @@
     UISlider* _virtualDisplayScaleSlider;
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
+    UISegmentedControl* _autoReconnectSelector;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -63,6 +64,13 @@ static const int bitrateTable[] = {
     100000,
     120000,
     150000,
+    200000,
+    250000,
+    300000,
+    350000,
+    400000,
+    450000,
+    500000,
 };
 
 // PyroWave (Vibeshine extension) has its own bitrate: it is an intra-only codec
@@ -281,6 +289,7 @@ BOOL isCustomResolution(CGSize res) {
     [self.touchModeSelector setSelectedSegmentIndex:currentSettings.absoluteTouchMode ? 1 : 0];
     [self.touchModeSelector addTarget:self action:@selector(touchModeChanged) forControlEvents:UIControlEventValueChanged];
     [self.statsOverlaySelector setSelectedSegmentIndex:currentSettings.statsOverlay ? 1 : 0];
+    [self.pencilAsPenSelector setSelectedSegmentIndex:currentSettings.pencilAsPen ? 1 : 0];
     [self.btMouseSelector setSelectedSegmentIndex:currentSettings.btMouseSupport ? 1 : 0];
     [self.optimizeSettingsSelector setSelectedSegmentIndex:currentSettings.optimizeGames ? 1 : 0];
     [self.framePacingSelector setSelectedSegmentIndex:currentSettings.useFramePacing ? 1 : 0];
@@ -455,6 +464,12 @@ BOOL isCustomResolution(CGSize res) {
     }
     _vibeNextY += 32;
     
+    [self addVibeLabel:@"Reconnect Automatically" bold:YES];
+    _autoReconnectSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.autoReconnect ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
+    _vibeNextY += 24;
+    
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
     
@@ -552,6 +567,7 @@ BOOL isCustomResolution(CGSize res) {
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
+    [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (clientName.length > 0) {
@@ -851,6 +867,7 @@ BOOL isCustomResolution(CGSize res) {
     BOOL useFramePacing = [self.framePacingSelector selectedSegmentIndex] == 1;
     BOOL absoluteTouchMode = [self.touchModeSelector selectedSegmentIndex] == 1;
     BOOL statsOverlay = [self.statsOverlaySelector selectedSegmentIndex] == 1;
+    BOOL pencilAsPen = [self.pencilAsPenSelector selectedSegmentIndex] == 1;
     BOOL enableHdr = [self.hdrSelector selectedSegmentIndex] == 1;
     [dataMan saveSettingsWithBitrate:_bitrate
                            framerate:framerate
@@ -868,6 +885,7 @@ BOOL isCustomResolution(CGSize res) {
                       btMouseSupport:btMouseSupport
                    absoluteTouchMode:absoluteTouchMode
                         statsOverlay:statsOverlay];
+    [[NSUserDefaults standardUserDefaults] setBool:pencilAsPen forKey:PREF_PENCIL_AS_PEN];
     [self saveVibeshineSettings];
 }
 

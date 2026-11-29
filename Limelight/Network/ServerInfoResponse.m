@@ -119,10 +119,12 @@
 
     // PyroWave link calibration: SCM_PYROWAVE alone is SCM_MPEG2 on stock Sunshine, so require the
     // unambiguous advertisement plus the probe versions PyroWaveLinkCalibrator needs
-    host.pyroWaveCalibrationSupported = [self isPyroWaveAdvertised] &&
+    // (same host rule as Moonlight Qt; the frame-pace step's PyroWaveUdpProbeBurstVersion=1 is checked,
+    // and explained, by the calibrator rather than hiding the host)
+    host.pyroWaveAdvertised = [self isPyroWaveAdvertised];
+    host.pyroWaveCalibrationSupported = host.pyroWaveAdvertised &&
                     [[[self getStringTag:@"PyroWaveUdpProbeVersion"] trim] intValue] == 1 &&
-                    [[[self getStringTag:@"PyroWaveWireBudgetVersion"] trim] intValue] == 1 &&
-                    [[[self getStringTag:@"PyroWaveUdpProbeBurstVersion"] trim] intValue] == 1;
+                    [[[self getStringTag:@"PyroWaveWireBudgetVersion"] trim] intValue] == 1;
 }
 
 - (NSString*) frameLimiterDescription {

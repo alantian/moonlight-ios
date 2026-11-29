@@ -14,6 +14,11 @@
 - (id) initWithConfig:(StreamConfiguration*)config renderView:(UIView*)view connectionCallbacks:(id<ConnectionCallbacks>)callback;
 
 - (void) stopStream;
+// Main thread only. Completion runs on the main queue once the connection is fully
+// stopped (or right away if none was created), so a new one can be started safely.
+- (void) stopStreamWithCompletion:(dispatch_block_t)completion;
+// Main thread only. Removes the video layer of a stopped stream from the render view.
+- (void) removeRendererFromView;
 
 - (void) updateRendererLayout;
 

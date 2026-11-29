@@ -17,12 +17,38 @@
 
 static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
+#if !TARGET_OS_TV
+// Touches that begin in the letterbox bars are ignored, but we allow a little slop
+// so a deliberate swipe in from the bezel still reaches the video.
+static const CGFloat NATIVE_TOUCH_EDGE_TOLERANCE = 8.0f;
+
+// A pen pressure of 0 means "unknown" to the host, so never report less than this
+static const float PEN_MIN_PRESSURE = 0.001f;
+
+// Floor for sin(altitude) when converting force to axial pressure (sin 15 degrees)
+static const float PEN_MIN_SIN_ALTITUDE = 0.2588f;
+
+// How long to wait before believing a hover ended instead of becoming a pen contact
+static const double PEN_HOVER_LEAVE_DELAY = 0.03;
+
+// Upper bound on coalesced pen samples sent per touchesMoved
+static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
+#endif
+
 @implementation StreamView {
     OnScreenControls* onScreenControls;
     
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
     NSMutableSet* keysDown;
+    
+    // Text (after the sentinel) that has already been sent to the host from the
+    // on-screen keyboard. Edits are sent as a diff against this, so IMEs that
+    // compose by rewriting the previous character (like Korean) work.
+    NSString* sentKeyboardText;
+    
+    // Serial queue so backspaces and the text that replaces them can't be reordered
+    dispatch_queue_t keyboardTextQueue;
     
     float streamAspectRatio;
     
@@ -47,6 +73,26 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     // Hotkeys we consumed on key down, so their key up isn't sent either
     NSMutableSet<NSNumber*>* consumedHotkeys;
+    
+#if !TARGET_OS_TV
+    // Native touch and pen input (requires host support)
+    BOOL absoluteTouchMode;
+    BOOL pencilAsPen;
+    NSMapTable<UITouch*, NSNumber*>* nativeFingerIds;
+    UITouch* activePenTouch;
+    BOOL penHovering;
+    BOOL penHoverLeavePending;
+    NSUInteger penHoverGeneration;
+    NSMapTable<UITouch*, NSValue*>* lastFingerPoints;
+    BOOL fingerSendFailed;
+    BOOL penEraserActive;
+    BOOL penSecondaryArmed;
+#endif
+}
+
+// The stream resolution changed (in-stream quality change)
+- (void) setStreamAspectRatio:(float)ratio {
+    self->streamAspectRatio = ratio;
 }
 
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
@@ -57,7 +103,16 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     TemporarySettings* settings = [[[DataManager alloc] init] getSettings];
     
+#if !TARGET_OS_TV
+    absoluteTouchMode = settings.absoluteTouchMode;
+    pencilAsPen = settings.pencilAsPen;
+    nativeFingerIds = [NSMapTable strongToStrongObjectsMapTable];
+    lastFingerPoints = [NSMapTable strongToStrongObjectsMapTable];
+#endif
+    
     keysDown = [[NSMutableSet alloc] init];
+    sentKeyboardText = @"";
+    keyboardTextQueue = dispatch_queue_create("com.moonlight.keyboard-text", DISPATCH_QUEUE_SERIAL);
     keyInputField = [[KeyboardInputField alloc] initWithFrame:CGRectZero];
     [keyInputField setKeyboardType:UIKeyboardTypeDefault];
     [keyInputField setAutocorrectionType:UITextAutocorrectionTypeNo];
@@ -110,6 +165,10 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         continuousMouseWheelRecognizer.allowedTouchTypes = @[@(UITouchTypeIndirectPointer)];
         [self addGestureRecognizer:continuousMouseWheelRecognizer];
     }
+    
+    UIPencilInteraction* pencilInteraction = [[UIPencilInteraction alloc] init];
+    pencilInteraction.delegate = self;
+    [self addInteraction:pencilInteraction];
     
 #if defined(__IPHONE_16_1) || defined(__TVOS_16_1)
     if (@available(iOS 16.1, *)) {
@@ -243,19 +302,199 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     return 90 - MIN(90, altitudeDegs);
 }
 
-- (BOOL)sendStylusEvent:(UITouch*)event {
-    uint8_t type;
-    
-    // Don't touch stylus events if the host doesn't support them. We want to pass
-    // them as normal touches for legacy hosts that don't understand pen events.
-    if (!(LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS)) {
+- (BOOL)isNativeTouchActive {
+    return absoluteTouchMode && (LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS) != 0;
+}
+
+- (BOOL)isNativePenActive {
+    return pencilAsPen && (LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS) != 0;
+}
+
+// Converts a point in the view to a 0..1 position within the video area. The result is
+// clamped to the video, and the return value says whether the point was inside it
+// (give or take the edge tolerance).
+- (BOOL)normalizeLocation:(CGPoint)location into:(CGPoint*)normalized {
+    CGSize videoSize = [self getVideoAreaSize];
+    if (videoSize.width <= 0 || videoSize.height <= 0) {
+        *normalized = CGPointZero;
         return NO;
     }
     
-    switch (event.phase) {
-        case UITouchPhaseBegan:
+    CGFloat x = location.x - self.bounds.origin.x - (self.bounds.size.width / 2 - videoSize.width / 2);
+    CGFloat y = location.y - self.bounds.origin.y - (self.bounds.size.height / 2 - videoSize.height / 2);
+    
+    *normalized = CGPointMake(MIN(MAX(x / videoSize.width, 0.0f), 1.0f),
+                              MIN(MAX(y / videoSize.height, 0.0f), 1.0f));
+    return x >= -NATIVE_TOUCH_EDGE_TOLERANCE && x <= videoSize.width + NATIVE_TOUCH_EDGE_TOLERANCE &&
+           y >= -NATIVE_TOUCH_EDGE_TOLERANCE && y <= videoSize.height + NATIVE_TOUCH_EDGE_TOLERANCE;
+}
+
+- (float)getPressureFromTouch:(UITouch*)touch {
+    if (touch.maximumPossibleForce <= 0) {
+        return PEN_MIN_PRESSURE;
+    }
+    
+    // Convert the force along the screen normal to force along the pen axis, which is
+    // what a digitizer reports. The floor keeps shallow angles from blowing up.
+    float pressure = (touch.force / touch.maximumPossibleForce) / MAX(sinf(touch.altitudeAngle), PEN_MIN_SIN_ALTITUDE);
+    if (isnan(pressure)) {
+        pressure = 0.0f;
+    }
+    return MIN(MAX(pressure, PEN_MIN_PRESSURE), 1.0f);
+}
+
+- (uint8_t)currentPenTool {
+    return penEraserActive ? LI_TOOL_TYPE_ERASER : LI_TOOL_TYPE_PEN;
+}
+
+- (uint8_t)currentPenButtons {
+    return penSecondaryArmed ? LI_PEN_BUTTON_SECONDARY : 0;
+}
+
+- (void)sendPenEventType:(uint8_t)type forTouch:(UITouch*)touch {
+    CGPoint location;
+    [self normalizeLocation:[touch locationInView:self] into:&location];
+    
+    BOOL contact = type == LI_TOUCH_EVENT_DOWN || type == LI_TOUCH_EVENT_MOVE;
+    LiSendPenEvent(type, [self currentPenTool], [self currentPenButtons],
+                   location.x, location.y,
+                   contact ? [self getPressureFromTouch:touch] : 0.0f,
+                   0.0f, 0.0f,
+                   [self getRotationFromAzimuthAngle:[touch azimuthAngleInView:self]],
+                   [self getTiltFromAltitudeAngle:touch.altitudeAngle]);
+}
+
+- (void)sendPenHoverLeaveForTouch:(UITouch*)touch {
+    CGPoint location;
+    [self normalizeLocation:[touch locationInView:self] into:&location];
+    LiSendPenEvent(LI_TOUCH_EVENT_HOVER_LEAVE, [self currentPenTool], 0, location.x, location.y,
+                   0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+}
+
+// If UIKit never delivers the end of a touch we're tracking, release it on the host
+// so the pen or a finger can't get stuck down (and keep rejecting everything else).
+- (void)pruneStaleNativeTouches:(UIEvent*)event {
+    NSSet* liveTouches = [event allTouches];
+    
+    if (activePenTouch != nil && ![liveTouches containsObject:activePenTouch]) {
+        LiSendPenEvent(LI_TOUCH_EVENT_CANCEL, [self currentPenTool], 0, 0.0f, 0.0f, 0.0f,
+                       0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+        activePenTouch = nil;
+        penSecondaryArmed = NO;
+        penHoverLeavePending = NO;
+    }
+    
+    for (UITouch* touch in [[nativeFingerIds keyEnumerator] allObjects]) {
+        if (![liveTouches containsObject:touch]) {
+            LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL, [nativeFingerIds objectForKey:touch].unsignedIntValue,
+                             0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+            [nativeFingerIds removeObjectForKey:touch];
+            [lastFingerPoints removeObjectForKey:touch];
+        }
+    }
+}
+
+- (void)handlePenTouch:(UITouch*)touch withEvent:(UIEvent*)event {
+    switch (touch.phase) {
+        case UITouchPhaseBegan: {
+            CGPoint location;
+            if (![self normalizeLocation:[touch locationInView:self] into:&location]) {
+                return;
+            }
+            
+            // Palm rejection: the pen wins over any fingers that are already down
+            [self cancelNativeFingers];
+            
+            // A hover leave that's still waiting would lift the pen we're about to put down
+            penHoverGeneration++;
+            penHoverLeavePending = NO;
+            
+            activePenTouch = touch;
+            [self sendPenEventType:LI_TOUCH_EVENT_DOWN forTouch:touch];
+            break;
+        }
+        
+        case UITouchPhaseMoved: {
+            if (touch != activePenTouch) {
+                return;
+            }
+            
+            // The host merges queued pen moves, so sending the intermediate samples
+            // is cheap. Cap them anyway and keep the most recent ones.
+            NSArray<UITouch*>* samples = [event coalescedTouchesForTouch:touch];
+            if (samples.count == 0) {
+                samples = @[touch];
+            }
+            else if (samples.count > PEN_MAX_COALESCED_SAMPLES) {
+                samples = [samples subarrayWithRange:NSMakeRange(samples.count - PEN_MAX_COALESCED_SAMPLES, PEN_MAX_COALESCED_SAMPLES)];
+            }
+            for (UITouch* sample in samples) {
+                [self sendPenEventType:LI_TOUCH_EVENT_MOVE forTouch:sample];
+            }
+            break;
+        }
+        
+        case UITouchPhaseEnded:
+        case UITouchPhaseCancelled:
+            if (touch != activePenTouch) {
+                return;
+            }
+            [self sendPenEventType:touch.phase == UITouchPhaseEnded ? LI_TOUCH_EVENT_UP : LI_TOUCH_EVENT_CANCEL forTouch:touch];
+            activePenTouch = nil;
+            
+            // The squeeze only applies to one stroke
+            penSecondaryArmed = NO;
+            
+            // The pen left hover range while it was touching, so tell the host now
+            if (penHoverLeavePending) {
+                penHoverLeavePending = NO;
+                [self sendPenHoverLeaveForTouch:touch];
+            }
+            break;
+            
+        default:
+            break;
+    }
+}
+
+- (uint32_t)allocateFingerId {
+    uint32_t pointerId = 0;
+    while (true) {
+        BOOL inUse = NO;
+        for (NSNumber* usedId in [nativeFingerIds objectEnumerator]) {
+            if (usedId.unsignedIntValue == pointerId) {
+                inUse = YES;
+                break;
+            }
+        }
+        if (!inUse) {
+            return pointerId;
+        }
+        pointerId++;
+    }
+}
+
+- (void)handleFingerTouch:(UITouch*)touch {
+    NSNumber* pointerId = [nativeFingerIds objectForKey:touch];
+    uint8_t type;
+    
+    switch (touch.phase) {
+        case UITouchPhaseBegan: {
+            CGPoint location;
+            if (pointerId != nil || ![self normalizeLocation:[touch locationInView:self] into:&location]) {
+                return;
+            }
+            
+            // Palm rejection: ignore new fingers while the pen is touching or hovering
+            if ([self isNativePenActive] && (activePenTouch != nil || penHovering)) {
+                return;
+            }
+            
+            pointerId = @([self allocateFingerId]);
+            [nativeFingerIds setObject:pointerId forKey:touch];
             type = LI_TOUCH_EVENT_DOWN;
             break;
+        }
         case UITouchPhaseMoved:
             type = LI_TOUCH_EVENT_MOVE;
             break;
@@ -266,38 +505,217 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
             type = LI_TOUCH_EVENT_CANCEL;
             break;
         default:
-            return YES;
+            return;
     }
-
-    CGPoint location = [self adjustCoordinatesForVideoArea:[event locationInView:self]];
-    CGSize videoSize = [self getVideoAreaSize];
     
-    return LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
-                          (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
-                          0.0f, 0.0f,
-                          [self getRotationFromAzimuthAngle:[event azimuthAngleInView:self]],
-                          [self getTiltFromAltitudeAngle:event.altitudeAngle]) != LI_ERR_UNSUPPORTED;
+    // We ignore touches we aren't tracking (like ones that began in the letterbox)
+    if (pointerId == nil) {
+        return;
+    }
+    
+    // Send the final position with the UP too, since moves are unreliable
+    CGPoint location;
+    [self normalizeLocation:[touch locationInView:self] into:&location];
+    
+    // Touch packets aren't batched by the host connection, so don't spend queue space
+    // on moves that didn't go anywhere.
+    if (type == LI_TOUCH_EVENT_MOVE) {
+        NSValue* lastPoint = [lastFingerPoints objectForKey:touch];
+        if (lastPoint != nil && CGPointEqualToPoint(lastPoint.CGPointValue, location)) {
+            return;
+        }
+    }
+    [lastFingerPoints setObject:[NSValue valueWithCGPoint:location] forKey:touch];
+    
+    // Send the finger's size so the host can hit-test it as an area, not a single point. UIKit
+    // only reports a radius, so the contact is a circle; the host treats a zero minor axis that way.
+    float contactArea = 0.0f;
+    CGSize videoSize = [self getVideoAreaSize];
+    if (type != LI_TOUCH_EVENT_UP && videoSize.width > 0) {
+        contactArea = MIN(MAX((float)(touch.majorRadius * 2 / videoSize.width), 0.0f), 1.0f);
+    }
+    int err = LiSendTouchEvent(type, pointerId.unsignedIntValue, location.x, location.y,
+                               0.0f, contactArea, contactArea, LI_ROT_UNKNOWN);
+    if (err < 0 && type != LI_TOUCH_EVENT_MOVE) {
+        // The queue was full and a reliable event got dropped, so the host may think a
+        // contact is still down. Clear everything once our fingers are up.
+        fingerSendFailed = YES;
+    }
+    
+    if (type == LI_TOUCH_EVENT_UP || type == LI_TOUCH_EVENT_CANCEL) {
+        [nativeFingerIds removeObjectForKey:touch];
+        [lastFingerPoints removeObjectForKey:touch];
+        
+        if (fingerSendFailed && nativeFingerIds.count == 0) {
+            fingerSendFailed = NO;
+            LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+        }
+    }
+}
+
+- (void)cancelNativeFingers {
+    for (NSNumber* pointerId in [[nativeFingerIds objectEnumerator] allObjects]) {
+        LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL, pointerId.unsignedIntValue, 0.0f, 0.0f,
+                         0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+    }
+    [nativeFingerIds removeAllObjects];
+    [lastFingerPoints removeAllObjects];
+}
+
+- (void)cancelAllNativeTouches {
+    if (nativeFingerIds.count > 0 || fingerSendFailed) {
+        LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+        [nativeFingerIds removeAllObjects];
+        [lastFingerPoints removeAllObjects];
+        fingerSendFailed = NO;
+    }
+    penHoverGeneration++;
+    
+    if (activePenTouch != nil) {
+        LiSendPenEvent(LI_TOUCH_EVENT_CANCEL, [self currentPenTool], 0, 0.0f, 0.0f, 0.0f,
+                       0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+        activePenTouch = nil;
+    }
+    
+    if (penHovering) {
+        LiSendPenEvent(LI_TOUCH_EVENT_HOVER_LEAVE, [self currentPenTool], 0, 0.0f, 0.0f, 0.0f,
+                       0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+        penHovering = NO;
+    }
+    
+    penHoverLeavePending = NO;
+    penSecondaryArmed = NO;
+}
+
+// Sends pencil and finger touches natively when the host supports it. Returns the
+// touches that still need to go through the legacy (mouse emulation) path.
+- (NSSet*)processNativeTouches:(NSSet*)touches withEvent:(UIEvent*)event {
+    BOOL penActive = [self isNativePenActive];
+    BOOL fingersActive = [self isNativeTouchActive];
+    if (!penActive && !fingersActive) {
+        return touches;
+    }
+    
+    [self pruneStaleNativeTouches:event];
+    
+    NSMutableSet* remaining = [touches mutableCopy];
+    for (UITouch* touch in touches) {
+        if (touch.type == UITouchTypePencil && penActive) {
+            [self handlePenTouch:touch withEvent:event];
+            [remaining removeObject:touch];
+        }
+        else if (fingersActive && (touch.type == UITouchTypeDirect || touch.type == UITouchTypePencil)) {
+            [self handleFingerTouch:touch];
+            [remaining removeObject:touch];
+        }
+    }
+    return remaining;
+}
+
+- (void)pencilDidTap {
+    // Always allow switching back from the eraser, but honor Ignore for switching to it
+    if (!penEraserActive && UIPencilInteraction.preferredTapAction == UIPencilPreferredActionIgnore) {
+        return;
+    }
+    
+    // Switching tools in the middle of a stroke or a hover would confuse the host
+    if (activePenTouch == nil && !penHovering) {
+        penEraserActive = !penEraserActive;
+    }
+}
+
+- (void)pencilDidSqueeze {
+    if (@available(iOS 17.5, *)) {
+        if (UIPencilInteraction.preferredSqueezeAction == UIPencilPreferredActionIgnore) {
+            return;
+        }
+    }
+    
+    if (![self isNativePenActive] || (activePenTouch == nil && !penHovering)) {
+        // Arm it for the next stroke
+        penSecondaryArmed = [self isNativePenActive];
+        return;
+    }
+    
+    penSecondaryArmed = YES;
+    LiSendPenEvent(LI_TOUCH_EVENT_BUTTON_ONLY, [self currentPenTool], [self currentPenButtons],
+                   0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+}
+
+- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveTap:(UIPencilInteractionTap*)tap API_AVAILABLE(ios(17.5)) {
+    [self pencilDidTap];
+}
+
+- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveSqueeze:(UIPencilInteractionSqueeze*)squeeze API_AVAILABLE(ios(17.5)) {
+    if (squeeze.phase == UIPencilInteractionPhaseEnded) {
+        [self pencilDidSqueeze];
+    }
+}
+
+- (void)pencilInteractionDidTap:(UIPencilInteraction*)interaction {
+    // Only called before iOS 17.5, which prefers didReceiveTap: when it exists
+    [self pencilDidTap];
 }
 
 - (void)sendStylusHoverEvent:(UIHoverGestureRecognizer*)gesture API_AVAILABLE(ios(13.0)) {
     uint8_t type;
     
+    if (![self isNativePenActive]) {
+        return;
+    }
+    
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan:
         case UIGestureRecognizerStateChanged:
+            // A hover that overlaps a contact would lift the pen on the host
+            if (activePenTouch != nil) {
+                return;
+            }
             type = LI_TOUCH_EVENT_HOVER;
+            penHovering = YES;
+            penHoverGeneration++;
             break;
 
         case UIGestureRecognizerStateEnded:
-            type = LI_TOUCH_EVENT_HOVER_LEAVE;
-            break;
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed:
+            penHovering = NO;
+            if (activePenTouch != nil) {
+                // Send it when the contact ends
+                penHoverLeavePending = YES;
+                return;
+            }
+            
+            // The hover recognizer can end just before the touch that ends the hover is
+            // delivered to us, so wait a moment to see if a pen contact follows.
+            {
+                CGPoint leaveLocation;
+                [self normalizeLocation:[gesture locationInView:self] into:&leaveLocation];
+                NSUInteger generation = ++penHoverGeneration;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PEN_HOVER_LEAVE_DELAY * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    if (generation != self->penHoverGeneration || self->activePenTouch != nil || self->penHovering) {
+                        return;
+                    }
+                    
+                    // A squeeze while hovering holds the button, so let go of it
+                    if (self->penSecondaryArmed) {
+                        self->penSecondaryArmed = NO;
+                        LiSendPenEvent(LI_TOUCH_EVENT_BUTTON_ONLY, [self currentPenTool], 0,
+                                       0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+                    }
+                    LiSendPenEvent(LI_TOUCH_EVENT_HOVER_LEAVE, [self currentPenTool], 0, leaveLocation.x, leaveLocation.y,
+                                   0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
+                });
+            }
+            return;
 
         default:
             return;
     }
 
-    CGPoint location = [self adjustCoordinatesForVideoArea:[gesture locationInView:self]];
-    CGSize videoSize = [self getVideoAreaSize];
+    CGPoint location;
+    [self normalizeLocation:[gesture locationInView:self] into:&location];
     
     float distance = 0.0f;
 #if defined(__IPHONE_16_1) || defined(__TVOS_16_1)
@@ -315,7 +733,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     }
 #endif
     
-    LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
+    LiSendPenEvent(type, [self currentPenTool], [self currentPenButtons], location.x, location.y,
                    distance, 0.0f, 0.0f, rotationAngle, tiltAngle);
 }
 
@@ -335,14 +753,11 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     [self startInteractionTimer];
     
 #if !TARGET_OS_TV
-    if (@available(iOS 13.4, *)) {
-        for (UITouch* touch in touches) {
-            if (touch.type == UITouchTypePencil) {
-                if ([self sendStylusEvent:touch]) {
-                    return;
-                }
-            }
-        }
+    touches = [self processNativeTouches:touches withEvent:event];
+    if (touches.count == 0) {
+        // Native touches don't reach the touch handler, but the keyboard gesture still applies
+        [self toggleKeyboardIfThreeTouches:event];
+        return;
     }
 #endif
     
@@ -354,50 +769,86 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         // is triggered.
         [touchHandler touchesBegan:touches withEvent:event];
         
-        if ([[event allTouches] count] == 3) {
-            if (isInputingText) {
-                Log(LOG_D, @"Closing the keyboard");
-                [keyInputField resignFirstResponder];
-                isInputingText = false;
-            } else {
-                Log(LOG_D, @"Opening the keyboard");
-                // Prepare the textbox used to capture keyboard events.
-                keyInputField.delegate = self;
-                keyInputField.text = @"0";
+        [self toggleKeyboardIfThreeTouches:event];
+    }
+}
+
+- (void)toggleKeyboardIfThreeTouches:(UIEvent*)event {
+    NSUInteger touchCount = [[event allTouches] count];
 #if !TARGET_OS_TV
-                // Prepare the toolbar above the keyboard for more options
-                UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
-                
-                UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
-                UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
-                UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
-                UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
-                UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
-                UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
-                UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
-                UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
-                UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-                
-                [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
-                keyInputField.inputAccessoryView = customToolbarView;
-#endif
-                [keyInputField becomeFirstResponder];
-                [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
-                
-                // Undo causes issues for our state management, so turn it off
-                [keyInputField.undoManager disableUndoRegistration];
-                
-                isInputingText = true;
+    if ([self isNativePenActive]) {
+        // Don't count the pen, and don't let a palm resting next to it open the keyboard
+        if (activePenTouch != nil || penHovering) {
+            return;
+        }
+        touchCount = 0;
+        for (UITouch* touch in [event allTouches]) {
+            if (touch.type != UITouchTypePencil) {
+                touchCount++;
             }
+        }
+    }
+#endif
+    if (touchCount == 3) {
+        if (isInputingText) {
+            Log(LOG_D, @"Closing the keyboard");
+            [keyInputField resignFirstResponder];
+            isInputingText = false;
+        } else {
+            Log(LOG_D, @"Opening the keyboard");
+            // Prepare the textbox used to capture keyboard events.
+            keyInputField.delegate = self;
+            keyInputField.text = @"0";
+            sentKeyboardText = @"";
+#if !TARGET_OS_TV
+            // Prepare the toolbar above the keyboard for more options
+            UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
+            
+            UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
+            UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
+            UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
+            // Caps Lock also switches a Japanese IME on the host between alphanumeric and kana
+            UIBarButtonItem *capsLockBarButton = [self createButtonWithImageNamed:@"capslock" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x14 isToggleable:NO];
+            UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
+            UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
+            UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
+            UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
+            UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
+            UIBarButtonItem *leftBarButton = [self createButtonWithImageNamed:@"arrow.left" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x25 isToggleable:NO];
+            UIBarButtonItem *downBarButton = [self createButtonWithImageNamed:@"arrow.down" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x28 isToggleable:NO];
+            UIBarButtonItem *upBarButton = [self createButtonWithImageNamed:@"arrow.up" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x26 isToggleable:NO];
+            UIBarButtonItem *rightBarButton = [self createButtonWithImageNamed:@"arrow.right" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x27 isToggleable:NO];
+            UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+            
+            [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, capsLockBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, leftBarButton, downBarButton, upBarButton, rightBarButton, flexibleSpace, nil]];
+            keyInputField.inputAccessoryView = customToolbarView;
+#endif
+            [keyInputField becomeFirstResponder];
+            [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
+            
+            // Undo causes issues for our state management, so turn it off
+            [keyInputField.undoManager disableUndoRegistration];
+            
+            isInputingText = true;
         }
     }
 }
 
 - (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
     UIImage *image = [UIImage imageNamed:imageName];
+    if (image == nil) {
+        // Not in the asset catalog, so use the SF Symbol of that name. Draw it white
+        // as a plain image like the PNG icons, since the toolbar recolors template images.
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+        image = [[UIImage systemImageNamed:imageName withConfiguration:config] imageWithTintColor:[UIColor whiteColor] renderingMode:UIImageRenderingModeAlwaysOriginal];
+    }
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     [button setImage:image forState:UIControlStateNormal];
     button.frame = CGRectMake(0, 0, 30, 30);
+    // Bar items lay out custom views with Auto Layout, so the frame alone doesn't
+    // limit the size. Without these the 90px icons show at full size.
+    [button.widthAnchor constraintEqualToConstant:30].active = YES;
+    [button.heightAnchor constraintEqualToConstant:30].active = YES;
     button.imageView.contentMode = UIViewContentModeScaleAspectFit;
     button.imageView.backgroundColor = backgroundColor;
     button.imageView.layer.cornerRadius = 10.0;
@@ -513,15 +964,15 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
 #if !TARGET_OS_TV
+    // Native touches skip the legacy path below, but still count as user interaction
+    hasUserInteracted = YES;
+    
+    touches = [self processNativeTouches:touches withEvent:event];
+    if (touches.count == 0) {
+        return;
+    }
+    
     if (@available(iOS 13.4, *)) {
-        for (UITouch* touch in touches) {
-            if (touch.type == UITouchTypePencil) {
-                if ([self sendStylusEvent:touch]) {
-                    return;
-                }
-            }
-        }
-        
         UITouch *touch = [touches anyObject];
         if (touch.type == UITouchTypeIndirectPointer) {
             if (@available(iOS 14.0, *)) {
@@ -645,14 +1096,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     hasUserInteracted = YES;
     
 #if !TARGET_OS_TV
-    if (@available(iOS 13.4, *)) {
-        for (UITouch* touch in touches) {
-            if (touch.type == UITouchTypePencil) {
-                if ([self sendStylusEvent:touch]) {
-                    return;
-                }
-            }
-        }
+    touches = [self processNativeTouches:touches withEvent:event];
+    if (touches.count == 0) {
+        return;
     }
 #endif
     
@@ -662,19 +1108,17 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+#if !TARGET_OS_TV
+    touches = [self processNativeTouches:touches withEvent:event];
+    if (touches.count == 0) {
+        return;
+    }
+#endif
+    
     [touchHandler touchesCancelled:touches withEvent:event];
     [self handleMouseButtonEvent:BUTTON_ACTION_RELEASE
                       forTouches:touches
                        withEvent:event];
-#if !TARGET_OS_TV
-    if (@available(iOS 13.4, *)) {
-        for (UITouch* touch in touches) {
-            if (touch.type == UITouchTypePencil) {
-                [self sendStylusEvent:touch];
-            }
-        }
-    }
-#endif
 }
 
 #if !TARGET_OS_TV
@@ -820,9 +1264,20 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
     // This method is called when the "Return" key is pressed.
-    LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
-    usleep(50 * 1000);
-    LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
+    
+    // Commit any in-progress IME composition and send it before the Return key
+    if (textField.markedTextRange != nil) {
+        [textField unmarkText];
+    }
+    [self onKeyboardPressed:textField];
+    
+    dispatch_async(keyboardTextQueue, ^{
+        LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
+    });
+    
+    [self resetKeyboardTextField:textField];
     return NO;
 }
 
@@ -833,45 +1288,146 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     [keysDown removeAllObjects];
 }
 
-- (void)onKeyboardPressed:(UITextField *)textField {
-    NSString* inputText = textField.text;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // If the text became empty, we know the user pressed the backspace key.
-        if ([inputText isEqual:@""]) {
-            LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
-            usleep(50 * 1000);
-            LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
-        } else {
-            // Character 0 will be our known sentinel value
-            
-            // Check if any characters exist which can't be represented in a basic key event
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                if (event.keycode == 0) {
-                    // We found an unknown key, so send the entire string as UTF-8
-                    const char* utf8String = [inputText UTF8String];
-                    
-                    // Skip the first character which is our sentinel
-                    LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
-                    return;
-                }
-            }
-            
-            // We didn't find any unknown characters, so send them all as basic key events
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                assert(event.keycode != 0);
-                [self sendLowLevelEvent:event];
-            }
+// Returns YES if the string is non-empty and made up only of Hangul syllables and jamo
+static BOOL isHangul(NSString* string) {
+    if (string.length == 0) {
+        return NO;
+    }
+    for (NSUInteger i = 0; i < string.length; i++) {
+        unichar c = [string characterAtIndex:i];
+        if (!((c >= 0x1100 && c <= 0x11FF) ||   // Hangul Jamo
+              (c >= 0x3130 && c <= 0x318F) ||   // Hangul Compatibility Jamo
+              (c >= 0xA960 && c <= 0xA97F) ||   // Hangul Jamo Extended-A
+              (c >= 0xAC00 && c <= 0xD7A3) ||   // Hangul Syllables
+              (c >= 0xD7B0 && c <= 0xD7FF))) {  // Hangul Jamo Extended-B
+            return NO;
         }
-    });
-    
-    // Reset text field back to known state
+    }
+    return YES;
+}
+
+// Splits a string into user-perceived characters (a Hangul syllable or an emoji is one character)
+static NSArray<NSString*>* composedCharacters(NSString* string) {
+    NSMutableArray<NSString*>* characters = [[NSMutableArray alloc] init];
+    [string enumerateSubstringsInRange:NSMakeRange(0, string.length)
+                               options:NSStringEnumerationByComposedCharacterSequences
+                            usingBlock:^(NSString* substring, NSRange substringRange, NSRange enclosingRange, BOOL* stop) {
+        [characters addObject:substring];
+    }];
+    return characters;
+}
+
+- (void)resetKeyboardTextField:(UITextField *)textField {
+    // Reset text field back to known state. Character 0 is our known sentinel value.
     textField.text = @"0";
+    sentKeyboardText = @"";
     
     // Move the insertion point back to the end of the text box
     UITextRange *textRange = [textField textRangeFromPosition:textField.endOfDocument toPosition:textField.endOfDocument];
     [textField setSelectedTextRange:textRange];
+}
+
+// Must be called on keyboardTextQueue
+- (void)sendKeyboardText:(NSString*)text {
+    if (text.length == 0) {
+        return;
+    }
+    
+    // Check if any characters exist which can't be represented in a basic key event
+    for (NSUInteger i = 0; i < text.length; i++) {
+        struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
+        if (event.keycode == 0) {
+            // We found an unknown key, so send the entire string as UTF-8
+            const char* utf8String = [text UTF8String];
+            LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
+            return;
+        }
+    }
+    
+    // We didn't find any unknown characters, so send them all as basic key events
+    for (NSUInteger i = 0; i < text.length; i++) {
+        struct KeyEvent event = [KeyboardSupport translateKeyEvent:[text characterAtIndex:i] withModifierFlags:0];
+        assert(event.keycode != 0);
+        [self sendLowLevelEventNow:event];
+    }
+}
+
+- (void)onKeyboardPressed:(UITextField *)textField {
+    NSString* inputText = textField.text ?: @"";
+    
+    // While an IME is composing, the marked text isn't final yet. For most IMEs
+    // (Japanese, Chinese) it can contain Latin letters that must not reach the host,
+    // so only consider the committed text before it and send the rest once it's
+    // committed. Hangul being composed is real text that only gets replaced, so
+    // send it right away and let the diff below fix it up as it changes.
+    UITextRange* markedTextRange = textField.markedTextRange;
+    if (markedTextRange != nil && !isHangul([textField textInRange:markedTextRange])) {
+        NSInteger committedLength = [textField offsetFromPosition:textField.beginningOfDocument toPosition:markedTextRange.start];
+        if (committedLength <= 0 || committedLength > (NSInteger)inputText.length) {
+            return;
+        }
+        inputText = [inputText substringToIndex:committedLength];
+    }
+    
+    // If the text became empty, the user pressed backspace past our sentinel.
+    // Normally the field held only the sentinel, so that's one backspace on the host.
+    // If it still held sent text (holding backspace deletes a whole word at once),
+    // delete that text on the host instead.
+    if (inputText.length == 0) {
+        NSUInteger backspaces = MAX(composedCharacters(sentKeyboardText).count, (NSUInteger)1);
+        dispatch_async(keyboardTextQueue, ^{
+            for (NSUInteger i = 0; i < backspaces; i++) {
+                LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+                usleep(50 * 1000);
+                LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+            }
+        });
+        [self resetKeyboardTextField:textField];
+        return;
+    }
+    
+    // Strip our sentinel
+    NSString* currentText = [inputText hasPrefix:@"0"] ? [inputText substringFromIndex:1] : inputText;
+    
+    // Some IMEs (like Korean) compose by replacing the characters they just typed
+    // (ㅎ -> 하 -> 한), so we can't just send what was appended. Instead, find what
+    // changed since the last update and send backspaces for the removed characters
+    // followed by the new ones.
+    NSArray<NSString*>* sentCharacters = composedCharacters(sentKeyboardText);
+    NSArray<NSString*>* currentCharacters = composedCharacters(currentText);
+    NSUInteger commonLength = 0;
+    while (commonLength < sentCharacters.count &&
+           commonLength < currentCharacters.count &&
+           [sentCharacters[commonLength] isEqualToString:currentCharacters[commonLength]]) {
+        commonLength++;
+    }
+    
+    NSUInteger backspaces = sentCharacters.count - commonLength;
+    NSString* addedText = [[currentCharacters subarrayWithRange:NSMakeRange(commonLength, currentCharacters.count - commonLength)] componentsJoinedByString:@""];
+    sentKeyboardText = currentText;
+    
+    if (backspaces > 0 || addedText.length > 0) {
+        dispatch_async(keyboardTextQueue, ^{
+            for (NSUInteger i = 0; i < backspaces; i++) {
+                LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+                usleep(50 * 1000);
+                LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+            }
+            [self sendKeyboardText:addedText];
+        });
+    }
+    
+    // Reset the text field once the user reaches a point where no IME could still
+    // be composing (whitespace or punctuation), or if the text gets long.
+    // Resetting after every character breaks IMEs that rewrite previous characters.
+    if (markedTextRange == nil && currentText.length > 0) {
+        unichar lastCharacter = [currentText characterAtIndex:currentText.length - 1];
+        if (currentText.length >= 256 ||
+            [[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:lastCharacter] ||
+            [[NSCharacterSet punctuationCharacterSet] characterIsMember:lastCharacter]) {
+            [self resetKeyboardTextField:textField];
+        }
+    }
 }
 
 - (void)specialCharPressed:(UIKeyCommand *)cmd {
@@ -887,19 +1443,24 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)sendLowLevelEvent:(struct KeyEvent)event {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // When we want to send a modified key (like uppercase letters) we need to send the
-        // modifier ("shift") seperately from the key itself.
-        if (event.modifier != 0) {
-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
-        }
-        // Let the host know these are not (necessarily) normalized to US English scancodes
-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
-        usleep(50 * 1000);
-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
-        if (event.modifier != 0) {
-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
-        }
+        [self sendLowLevelEventNow:event];
     });
+}
+
+// Sends the key event synchronously on the calling thread
+- (void)sendLowLevelEventNow:(struct KeyEvent)event {
+    // When we want to send a modified key (like uppercase letters) we need to send the
+    // modifier ("shift") seperately from the key itself.
+    if (event.modifier != 0) {
+        LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
+    }
+    // Let the host know these are not (necessarily) normalized to US English scancodes
+    LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+    usleep(50 * 1000);
+    LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+    if (event.modifier != 0) {
+        LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
+    }
 }
 
 - (BOOL)canBecomeFirstResponder {

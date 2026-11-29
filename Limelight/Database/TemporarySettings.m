@@ -50,6 +50,7 @@
     self.swapABXYButtons = [[NSUserDefaults standardUserDefaults] boolForKey:@"swapABXYButtons"];
     self.btMouseSupport = [[NSUserDefaults standardUserDefaults] boolForKey:@"btMouseSupport"];
     self.statsOverlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"statsOverlay"];
+    self.pencilAsPen = YES;
     
     NSInteger _screenSize = [[NSUserDefaults standardUserDefaults] integerForKey:@"streamResolution"];
     switch (_screenSize) {
@@ -102,6 +103,9 @@
     self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
     self.enableYUV444 = [defaults boolForKey:@"enableYUV444"];
+    // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
+    [defaults registerDefaults:@{ PREF_PENCIL_AS_PEN: @YES }];
+    self.pencilAsPen = [defaults boolForKey:PREF_PENCIL_AS_PEN];
 #endif
     [self readVibeshineSettings];
     self.uniqueId = settings.uniqueId;
@@ -111,6 +115,9 @@
 
 - (void) readVibeshineSettings {
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    
+    [defaults registerDefaults:@{ PREF_AUTO_RECONNECT: @YES }];
+    self.autoReconnect = [defaults boolForKey:PREF_AUTO_RECONNECT];
     
     NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;

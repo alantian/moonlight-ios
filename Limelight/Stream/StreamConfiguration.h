@@ -61,5 +61,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 // Vibeshine remote-session control being joined (TemporaryApp HostControl; 0 = a
 // normal app). Controls are always started with /launch, never /resume.
 @property int hostControl;
+// Set for automatic reconnects: always /resume (except host controls, see above)
+@property BOOL isReconnect;
 
 @end
