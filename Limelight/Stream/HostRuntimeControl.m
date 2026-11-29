@@ -48,6 +48,9 @@ typedef NS_ENUM(int, RuntimeSupport) {
     CFTimeInterval _metricsNextPoll;
     CFTimeInterval _metricsBackoff;
     NSString* _metricsText;
+    
+    // Static host info (frame limiter configuration)
+    NSString* _hostInfoText;
 }
 
 - (id) initWithConfig:(StreamConfiguration*)config {
@@ -61,6 +64,10 @@ typedef NS_ENUM(int, RuntimeSupport) {
     _metricsEnabled = config.hostMetricsSupported && _serverCert != nil;
     _metricsStart = _metricsNextPoll = CACurrentMediaTime();
     _metricsBackoff = METRICS_MIN_POLL_INTERVAL_SEC;
+    
+    if (config.frameLimiterDescription.length > 0) {
+        _hostInfoText = [NSString stringWithFormat:@"Host frame limiter: %@", config.frameLimiterDescription];
+    }
     return self;
 }
 
@@ -381,7 +388,10 @@ static NSString* sanitizedHostString(id value, NSUInteger maxLength) {
 }
 
 - (NSString*) hostStatsText {
-    return _metricsText;
+    if (_metricsText != nil && _hostInfoText != nil) {
+        return [NSString stringWithFormat:@"%@\n%@", _metricsText, _hostInfoText];
+    }
+    return _metricsText ?: _hostInfoText;
 }
 
 @end

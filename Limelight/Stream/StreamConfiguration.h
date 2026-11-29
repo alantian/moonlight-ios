@@ -53,5 +53,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property BOOL hostMetricsSupported;
 // GFE: none of the Vibeshine runtime endpoints are probed (set by StreamManager)
 @property BOOL isNvidiaServerSoftware;
+// Vibeshine frame limiter, shown read-only in the stats overlay (nil = not reported)
+@property NSString* frameLimiterDescription;
 
 @end

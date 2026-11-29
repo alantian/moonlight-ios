@@ -41,6 +41,9 @@
 - (BOOL) isPyroWaveAdvertised;
 // Vibeshine/Apollo boolean extension tags ("true"/"1"); NO if absent (stock hosts)
 - (BOOL) getFlagTag:(NSString*)tag;
+// Vibeshine frame-limiter configuration (FrameLimiter* tags) as a short
+// read-only description, or nil if the host doesn't report it
+- (NSString*) frameLimiterDescription;
 
 @end
 

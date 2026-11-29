@@ -294,7 +294,7 @@
     NSString* overlayText = [self->_streamMan getStatsOverlayText];
     
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Vibeshine host lines (hardware metrics) while the overlay is shown
+        // Vibeshine host lines (hardware metrics, frame limiter) while the overlay is shown
         [self->_hostRuntime pollHardwareMetricsIfDue];
         NSString* hostText = [self->_hostRuntime hostStatsText];
         if (overlayText != nil && hostText != nil) {

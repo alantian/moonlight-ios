@@ -8,6 +8,7 @@
 //     "runtime_bitrate"
 //   - host hardware metrics (GET /api/hardware-metrics), only when serverinfo has
 //     HardwareMetricsVersion=1 and while the stats overlay is shown
+//   - the host's frame-limiter configuration (serverinfo) as a read-only overlay line
 //
 //  Every feature is detected first; GFE gets no requests at all and stock
 //  Sunshine sees a single capability probe. Requests run on a private serial
