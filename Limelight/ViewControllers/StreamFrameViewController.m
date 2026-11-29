@@ -42,6 +42,7 @@
     UITextView *_overlayView;
     UILabel *_stageLabel;
     UILabel *_tipLabel;
+    UILabel *_warningLabel;
     UIActivityIndicatorView *_spinner;
     StreamView *_streamView;
     CGSize _lastLayoutSize;
@@ -239,6 +240,7 @@
     _stageLabel.center = CGPointMake(size.width / 2, _stageLabel.center.y);
     _spinner.center = CGPointMake(size.width / 2, _spinner.center.y);
     _tipLabel.center = CGPointMake(size.width / 2, _tipLabel.center.y);
+    [self layoutWarningLabel];
 
     [_streamMan updateRendererLayout];
 }
@@ -333,6 +335,60 @@
     }
 }
 
+// Non-fatal launch warnings (e.g. Vibeshine's clientWarning) are shown as a
+// transient toast near the bottom of the stream for 10 seconds.
+- (void)layoutWarningLabel {
+    if (_warningLabel == nil || _warningLabel.hidden) {
+        return;
+    }
+    
+    CGSize size = self.view.bounds.size;
+    CGFloat padding = 12;
+    CGFloat maxWidth = MIN(size.width - 40, 900);
+    CGSize textSize = [_warningLabel sizeThatFits:CGSizeMake(maxWidth - 2 * padding, CGFLOAT_MAX)];
+    CGFloat width = MIN(maxWidth, textSize.width + 2 * padding);
+    CGFloat height = textSize.height + 2 * padding;
+    _warningLabel.bounds = CGRectMake(0, 0, width, height);
+    _warningLabel.center = CGPointMake(size.width / 2, size.height * 0.85 - height / 2);
+}
+
+- (void)showLaunchWarnings:(NSArray<NSString*>*)warnings {
+    if (warnings.count == 0) {
+        return;
+    }
+    
+    if (_warningLabel == nil) {
+        _warningLabel = [[UILabel alloc] init];
+        [_warningLabel setUserInteractionEnabled:NO];
+        _warningLabel.numberOfLines = 0;
+        _warningLabel.textAlignment = NSTextAlignmentCenter;
+        _warningLabel.textColor = [UIColor whiteColor];
+        _warningLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+        _warningLabel.layer.cornerRadius = 8;
+        _warningLabel.layer.masksToBounds = YES;
+#if TARGET_OS_TV
+        _warningLabel.font = [UIFont systemFontOfSize:28];
+#else
+        _warningLabel.font = [UIFont systemFontOfSize:14];
+#endif
+        [self.view addSubview:_warningLabel];
+    }
+    
+    _warningLabel.text = [warnings componentsJoinedByString:@"\n\n"];
+    _warningLabel.hidden = NO;
+    [self.view bringSubviewToFront:_warningLabel];
+    [self layoutWarningLabel];
+    
+    UILabel* label = _warningLabel;
+    NSString* shownText = label.text;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        // Don't hide a newer warning that replaced this one
+        if ([label.text isEqualToString:shownText]) {
+            label.hidden = YES;
+        }
+    });
+}
+
 - (void) returnToMainFrame {
     // Reset display mode back to default
     [self updatePreferredDisplayMode:NO];
@@ -406,6 +462,8 @@
         [self->_streamView showOnScreenControls];
         
         [self->_controllerSupport connectionEstablished];
+        
+        [self showLaunchWarnings:[self->_streamMan getLaunchWarnings]];
         
         if (self->_settings.statsOverlay) {
             self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
