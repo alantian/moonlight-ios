@@ -254,10 +254,21 @@
                 codecSupport.intValue);
         }
         if (pyroWaveRenderer != nil) {
-            // Request PyroWave alone (SDR Rec. 709 4:2:0): a host whose RTSP DESCRIBE lacks
-            // the PyroWave markers then fails the handshake instead of negotiating a stock
-            // codec at the PyroWave bitrate.
-            _config.supportedVideoFormats = VIDEO_FORMAT_PYROWAVE;
+            // Request PyroWave alone: a host whose RTSP DESCRIBE lacks the PyroWave markers
+            // then fails the handshake instead of negotiating a stock codec at the PyroWave
+            // bitrate. 8-bit 4:2:0 is always offered; common-c picks the best of the allowed
+            // HDR10 / 4:4:4 variants that the host advertises (as Moonlight Qt).
+            const int decodable = [pyroWaveRenderer supportedVideoFormats];
+            const int wanted = _config.pyroWaveVideoFormats | VIDEO_FORMAT_PYROWAVE;
+            // Warn only for the PyroWave-specific 4:4:4 setting; the general HDR setting is often on
+            // for HEVC and would otherwise warn on every PyroWave launch on MoltenVK-only devices.
+            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+                [self addLaunchWarning:@"PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder. Using 4:2:0."];
+            }
+            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+                Log(LOG_W, @"PyroWave HDR (10-bit) unavailable with this device's PyroWave decoder; using 8-bit");
+            }
+            _config.supportedVideoFormats = wanted & decodable;
             _config.bitRate = _config.pyroWaveBitrate;
         }
     }

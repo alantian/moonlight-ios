@@ -44,6 +44,9 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 } preferredCodec;
 @property (nonatomic) NSInteger pyroWaveBitrate;
 @property (nonatomic) BOOL pyroWaveHoldLastFrame;
+// YUV 4:4:4 (NSUserDefaults "enableYUV444", default off; same name as Moonlight Qt's setting).
+// Only PyroWave streams use it on this client.
+@property (nonatomic) BOOL enableYUV444;
 @property (nonatomic) BOOL useFramePacing;
 @property (nonatomic) BOOL multiController;
 @property (nonatomic) BOOL swapABXYButtons;

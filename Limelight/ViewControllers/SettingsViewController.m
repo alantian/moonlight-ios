@@ -21,6 +21,8 @@
     UISlider* _pyroWaveBitrateSlider;
     UILabel* _pyroWaveHoldLabel;
     UISegmentedControl* _pyroWaveHoldSelector;
+    UILabel* _yuv444Label;
+    UISegmentedControl* _yuv444Selector;
     
     // Code-built "Vibeshine Host Options" section (storyboards untouched)
     CGFloat _vibeNextY;
@@ -363,6 +365,20 @@ BOOL isCustomResolution(CGSize res) {
     _pyroWaveHoldSelector.selectedSegmentIndex = currentSettings.pyroWaveHoldLastFrame ? 1 : 0;
     [self.scrollView addSubview:_pyroWaveHoldSelector];
     
+    _yuv444Label = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, CGRectGetMaxY(_pyroWaveHoldSelector.frame) + 20,
+                                                             labelFrame.size.width, labelFrame.size.height)];
+    _yuv444Label.font = self.bitrateLabel.font;
+    _yuv444Label.textColor = self.bitrateLabel.textColor;
+    _yuv444Label.adjustsFontSizeToFitWidth = YES;
+    _yuv444Label.text = @"YUV 4:4:4 (PyroWave)";
+    [self.scrollView addSubview:_yuv444Label];
+    
+    _yuv444Selector = [[UISegmentedControl alloc] initWithItems:@[@"No", @"Yes"]];
+    _yuv444Selector.frame = CGRectMake(selectorFrame.origin.x, _yuv444Label.frame.origin.y + labelToControl,
+                                       selectorFrame.size.width, selectorFrame.size.height);
+    _yuv444Selector.selectedSegmentIndex = currentSettings.enableYUV444 ? 1 : 0;
+    [self.scrollView addSubview:_yuv444Selector];
+    
     [self.codecSelector addTarget:self action:@selector(updatePyroWaveSettingsState) forControlEvents:UIControlEventValueChanged];
     [self updatePyroWaveBitrateText];
     [self updatePyroWaveSettingsState];
@@ -381,7 +397,8 @@ BOOL isCustomResolution(CGSize res) {
     BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
     _pyroWaveBitrateSlider.enabled = pyroWave;
     _pyroWaveHoldSelector.enabled = pyroWave;
-    _pyroWaveBitrateLabel.alpha = _pyroWaveHoldLabel.alpha = pyroWave ? 1.0 : 0.5;
+    _yuv444Selector.enabled = pyroWave;
+    _pyroWaveBitrateLabel.alpha = _pyroWaveHoldLabel.alpha = _yuv444Label.alpha = pyroWave ? 1.0 : 0.5;
 }
 
 #pragma mark - Vibeshine host options
@@ -844,6 +861,7 @@ BOOL isCustomResolution(CGSize res) {
     if (_pyroWaveHoldSelector != nil) {
         [defaults setInteger:_pyroWaveBitrate forKey:@"pyroWaveBitrate"];
         [defaults setBool:_pyroWaveHoldSelector.selectedSegmentIndex == 1 forKey:@"pyroWaveHoldLastFrame"];
+        [defaults setBool:_yuv444Selector.selectedSegmentIndex == 1 forKey:@"enableYUV444"];
     }
     BOOL btMouseSupport = [self.btMouseSelector selectedSegmentIndex] == 1;
     BOOL useFramePacing = [self.framePacingSelector selectedSegmentIndex] == 1;

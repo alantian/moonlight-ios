@@ -41,6 +41,7 @@
     self.preferredCodec = (typeof(self.preferredCodec))[[NSUserDefaults standardUserDefaults] integerForKey:@"preferredCodec"];
     self.pyroWaveBitrate = [[NSUserDefaults standardUserDefaults] integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [[NSUserDefaults standardUserDefaults] boolForKey:@"pyroWaveHoldLastFrame"];
+    self.enableYUV444 = [[NSUserDefaults standardUserDefaults] boolForKey:@"enableYUV444"];
     self.useFramePacing = [[NSUserDefaults standardUserDefaults] integerForKey:@"useFramePacing"] != 0;
     self.playAudioOnPC = [[NSUserDefaults standardUserDefaults] boolForKey:@"audioOnPC"];
     self.enableHdr = [[NSUserDefaults standardUserDefaults] boolForKey:@"enableHdr"];
@@ -101,6 +102,7 @@
     }
     self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
+    self.enableYUV444 = [defaults boolForKey:@"enableYUV444"];
     // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
     [defaults registerDefaults:@{ PREF_PENCIL_AS_PEN: @YES }];
     self.pencilAsPen = [defaults boolForKey:PREF_PENCIL_AS_PEN];

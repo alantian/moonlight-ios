@@ -1,5 +1,8 @@
-// Uses Moonlight Qt's PyroWave packet framing and decoder.
+// Uses Moonlight Qt's PyroWave packet framing and decoder. Decodes with the native Metal
+// decoder (PyroWaveMetalDecoder.mm) when it is available, else with the Vulkan codec on
+// MoltenVK (below, 8-bit 4:2:0 only, CPU readback).
 #import "PyroWaveRenderer.h"
+#include "PyroWaveBackend.h"
 #import <CoreVideo/CoreVideo.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -20,17 +23,14 @@ namespace {
 constexpr unsigned kFrameContexts = 4;
 constexpr CFTimeInterval kMaxHoldDuration = 0.1;
 
-struct Decoder {
-    PyroWaveFraming::StreamGeometry geometry {};
-    PyroWaveFraming::Frame parsed;
-    std::vector<uint8_t> data;
-    std::vector<PyroWaveFraming::Segment> segments;
+// The Vulkan codec on MoltenVK: decodes into CPU memory and copies into an NV12 buffer.
+class VulkanBackend final : public PyroWaveBackend {
+public:
+    int width = 0, height = 0;
     CVPixelBufferPoolRef pixelBufferPool = nullptr;
-    CMVideoFormatDescriptionRef format = nullptr;
     NSDictionary* allocationAttributes = @{ (__bridge NSString*)kCVPixelBufferPoolAllocationThresholdKey: @6 };
     std::vector<uint8_t> cbPlane;
     std::vector<uint8_t> crPlane;
-    CFTimeInterval lastCompleteFrameTime = 0;
 
     VkApplicationInfo applicationInfo {VK_STRUCTURE_TYPE_APPLICATION_INFO};
     VkInstanceCreateInfo instanceInfo {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
@@ -49,7 +49,7 @@ struct Decoder {
     pyrowave_device codecDevice = nullptr;
     pyrowave_decoder codec = nullptr;
 
-    ~Decoder()
+    ~VulkanBackend() override
     {
         if (device) {
             vkDeviceWaitIdle(device);
@@ -58,14 +58,14 @@ struct Decoder {
             vkDestroyDevice(device, nullptr);
         }
         if (instance) vkDestroyInstance(instance, nullptr);
-        if (format) CFRelease(format);
         if (pixelBufferPool) CVPixelBufferPoolRelease(pixelBufferPool);
     }
 
     bool initialize(int width, int height)
     {
         if (width <= 0 || height <= 0 || width % 2 || height % 2) return false;
-        geometry = {width, height, false};
+        this->width = width;
+        this->height = height;
         applicationInfo.apiVersion = VK_API_VERSION_1_2;
         applicationInfo.pApplicationName = "Moonlight";
         instanceInfo.pApplicationInfo = &applicationInfo;
@@ -152,43 +152,23 @@ struct Decoder {
                                        &pixelBufferPool) == kCVReturnSuccess;
     }
 
-    bool copyPackets(PDECODE_UNIT unit, bool holdLastFrame, bool& hasMissingPackets)
+
+    const char* name() const override { return "vulkan-moltenvk"; }
+    void clear() override { pyrowave_decoder_clear(codec); }
+
+    bool pushPacket(const void* data, size_t size) override
     {
-        if (unit->fullLength <= 0) return false;
-        data.resize(unit->fullLength);
-        segments.clear();
-        size_t offset = 0;
-        for (PLENTRY entry = unit->bufferList; entry; entry = entry->next) {
-            if (entry->length <= 0 || size_t(entry->length) > data.size() - offset) return false;
-            const bool lost = entry->bufferType == BUFFER_TYPE_LOST;
-            if (lost) {
-                hasMissingPackets = true;
-                if (holdLastFrame) return false;
-                memset(data.data() + offset, 0, entry->length);
-            } else {
-                memcpy(data.data() + offset, entry->data, entry->length);
-            }
-            segments.push_back({offset, size_t(entry->length), lost, entry->bufferType == BUFFER_TYPE_RECORD_START});
-            offset += entry->length;
-        }
-        return offset == data.size();
+        return pyrowave_decoder_push_packet(codec, data, size) == PYROWAVE_SUCCESS;
     }
 
-    CMSampleBufferRef decode(PDECODE_UNIT unit, bool hasMissingPackets)
+    bool isReady(bool partial) override
     {
-        std::string error;
-        if (!PyroWaveFraming::parse(data.data(), data.size(), segments, unit->pyrowaveCriticalPackets, geometry, parsed, error) ||
-            (parsed.partial && !parsed.coarseLevelIntact)) return nullptr;
+        return partial ? pyrowave_decoder_decode_is_ready_with_sideband(codec, true, 0, 0.0f, nullptr, 0)
+                       : pyrowave_decoder_decode_is_ready(codec, false);
+    }
 
-        pyrowave_decoder_clear(codec);
-        for (const auto& span : parsed.spans) {
-            if (pyrowave_decoder_push_packet(codec, data.data() + span.offset, span.size) != PYROWAVE_SUCCESS) return nullptr;
-        }
-        const bool readyToDecode = parsed.partial
-            ? pyrowave_decoder_decode_is_ready_with_sideband(codec, true, 0, 0.0f, nullptr, 0)
-            : pyrowave_decoder_decode_is_ready(codec, false);
-        if (!readyToDecode) return nullptr;
-
+    CVPixelBufferRef decode() override
+    {
         CVPixelBufferRef pixelBuffer = nullptr;
         if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pixelBufferPool,
                 (__bridge CFDictionaryRef)allocationAttributes, &pixelBuffer) != kCVReturnSuccess) return nullptr;
@@ -198,16 +178,16 @@ struct Decoder {
             return nullptr;
         }
 
-        const size_t chromaWidth = geometry.width / 2;
-        const size_t chromaHeight = geometry.height / 2;
+        const size_t chromaWidth = width / 2;
+        const size_t chromaHeight = height / 2;
         const size_t lumaStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0);
         pyrowave_cpu_buffer readback {};
-        readback.width = geometry.width;
-        readback.height = geometry.height;
+        readback.width = width;
+        readback.height = height;
         readback.format = PYROWAVE_CPU_BUFFER_FORMAT_YUV420P;
         readback.data[0] = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0);
         readback.row_stride_in_bytes[0] = lumaStride;
-        readback.plane_size_in_bytes[0] = lumaStride * geometry.height;
+        readback.plane_size_in_bytes[0] = lumaStride * height;
         readback.data[1] = cbPlane.data();
         readback.data[2] = crPlane.data();
         readback.row_stride_in_bytes[1] = readback.row_stride_in_bytes[2] = chromaWidth;
@@ -240,15 +220,97 @@ struct Decoder {
             CVPixelBufferRelease(pixelBuffer);
             return nullptr;
         }
+        return pixelBuffer;
+    }
+};
 
-        CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey,
-                              kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+// Reassembles a frame's packets (Moonlight Qt framing), decodes it with the backend and
+// wraps the result for AVSampleBufferDisplayLayer with this frame's colour tags.
+struct Decoder {
+    PyroWaveFraming::StreamGeometry geometry {};
+    PyroWaveFraming::Frame parsed;
+    std::vector<uint8_t> data;
+    std::vector<PyroWaveFraming::Segment> segments;
+    std::unique_ptr<PyroWaveBackend> backend;
+    CMVideoFormatDescriptionRef format = nullptr;
+    CFTimeInterval lastCompleteFrameTime = 0;
+
+    ~Decoder()
+    {
+        if (format) CFRelease(format);
+    }
+
+    bool copyPackets(PDECODE_UNIT unit, bool holdLastFrame, bool& hasMissingPackets)
+    {
+        if (unit->fullLength <= 0) return false;
+        data.resize(unit->fullLength);
+        segments.clear();
+        size_t offset = 0;
+        for (PLENTRY entry = unit->bufferList; entry; entry = entry->next) {
+            if (entry->length <= 0 || size_t(entry->length) > data.size() - offset) return false;
+            const bool lost = entry->bufferType == BUFFER_TYPE_LOST;
+            if (lost) {
+                hasMissingPackets = true;
+                if (holdLastFrame) return false;
+                memset(data.data() + offset, 0, entry->length);
+            } else {
+                memcpy(data.data() + offset, entry->data, entry->length);
+            }
+            segments.push_back({offset, size_t(entry->length), lost, entry->bufferType == BUFFER_TYPE_RECORD_START});
+            offset += entry->length;
+        }
+        return offset == data.size();
+    }
+
+    CMSampleBufferRef decode(PDECODE_UNIT unit, bool hasMissingPackets, NSData* mastering, NSData* contentLight)
+    {
+        std::string error;
+        if (!PyroWaveFraming::parse(data.data(), data.size(), segments, unit->pyrowaveCriticalPackets, geometry, parsed, error) ||
+            (parsed.partial && !parsed.coarseLevelIntact)) return nullptr;
+
+        backend->clear();
+        for (const auto& span : parsed.spans) {
+            if (!backend->pushPacket(data.data() + span.offset, span.size)) return nullptr;
+        }
+        if (!backend->isReady(parsed.partial)) return nullptr;
+
+        CVPixelBufferRef pixelBuffer = backend->decode();
+        if (!pixelBuffer) return nullptr;
+
+        // PyroWave has no VUI: tag what the host encoded. Connection.m requests Rec. 709
+        // limited range; HDR frames are BT.2020 PQ (Vibeshine switches with the host display).
+        CFStringRef primaries = kCVImageBufferColorPrimaries_ITU_R_709_2;
+        CFStringRef matrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2;
+        if (unit->colorspace == COLORSPACE_REC_2020) {
+            primaries = kCVImageBufferColorPrimaries_ITU_R_2020;
+            matrix = kCVImageBufferYCbCrMatrix_ITU_R_2020;
+        } else if (unit->colorspace == COLORSPACE_REC_601) {
+            primaries = kCVImageBufferColorPrimaries_SMPTE_C;
+            matrix = kCVImageBufferYCbCrMatrix_ITU_R_601_4;
+        }
+        const bool hdr = unit->hdrActive && unit->colorspace == COLORSPACE_REC_2020;
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, primaries, kCVAttachmentMode_ShouldPropagate);
         CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey,
-                              kCVImageBufferTransferFunction_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
-        CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey,
-                              kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+                              hdr ? kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ : kCVImageBufferTransferFunction_ITU_R_709_2,
+                              kCVAttachmentMode_ShouldPropagate);
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, matrix, kCVAttachmentMode_ShouldPropagate);
         CVBufferSetAttachment(pixelBuffer, kCVImageBufferChromaLocationTopFieldKey,
                               kCVImageBufferChromaLocation_Center, kCVAttachmentMode_ShouldPropagate);
+        // Pool buffers are recycled: clear static HDR metadata unless this frame is HDR
+        CVBufferRemoveAttachment(pixelBuffer, kCVImageBufferMasteringDisplayColorVolumeKey);
+        CVBufferRemoveAttachment(pixelBuffer, kCVImageBufferContentLightLevelInfoKey);
+        if (hdr && mastering) {
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferMasteringDisplayColorVolumeKey,
+                                  (__bridge CFDataRef)mastering, kCVAttachmentMode_ShouldPropagate);
+        }
+        if (hdr && contentLight) {
+            CVBufferSetAttachment(pixelBuffer, kCVImageBufferContentLightLevelInfoKey,
+                                  (__bridge CFDataRef)contentLight, kCVAttachmentMode_ShouldPropagate);
+        }
+        if (format && !CMVideoFormatDescriptionMatchesImageBuffer(format, pixelBuffer)) {
+            CFRelease(format);
+            format = nullptr;
+        }
         if (!format && CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format) != noErr) {
             CVPixelBufferRelease(pixelBuffer);
             return nullptr;
@@ -275,7 +337,12 @@ struct Decoder {
 
 @implementation PyroWaveRenderer {
     std::unique_ptr<Decoder> _decoder;
+    std::shared_ptr<PyroWaveMetalDevice> _metal;
+    std::unique_ptr<VulkanBackend> _vulkan;
     BOOL _holdLastFrame;
+    int _width, _height;
+    NSData* _masteringDisplayColorVolume;
+    NSData* _contentLightLevelInfo;
 }
 
 - (instancetype)initWithWidth:(int)width height:(int)height holdLastFrame:(BOOL)holdLastFrame
@@ -283,25 +350,76 @@ struct Decoder {
     self = [super init];
     if (!self) return nil;
     _holdLastFrame = holdLastFrame;
+    _width = width;
+    _height = height;
     _decoder = std::make_unique<Decoder>();
-    return _decoder->initialize(width, height) ? self : nil;
+    // Same bitstream (186f0393 = frozen v1) either way. Metal first: GPU-only, HDR and 4:4:4.
+    _metal = PyroWaveMetalCreateDevice();
+    if (_metal) {
+        Log(LOG_I, @"PyroWave decoder: native Metal (%s)", PyroWaveMetalDeviceName(_metal));
+        return self;
+    }
+    _vulkan = std::make_unique<VulkanBackend>();
+    if (!_vulkan->initialize(width, height)) {
+        return nil;
+    }
+    Log(LOG_I, @"PyroWave decoder: Vulkan via MoltenVK (8-bit 4:2:0 only)");
+    return self;
 }
 
-- (BOOL)matchesWidth:(int)width height:(int)height
+- (int)supportedVideoFormats
 {
-    return _decoder->geometry.width == width && _decoder->geometry.height == height;
+    return _metal ? (PyroWaveMetalSupportedFormats(_metal) | VIDEO_FORMAT_PYROWAVE) : VIDEO_FORMAT_PYROWAVE;
+}
+
+- (BOOL)prepareForVideoFormat:(int)videoFormat width:(int)width height:(int)height
+{
+    if (!(videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) || !(videoFormat & [self supportedVideoFormats])) return NO;
+    const bool chroma444 = (videoFormat & VIDEO_FORMAT_MASK_YUV444) != 0;
+    const bool tenBit = (videoFormat & VIDEO_FORMAT_MASK_10BIT) != 0;
+    if (_metal) {
+        _decoder->backend = PyroWaveMetalCreateBackend(_metal, width, height, chroma444, tenBit);
+        if (!_decoder->backend && videoFormat == VIDEO_FORMAT_PYROWAVE) {
+            // Keep the stream: the Vulkan codec handles 8-bit 4:2:0
+            Log(LOG_W, @"PyroWave Metal decoder failed for %dx%d; trying Vulkan via MoltenVK", width, height);
+            auto vulkan = std::make_unique<VulkanBackend>();
+            if (vulkan->initialize(width, height)) _decoder->backend = std::move(vulkan);
+        }
+    } else if (_vulkan && videoFormat == VIDEO_FORMAT_PYROWAVE && width == _width && height == _height) {
+        _decoder->backend = std::move(_vulkan);
+    }
+    if (!_decoder->backend) return NO;
+    _decoder->geometry = {width, height, chroma444};
+    Log(LOG_I, @"PyroWave stream %dx%d %s %s using %s", width, height, tenBit ? "10-bit" : "8-bit",
+        chroma444 ? "4:4:4" : "4:2:0", _decoder->backend->name());
+    return YES;
+}
+
+- (void)setHdrMetadataMastering:(NSData*)mastering contentLight:(NSData*)contentLight
+{
+    @synchronized (self) {
+        _masteringDisplayColorVolume = mastering;
+        _contentLightLevelInfo = contentLight;
+    }
 }
 
 - (BOOL)submitDecodeUnit:(PDECODE_UNIT)decodeUnit sampleBuffer:(CMSampleBufferRef*)sample
 {
+    *sample = nullptr;
+    if (!_decoder->backend) return NO;
+    NSData* mastering;
+    NSData* contentLight;
+    @synchronized (self) {
+        mastering = _masteringDisplayColorVolume;
+        contentLight = _contentLightLevelInfo;
+    }
     // Keep playback moving before the first complete frame and during sustained loss.
     const auto lastComplete = _decoder->lastCompleteFrameTime;
     const bool holdLastFrame = _holdLastFrame && lastComplete > 0 &&
         CACurrentMediaTime() - lastComplete < kMaxHoldDuration;
     bool hasMissingPackets = false;
-    *sample = nullptr;
     if (_decoder->copyPackets(decodeUnit, holdLastFrame, hasMissingPackets)) {
-        *sample = _decoder->decode(decodeUnit, hasMissingPackets);
+        *sample = _decoder->decode(decodeUnit, hasMissingPackets, mastering, contentLight);
     }
     return hasMissingPackets;
 }

@@ -795,6 +795,17 @@ static NSMutableSet* hostList;
         // StreamManager switches to PyroWave only if the host advertises it
         _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
         _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
+        // Same rules as Moonlight Qt: the HDR setting asks for 10-bit (HDR10 when the host display
+        // is HDR), the YUV 4:4:4 setting for full chroma. StreamManager keeps what the decoder handles.
+        int pyroWaveFormats = VIDEO_FORMAT_PYROWAVE;
+        const BOOL pyroWaveHdr = streamSettings.enableHdr && (AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10) != 0;
+        if (streamSettings.enableYUV444) {
+            pyroWaveFormats |= VIDEO_FORMAT_PYROWAVE_444 | (pyroWaveHdr ? VIDEO_FORMAT_PYROWAVE_HDR10_444 : 0);
+        }
+        if (pyroWaveHdr) {
+            pyroWaveFormats |= VIDEO_FORMAT_PYROWAVE_HDR10;
+        }
+        _streamConfig.pyroWaveVideoFormats = pyroWaveFormats;
         // Only a pace calibrated against this host (Calibrate PyroWave Link); 0 is not sent.
         _streamConfig.pyroWavePaceMbps = [PyroWaveLinkCalibrator calibratedPaceMbpsForHost:app.host.uuid];
     }

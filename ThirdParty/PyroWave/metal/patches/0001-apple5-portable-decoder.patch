@@ -1,0 +1,206 @@
+diff --git a/pyrowave_common.hpp b/pyrowave_common.hpp
+index 9faf333..187301d 100644
+--- a/pyrowave_common.hpp
++++ b/pyrowave_common.hpp
+@@ -185,6 +185,8 @@ struct WaveletPyramid
+ struct pyrowave_device_opaque
+ {
+ 	id<MTLDevice> mtl;
++	bool decoder_only = false;
++	bool portable_dequant = false;
+ 
+ 	// Decode. Compiled by pyrowave_device_create().
+ 	id<MTLComputePipelineState> dequant_pipeline;
+diff --git a/pyrowave_common.mm b/pyrowave_common.mm
+index 914e804..fa0e06e 100644
+--- a/pyrowave_common.mm
++++ b/pyrowave_common.mm
+@@ -7,6 +7,8 @@
+ #include "pyrowave_common.hpp"
+ 
+ #include "shaders/pyrowave_msl.h"
++#include "shaders/pyrowave_apple5_msl.h"
++#include "pyrowave_decoder_backend.h"
+ 
+ #include <memory>
+ #include <stdarg.h>
+@@ -60,8 +62,14 @@ id<MTLLibrary> compile_library(pyrowave_device device, const char *source, const
+ 	// Default (fast) math is kept deliberately. MathModeSafe was measured and does
+ 	// not reduce the residual ~1 LSB disagreement with the Vulkan decoder, so the
+ 	// difference does not come from FMA contraction or reassociation.
++	MTLCompileOptions *options = nil;
++	if (device->portable_dequant)
++	{
++		options = [MTLCompileOptions new];
++		options.languageVersion = MTLLanguageVersion2_2;
++	}
+ 	id<MTLLibrary> library = [device->mtl newLibraryWithSource:@(source)
+-	                                                  options:nil
++	                                                  options:options
+ 	                                                    error:&error];
+ 	if (!library)
+ 	{
+@@ -109,6 +117,14 @@ id<MTLComputePipelineState> create_pipeline(pyrowave_device device, id<MTLLibrar
+ 		return nil;
+ 	}
+ 
++	if (pipeline.staticThreadgroupMemoryLength > device->mtl.maxThreadgroupMemoryLength)
++	{
++		device->log("%s needs %u bytes of threadgroup memory, device has %u.",
++		            entry_point, unsigned(pipeline.staticThreadgroupMemoryLength),
++		            unsigned(device->mtl.maxThreadgroupMemoryLength));
++		return nil;
++	}
++
+ 	return pipeline;
+ }
+ 
+@@ -411,6 +427,15 @@ void log_to_device(void *userdata, const char *msg)
+ 	static_cast<pyrowave_device>(userdata)->log("%s", msg);
+ }
+ 
++bool decoder_is_candidate(id<MTLDevice> mtl)
++{
++	if (!mtl || mtl.maxThreadsPerThreadgroup.width < DequantThreadgroupSize)
++		return false;
++	if (@available(macOS 10.15, iOS 13.0, tvOS 13.0, *))
++		return [mtl supportsFamily:MTLGPUFamilyApple5];
++	return false;
++}
++
+ bool device_is_supported(id<MTLDevice> mtl)
+ {
+ 	if (!mtl)
+@@ -454,18 +479,22 @@ pyrowave_result pyrowave_create_default_device(pyrowave_device *device)
+ 	return pyrowave_device_create(&info, device);
+ }
+ 
+-pyrowave_result pyrowave_device_create(const pyrowave_device_create_info *info, pyrowave_device *device)
++static pyrowave_result create_device(const pyrowave_device_create_info *info, pyrowave_device *device,
++                                     bool decoder_only, bool force_portable)
+ {
+ 	if (!info || !device)
+ 		return PYROWAVE_ERROR_INVALID_ARGUMENT;
++	*device = nullptr;
+ 
+ 	@autoreleasepool
+ 	{
+ 		id<MTLDevice> mtl = (__bridge id<MTLDevice>)info->mtl_device;
+ 		if (mtl == nil)
+ 			mtl = MTLCreateSystemDefaultDevice();
+-		if (!device_is_supported(mtl))
++		if (decoder_only ? !decoder_is_candidate(mtl) : !device_is_supported(mtl))
+ 			return PYROWAVE_ERROR_UNSUPPORTED_DEVICE;
++		const bool portable = decoder_only &&
++		                      (force_portable || ![mtl supportsFamily:MTLGPUFamilyApple7]);
+ 
+ 		auto created = std::unique_ptr<pyrowave_device_opaque>(new (std::nothrow) pyrowave_device_opaque);
+ 		if (!created)
+@@ -474,11 +503,14 @@ pyrowave_result pyrowave_device_create(const pyrowave_device_create_info *info,
+ 		created->message_cb = info->message_callback;
+ 		created->message_userdata = info->message_userdata;
+ 		created->mtl = mtl;
++		created->decoder_only = decoder_only;
++		created->portable_dequant = portable;
+ 		created->precision = requested_precision();
+ 		created->timestamps = std::make_shared<DeviceTimestamps>(mtl);
+ 
+ 		id<MTLLibrary> dequant_library =
+-				compile_library(created.get(), wavelet_dequant_msl_source, "wavelet_dequant");
++				compile_library(created.get(), portable ? wavelet_dequant_apple5_msl_source : wavelet_dequant_msl_source,
++		                portable ? "wavelet_dequant_apple5" : "wavelet_dequant");
+ 
+ 		char idwt_label[32];
+ 		snprintf(idwt_label, sizeof(idwt_label), "idwt (precision %d)", created->precision);
+@@ -510,7 +542,7 @@ pyrowave_result pyrowave_device_create(const pyrowave_device_create_info *info,
+ 			return PYROWAVE_ERROR_SHADER_COMPILATION;
+ 
+ 		// The dequant shader's subgroup path assumes a 32 wide SIMD group.
+-		if (created->dequant_pipeline.threadExecutionWidth != 32)
++		if (!portable && created->dequant_pipeline.threadExecutionWidth != 32)
+ 		{
+ 			created->log("Unexpected SIMD width %u, expected 32.",
+ 			             unsigned(created->dequant_pipeline.threadExecutionWidth));
+@@ -529,6 +561,8 @@ pyrowave_result pyrowave_device_create(const pyrowave_device_create_info *info,
+ 		if (!created->mirror_repeat_sampler)
+ 			return PYROWAVE_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
++		created->log("Decoder backend: %s (experimental, not Auto qualified)",
++		             portable ? "metal-portable-apple5" : "metal-native-apple7");
+ 		*device = created.release();
+ 		return PYROWAVE_SUCCESS;
+ 	}
+@@ -567,6 +601,27 @@ void pyrowave_device_report_performance_stats(pyrowave_device device, pyrowave_m
+ 	}
+ }
+ 
++pyrowave_result pyrowave_device_create(const pyrowave_device_create_info *info, pyrowave_device *device)
++{
++	return create_device(info, device, false, false);
++}
++
++bool pw_decoder_backend_is_candidate(pyrowave_mtl_device device)
++{
++	return decoder_is_candidate((__bridge id<MTLDevice>)device);
++}
++
++pyrowave_result pw_decoder_device_create(const pyrowave_device_create_info *info,
++                                        bool force_portable, pyrowave_device *device)
++{
++	return create_device(info, device, true, force_portable);
++}
++
++const char *pw_decoder_backend_name(pyrowave_device device)
++{
++	return !device ? "unavailable" : device->portable_dequant ? "metal-portable-apple5" : "metal-native-apple7";
++}
++
+ void pyrowave_device_destroy(pyrowave_device device)
+ {
+ 	delete device;
+diff --git a/pyrowave_decoder.mm b/pyrowave_decoder.mm
+index e5b2711..f4dff43 100644
+--- a/pyrowave_decoder.mm
++++ b/pyrowave_decoder.mm
+@@ -131,7 +131,12 @@ void encode_dequant(pyrowave_decoder decoder, id<MTLComputeCommandEncoder> enc,
+ 
+ 			[enc setTexture:decoder->wavelet.component_layer_views[component][level] atIndex:0];
+ 
+-			for (int band = (level == DecompositionLevels - 1 ? 0 : 1); band < 4; band++)
++			// Apple5 maps independent frequency bands to grid Z. One dispatch per
++			// component/level avoids repeated setBytes/dispatch calls on the A12 CPU.
++			// The native shader retains its single-band dispatch contract.
++			const int first_band = level == DecompositionLevels - 1 ? 0 : 1;
++			const int band_count = decoder->device->portable_dequant ? 4 - first_band : 1;
++			for (int band = first_band; band < 4; band += band_count)
+ 			{
+ 				DequantPush push = {};
+ 				push.resolution[0] = layout.level_width(level);
+@@ -142,7 +147,7 @@ void encode_dequant(pyrowave_decoder decoder, id<MTLComputeCommandEncoder> enc,
+ 				[enc setBytes:&push length:sizeof(push) atIndex:1];
+ 
+ 				[enc dispatchThreadgroups:MTLSizeMake((push.resolution[0] + 31) / 32,
+-				                                     (push.resolution[1] + 31) / 32, 1)
++				                                     (push.resolution[1] + 31) / 32, band_count)
+ 				      threadsPerThreadgroup:MTLSizeMake(DequantThreadgroupSize, 1, 1)];
+ 			}
+ 		}
+diff --git a/pyrowave_encoder.mm b/pyrowave_encoder.mm
+index 512c3fd..bd47973 100644
+--- a/pyrowave_encoder.mm
++++ b/pyrowave_encoder.mm
+@@ -1132,6 +1132,11 @@ pyrowave_result pyrowave_encoder_create(const pyrowave_encoder_create_info *info
+ 	if (!info || !encoder || !info->device)
+ 		return PYROWAVE_ERROR_INVALID_ARGUMENT;
+ 
++	// The local Apple5 extension creates decoder-only devices. Never compile
++	// the native SIMD/border-sampler encoder on these devices.
++	if (info->device->decoder_only)
++		return PYROWAVE_ERROR_UNSUPPORTED_DEVICE;
++
+ 	if (info->chroma != PYROWAVE_CHROMA_SUBSAMPLING_420 &&
+ 	    info->chroma != PYROWAVE_CHROMA_SUBSAMPLING_444)
+ 		return PYROWAVE_ERROR_INVALID_ARGUMENT;
+-- 
+2.56.1
+

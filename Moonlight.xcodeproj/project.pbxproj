@@ -146,6 +146,8 @@
 		FBDE86E619F82297001C18A8 /* UIAppView.m in Sources */ = {isa = PBXBuildFile; fileRef = FBDE86E519F82297001C18A8 /* UIAppView.m */; };
 		5FA0F6E4DEE67CCF9B4CA200 /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
 		7C2E9A4B1D3F5E6A8B9C0D1E /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
+		A1B2C3D4E5F60718293A4B5C /* PyroWaveMetalDecoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */; };
+		B2C3D4E5F60718293A4B5C6D /* PyroWaveMetalDecoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -341,6 +343,8 @@
 		FBDE86E519F82297001C18A8 /* UIAppView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = UIAppView.m; sourceTree = "<group>"; };
 		B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveRenderer.mm; sourceTree = "<group>"; };
 		8B4DFE2BE49974525C162E93 /* PyroWaveRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveRenderer.h; sourceTree = "<group>"; };
+		C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveMetalDecoder.mm; sourceTree = "<group>"; };
+		D4E5F60718293A4B5C6D7E8F /* PyroWaveBackend.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveBackend.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -575,6 +579,8 @@
 				FB89461D19F646E200339C8A /* VideoDecoderRenderer.m */,
 				8B4DFE2BE49974525C162E93 /* PyroWaveRenderer.h */,
 				B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */,
+				D4E5F60718293A4B5C6D7E8F /* PyroWaveBackend.h */,
+				C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */,
 				9803CCAB254F9EAF00EE185E /* ConnectionCallbacks.h */,
 			);
 			path = Stream;
@@ -879,7 +885,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
+			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 		8D1C2B3A4F5E6D7C8B9A0F1E /* Prepare PyroWave */ = {
@@ -899,7 +905,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
+			shellScript = "# Fetches the sha-pinned PyroWave/Granite/volk/Vulkan-Headers sources and MoltenVK and builds\n# Build/PyroWave/$PLATFORM_NAME/lib{pyrowave,pyrowave-metal,MoltenVK}.a. Cached: a no-op when nothing changed.\nexec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=\"$HOME\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n    ${HTTPS_PROXY:+HTTPS_PROXY=\"$HTTPS_PROXY\"} ${https_proxy:+https_proxy=\"$https_proxy\"} \\\n    PYROWAVE_SDKS=\"$PLATFORM_NAME\" \"$PROJECT_DIR/BuildScripts/prepare-pyrowave.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -959,6 +965,7 @@
 				A7C1D2E3F405162738495004 /* HostRuntimeControl.m in Sources */,
 				FB1A67A9213245BD00507771 /* VideoDecoderRenderer.m in Sources */,
 				5FA0F6E4DEE67CCF9B4CA200 /* PyroWaveRenderer.mm in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* PyroWaveMetalDecoder.mm in Sources */,
 				FB1A67A12132458C00507771 /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -989,6 +996,7 @@
 				FB1D59971BBCCB6400F482CA /* ComputerScrollView.m in Sources */,
 				FBD3495019FF2174002D2A60 /* SettingsViewController.m in Sources */,
 				7C2E9A4B1D3F5E6A8B9C0D1E /* PyroWaveRenderer.mm in Sources */,
+				B2C3D4E5F60718293A4B5C6D /* PyroWaveMetalDecoder.mm in Sources */,
 				FB89462C19F646E200339C8A /* HttpManager.m in Sources */,
 				C2F7BFA7DFC3A2DE8D95F721 /* PyroWaveLinkCalibrator.mm in Sources */,
 				21868944FCF54D69CB9481C2 /* PyroWaveUdpProbe.mm in Sources */,
@@ -1079,6 +1087,7 @@
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
@@ -1109,6 +1118,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave-metal.a",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,
@@ -1153,6 +1163,7 @@
 				HEADER_SEARCH_PATHS = (
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
@@ -1183,6 +1194,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave-metal.a",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,
@@ -1339,6 +1351,7 @@
 					/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include,
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
@@ -1368,6 +1381,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave-metal.a",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,
@@ -1408,6 +1422,7 @@
 					/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include,
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/Build/PyroWave/source",
+					"$(PROJECT_DIR)/Build/PyroWave/source/metal",
 					"$(PROJECT_DIR)/Build/PyroWave/source/Granite/third_party/khronos/vulkan-headers/include",
 					"$(SDKROOT)/usr/include/libxml2/**",
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
@@ -1437,6 +1452,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave.a",
+					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libpyrowave-metal.a",
 					"$(PROJECT_DIR)/Build/PyroWave/$(PLATFORM_NAME)/libMoltenVK.a",
 					"-framework",
 					Metal,

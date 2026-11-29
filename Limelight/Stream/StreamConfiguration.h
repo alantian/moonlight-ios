@@ -30,6 +30,8 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int bitRate;
 @property int pyroWaveBitrate;
 @property BOOL pyroWaveHoldLastFrame;
+// VIDEO_FORMAT_PYROWAVE* the user allows (HDR10 / 4:4:4 per the HDR and YUV 4:4:4 settings)
+@property int pyroWaveVideoFormats;
 @property int pyroWavePaceMbps; // calibrated frame pace for this host; 0 = host default
 @property int riKeyId;
 @property NSData* riKey;

@@ -182,6 +182,12 @@ void DrStop(void)
     {
         case VIDEO_FORMAT_PYROWAVE:
             return @"PyroWave";
+        case VIDEO_FORMAT_PYROWAVE_444:
+            return @"PyroWave 4:4:4";
+        case VIDEO_FORMAT_PYROWAVE_HDR10:
+            return LiGetCurrentHostDisplayHdrMode() ? @"PyroWave 10-bit HDR" : @"PyroWave 10-bit SDR";
+        case VIDEO_FORMAT_PYROWAVE_HDR10_444:
+            return LiGetCurrentHostDisplayHdrMode() ? @"PyroWave 10-bit HDR 4:4:4" : @"PyroWave 10-bit SDR 4:4:4";
         case VIDEO_FORMAT_H264:
             return @"H.264";
         case VIDEO_FORMAT_H264_HIGH8_444:
