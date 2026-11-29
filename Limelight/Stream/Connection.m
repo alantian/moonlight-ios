@@ -241,6 +241,16 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     
     currentVideoStats.receivedFrames++;
     currentVideoStats.totalFrames++;
+    currentVideoStats.receivedBytes += decodeUnit->fullLength;
+
+    // Time the frame spent queued between assembly and submission to the decoder
+    if (decodeUnit->enqueueTimeUs != 0) {
+        uint64_t nowUs = LiGetMicroseconds();
+        if (nowUs >= decodeUnit->enqueueTimeUs) {
+            currentVideoStats.totalQueueDelayUs += nowUs - decodeUnit->enqueueTimeUs;
+            currentVideoStats.framesWithQueueDelay++;
+        }
+    }
 
     if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         currentVideoStats.pyroWavePartialFrames += [renderer submitPyroWaveDecodeUnit:decodeUnit];

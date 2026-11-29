@@ -369,16 +369,28 @@ static int compareLatency(const void* a, const void* b)
             captureLatencyString = @"\nEnd-to-end latency (estimate): unavailable";
         }
     }
+    NSString* queueDelayString;
+    if (stats.framesWithQueueDelay != 0) {
+        queueDelayString = [NSString stringWithFormat:@"\nAverage frame queue delay: %.2f ms",
+                            (double)stats.totalQueueDelayUs / stats.framesWithQueueDelay / 1000.0];
+    }
+    else {
+        queueDelayString = @"";
+    }
+    
     float interval = stats.endTime - stats.startTime;
-    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@%@",
+    float droppedPercent = stats.totalFrames != 0 ? (float)stats.networkDroppedFrames / stats.totalFrames * 100.f : 0.f;
+    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nBitrate: %.1f Mbps\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@%@%@",
             _config.width,
             _config.height,
             stats.totalFrames / interval,
             [_connection getActiveCodecName],
-            stats.networkDroppedFrames / interval,
+            stats.receivedBytes * 8.0 / interval / 1000000.0,
+            droppedPercent,
             packetLossString,
             latencyString,
             hostProcessingString,
+            queueDelayString,
             captureLatencyString];
 }
 

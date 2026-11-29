@@ -28,6 +28,9 @@ typedef struct {
     int captureLatencySamples;
     uint32_t captureLatencyUs[CAPTURE_LATENCY_MAX_SAMPLES];
     uint32_t captureClockUncertaintyUs;
+    uint64_t receivedBytes;
+    uint64_t totalQueueDelayUs;
+    int framesWithQueueDelay;
 } video_stats_t;
 
 @interface Connection : NSOperation <NSStreamDelegate>
