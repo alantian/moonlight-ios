@@ -57,6 +57,11 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     NSMutableSet<NSNumber*>* consumedHotkeys;
 }
 
+// The stream resolution changed (in-stream quality change)
+- (void) setStreamAspectRatio:(float)ratio {
+    self->streamAspectRatio = ratio;
+}
+
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
      interactionDelegate:(id<UserInteractionDelegate>)interactionDelegate
                   config:(StreamConfiguration*)streamConfig {

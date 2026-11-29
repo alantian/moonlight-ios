@@ -30,6 +30,10 @@
     Connection* _connection;
     VideoDecoderRenderer* _renderer;
     NSMutableArray<NSString*>* _launchWarnings;
+    // Guarded by @synchronized(self)
+    BOOL _stopped;
+    BOOL _setupDone; // -main finished without a connection, or the connection was created
+    NSMutableArray<dispatch_block_t>* _stopCompletions; // stopped before the connection existed
 }
 
 - (id) initWithConfig:(StreamConfiguration*)config renderView:(UIView*)view connectionCallbacks:(id<ConnectionCallbacks>)callbacks {
@@ -153,6 +157,37 @@
 }
 
 - (void)main {
+    if (![self launchAndCreateConnection]) {
+        [self finishSetupWithoutConnection];
+    }
+}
+
+// -main ended without creating a connection (failure, or stopped meanwhile): only now is
+// no request of this stream (e.g. a /resume with its remote input key) in flight anymore,
+// so completions of an earlier stop can run.
+- (void)finishSetupWithoutConnection {
+    NSArray<dispatch_block_t>* completions;
+    @synchronized (self) {
+        _setupDone = YES;
+        completions = _stopCompletions;
+        _stopCompletions = nil;
+    }
+    for (dispatch_block_t block in completions) {
+        dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+- (BOOL)isStopped {
+    @synchronized (self) {
+        return _stopped;
+    }
+}
+
+// Returns YES once the connection creation was queued on the main thread
+- (BOOL)launchAndCreateConnection {
+    if ([self isStopped]) {
+        return NO;
+    }
     [CryptoManager generateKeyPairUsingSSL];
     
     HttpManager* hMan = [[HttpManager alloc] initWithAddress:_config.host httpsPort:_config.httpsPort
@@ -167,11 +202,11 @@
     NSString* serverState = [serverInfoResp getStringTag:@"state"];
     if (![serverInfoResp isStatusOk]) {
         [_callbacks launchFailed:serverInfoResp.statusMessage];
-        return;
+        return NO;
     }
     else if (pairStatus == NULL || appversion == NULL || serverState == NULL) {
         [_callbacks launchFailed:@"Failed to connect to PC"];
-        return;
+        return NO;
     }
 
     // Preserve the shared placeholder UID for GFE, but allow non-GFE hosts
@@ -181,7 +216,7 @@
     if (![pairStatus isEqualToString:@"1"]) {
         // Not paired
         [_callbacks launchFailed:@"Device not paired to PC"];
-        return;
+        return NO;
     }
     
     // Only perform this check on GFE (as indicated by MJOLNIR in state value)
@@ -191,7 +226,7 @@
         NSString* codecSupport = [serverInfoResp getStringTag:@"ServerCodecModeSupport"];
         if (codecSupport == nil || !([codecSupport intValue] & 0x200)) {
             [_callbacks launchFailed:@"Your host PC's GPU doesn't support streaming video resolutions over 4K."];
-            return;
+            return NO;
         }
     }
     
@@ -232,20 +267,27 @@
     _config.isNvidiaServerSoftware = [serverState containsString:@"MJOLNIR"];
     _config.frameLimiterDescription = [serverInfoResp frameLimiterDescription];
     
+    if ([self isStopped]) {
+        // Don't start or resume the app for a stream that was already stopped
+        return NO;
+    }
+    
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
     // Vibeshine dispatches its remote-session controls (Remote Monitor/Input,
     // Resume, the running-game copy) only from /launch; /resume would just
     // reattach to the running game.
-    if ([serverState hasSuffix:@"_SERVER_BUSY"] && _config.hostControl == HostControlNone) {
+    // An automatic reconnect always resumes: launching again could start a new
+    // instance if the host already ended the game.
+    if (([serverState hasSuffix:@"_SERVER_BUSY"] || _config.isReconnect) && _config.hostControl == HostControlNone) {
         // App already running, resume it
         if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
-            return;
+            return NO;
         }
     } else {
         // Start app
         if (![self launchApp:hMan receiveSessionUrl:&sessionUrl]) {
-            return;
+            return NO;
         }
     }
     
@@ -254,13 +296,28 @@
     
     // Initializing the renderer must be done on the main thread
     dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL stopped;
+        @synchronized (self) {
+            stopped = self->_stopped;
+        }
+        if (stopped) {
+            // stopStream came while we were talking to the host
+            Log(LOG_I, @"Stream stopped before the connection was created");
+            [self finishSetupWithoutConnection];
+            return;
+        }
         VideoDecoderRenderer* renderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height useFramePacing:self->_config.useFramePacing];
         self->_renderer = renderer;
         [renderer setPyroWaveRenderer:pyroWaveRenderer];
-        self->_connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
+        Connection* connection = [[Connection alloc] initWithConfig:self->_config renderer:renderer connectionCallbacks:self->_callbacks];
+        @synchronized (self) {
+            self->_connection = connection;
+            self->_setupDone = YES;
+        }
         NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
-        [opQueue addOperation:self->_connection];
+        [opQueue addOperation:connection];
     });
+    return YES;
 }
 
 // Must be called on the main thread
@@ -271,7 +328,40 @@
 
 - (void) stopStream
 {
-    [_connection terminate];
+    [self stopStreamWithCompletion:nil];
+}
+
+// Must be called on the main thread (the connection is created there)
+- (void) stopStreamWithCompletion:(dispatch_block_t)completion
+{
+    Connection* connection;
+    @synchronized (self) {
+        _stopped = YES;
+        connection = _connection;
+        if (connection == nil && !_setupDone) {
+            // Still talking to the host (e.g. /resume in flight): report the stop
+            // only once that is over, so the next stream can't overlap with it
+            if (completion != nil) {
+                if (_stopCompletions == nil) {
+                    _stopCompletions = [[NSMutableArray alloc] init];
+                }
+                [_stopCompletions addObject:completion];
+            }
+            return;
+        }
+    }
+    if (connection != nil) {
+        [connection terminateWithCompletion:completion];
+    }
+    else if (completion != nil) {
+        dispatch_async(dispatch_get_main_queue(), completion);
+    }
+}
+
+// Must be called on the main thread
+- (void) removeRendererFromView
+{
+    [_renderer removeDisplayLayer];
 }
 
 - (BOOL) launchApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {

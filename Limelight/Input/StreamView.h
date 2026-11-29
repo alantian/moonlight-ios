@@ -33,6 +33,7 @@
      interactionDelegate:(id<UserInteractionDelegate>)interactionDelegate
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;
+- (void) setStreamAspectRatio:(float)ratio;
 - (OnScreenControlsLevel) getCurrentOscState;
 
 #if !TARGET_OS_TV
