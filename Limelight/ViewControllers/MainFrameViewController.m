@@ -765,6 +765,22 @@ static NSMutableSet* hostList;
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
     }]];
     
+    // Vibeshine/Apollo: launch once with the other virtual display choice.
+    // Only offered when the host advertises virtual display support.
+    if (currentApp == nil && app.host.virtualDisplayCapable) {
+        BOOL virtualByDefault = [[[DataManager alloc] init] getSettings].virtualDisplayMode == VirtualDisplayModeAlways;
+        if (virtualByDefault || app.host.virtualDisplayDriverReady) {
+            [alertController addAction:[UIAlertAction
+                                        actionWithTitle:virtualByDefault ? @"Launch on Primary Display" : @"Launch in Virtual Display"
+                                        style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                Log(LOG_I, @"Launching application: %@ (virtual display: %d)", app.name, !virtualByDefault);
+                [self prepareToStreamApp:app];
+                self->_streamConfig.virtualDisplayRequest = virtualByDefault ? VirtualDisplayRequestOff : VirtualDisplayRequestOn;
+                [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+            }]];
+        }
+    }
+    
     if (currentApp != nil) {
         [alertController addAction:[UIAlertAction actionWithTitle:
                                     [app.id isEqualToString:currentApp.id] ? @"Quit App" : @"Quit Running App and Start" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action){
