@@ -113,6 +113,8 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     NSUInteger _toastGeneration;
     
     // Auto-reconnect (main thread)
+    int _initialVideoFormats;    // streamConfig before StreamManager's per-attempt
+    int _initialBitrate;         // changes (PyroWave), restored for every attempt
     StreamCallbackGate *_callbackGate;
     BOOL _videoShown;            // the current connection has shown video
     BOOL _closing;               // returnToMainFrame was called
@@ -233,6 +235,8 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     _tipLabel.textAlignment = NSTextAlignmentCenter;
     _tipLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height * 0.9);
     
+    _initialVideoFormats = self.streamConfig.supportedVideoFormats;
+    _initialBitrate = self.streamConfig.bitRate;
     [self startStream];
     
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -661,7 +665,15 @@ static BOOL isTransportFailure(int errorCode)
     // Always /resume the running game (see StreamManager). StreamManager creates fresh
     // remote input AES key/IV for each attempt, so the new session never reuses the
     // old one's AES-GCM key with a restarted nonce sequence.
-    self.streamConfig.isReconnect = YES;
+    StreamConfiguration* config = self.streamConfig;
+    config.isReconnect = YES;
+    // StreamManager narrows these to PyroWave once the renderer exists; start every
+    // attempt from the original choice so it can fall back again
+    config.supportedVideoFormats = _initialVideoFormats;
+    config.bitRate = _initialBitrate;
+    // The host gets the controllers connected now, as in Qt
+    config.gamepadMask = [ControllerSupport getConnectedGamepadMask:config];
+    config.playStationGamepadMask = [ControllerSupport getConnectedPlayStationGamepadMask:config] & config.gamepadMask;
     [self startStream];
 }
 
@@ -750,6 +762,15 @@ static BOOL isTransportFailure(int errorCode)
     _stageLabel.hidden = NO;
     [self.view bringSubviewToFront:_stageLabel];
     
+#if TARGET_OS_TV
+    // The focus engine can't reach a button here; Play/Pause (and Menu double press)
+    // already end the stream
+    if (cancellable) {
+        _stageLabel.text = [text stringByAppendingString:@" Press Play/Pause to cancel."];
+        [_stageLabel sizeToFit];
+        _stageLabel.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2);
+    }
+#else
     if (!cancellable) {
         [self hideReconnectCancelButton];
         return;
@@ -765,8 +786,6 @@ static BOOL isTransportFailure(int errorCode)
                                                 CGRectGetMaxY(_stageLabel.frame) + _reconnectCancelButton.bounds.size.height);
     _reconnectCancelButton.hidden = NO;
     [self.view bringSubviewToFront:_reconnectCancelButton];
-#if TARGET_OS_TV
-    [self setNeedsFocusUpdate];
 #endif
 }
 
@@ -774,14 +793,6 @@ static BOOL isTransportFailure(int errorCode)
     _reconnectCancelButton.hidden = YES;
 }
 
-#if TARGET_OS_TV
-- (NSArray<id<UIFocusEnvironment>>*)preferredFocusEnvironments {
-    if (_reconnectCancelButton != nil && !_reconnectCancelButton.hidden) {
-        return @[_reconnectCancelButton];
-    }
-    return [super preferredFocusEnvironments];
-}
-#endif
 
 - (void)edgeSwiped {
 #if !TARGET_OS_TV
@@ -1008,6 +1019,10 @@ static BOOL isTransportFailure(int errorCode)
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
     
+    // The stream this callback belongs to: a reconnect or quality change may replace
+    // _streamMan while the port test below runs
+    StreamManager* streamMan = _streamMan;
+    
     // Only a stream that was really up (video shown) reconnects, so a host that
     // can't start the stream doesn't loop
     if (_settings.autoReconnect && _videoShown && isTransportFailure(errorCode)) {
@@ -1025,6 +1040,10 @@ static BOOL isTransportFailure(int errorCode)
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
     
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_reconnecting || self->_reconnectWhenActive) {
+            // A reconnect (quality change, backgrounding) took over meanwhile
+            return;
+        }
         // This stream is over: don't reconnect it when going to the background
         self->_videoShown = NO;
         [self->_hostRuntime stop];
@@ -1100,7 +1119,7 @@ static BOOL isTransportFailure(int errorCode)
         [self presentAlertDismissingStreamMenu:conTermAlert];
     });
 
-    [_streamMan stopStream];
+    [streamMan stopStream];
 }
 
 - (void) stageStarting:(const char*)stageName {
@@ -1123,6 +1142,7 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
+    StreamManager* streamMan = _streamMan; // see connectionTerminated
     
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
 
@@ -1164,7 +1184,7 @@ static BOOL isTransportFailure(int errorCode)
         [self presentAlertDismissingStreamMenu:alert];
     });
     
-    [_streamMan stopStream];
+    [streamMan stopStream];
 }
 
 - (void) launchFailed:(NSString*)message {

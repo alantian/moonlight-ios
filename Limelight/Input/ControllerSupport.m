@@ -1268,6 +1268,12 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 {
     for (Controller* controller in [_controllers allValues]) {
         controller.reportedArrival = NO;
+        // The arrival starts a new battery timer; stop this one and make the new
+        // session get the battery state again
+        [self cleanupControllerBattery:controller];
+        controller.batteryTimer = nil;
+        controller.lastBatteryState = GCDeviceBatteryStateUnknown;
+        controller.lastBatteryLevel = -1;
     }
 }
 
