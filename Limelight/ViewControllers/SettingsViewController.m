@@ -61,6 +61,11 @@ static const int bitrateTable[] = {
     100000,
     120000,
     150000,
+    200000,
+    250000,
+    300000,
+    400000,
+    500000,
 };
 
 // PyroWave (Vibeshine extension) has its own bitrate: it is an intra-only codec
