@@ -19,6 +19,8 @@ The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Us
 | **Hold Last Good PyroWave Frame** | Briefly holds the most recent complete frame when packets are missing. If loss continues, Moonlight resumes decoding partial frames after about 100 ms. This option is off by default. |
 | **Statistics Overlay** | Shows the active codec and counts frames that arrived with missing packets. A partially received PyroWave frame can still display, so this count can rise while the whole-frame drop rate stays at zero. |
 
+If, over a few seconds, 30% of the PyroWave packets are lost and not recovered (or 15% two windows in a row), Moonlight shows **Severe packet loss detected — Reduce bitrate to prevent shimmering** at the top of the stream until loss falls to 5% or less, as the Qt client does. Like the stock connection warnings, it is hidden while the Statistics Overlay is on.
+
 Use wired Ethernet for higher bitrates. On wired Apple TV connections, Moonlight advertises the receiver's Ethernet limit to hosts that support PyroWave sender pacing. If fine text shimmers and the overlay shows missing packets, lower **PyroWave Bitrate** and reconnect to compare the same scene.
 
 **Downgrading:** if you install an older build without PyroWave on Apple TV while the Video Codec setting is PyroWave, streams fail until you pick another codec in Settings (the old build does not know that value).

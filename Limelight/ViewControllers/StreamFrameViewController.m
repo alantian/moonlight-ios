@@ -100,6 +100,10 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     UITapGestureRecognizer *_menuDoubleTapGestureRecognizer;
     UITapGestureRecognizer *_playPauseTapGestureRecognizer;
     UITextView *_overlayView;
+    // Warnings shown in _overlayView when the stats overlay is off: the stock connection
+    // status, and the PyroWave packet-loss warning (independent; both show when both apply)
+    NSString *_connectionWarningText;
+    NSString *_pyroWaveLossWarningText;
     UILabel *_stageLabel;
     UILabel *_tipLabel;
     UILabel *_warningLabel;
@@ -257,6 +261,11 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(pyroWaveStreamUnsupported:)
                                                  name: @"PyroWaveStreamUnsupported"
+                                               object: nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(pyroWavePacketLossWarning:)
+                                                 name: @"PyroWavePacketLossWarning"
                                                object: nil];
 
 #if 0
@@ -635,6 +644,8 @@ static BOOL isTransportFailure(int errorCode)
 #endif
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
+    _connectionWarningText = nil;
+    _pyroWaveLossWarningText = nil;
     [self updateOverlayText:nil];
     [_hostRuntime stop];
     _hostRuntime = nil;
@@ -1294,19 +1305,39 @@ static BOOL isTransportFailure(int errorCode)
     dispatch_async(dispatch_get_main_queue(), ^{
         switch (status) {
             case CONN_STATUS_OKAY:
-                [self updateOverlayText:nil];
+                self->_connectionWarningText = nil;
                 break;
                 
             case CONN_STATUS_POOR:
                 if (self->_streamConfig.bitRate > 5000) {
-                    [self updateOverlayText:@"Slow connection to PC\nReduce your bitrate"];
+                    self->_connectionWarningText = @"Slow connection to PC\nReduce your bitrate";
                 }
                 else {
-                    [self updateOverlayText:@"Poor connection to PC"];
+                    self->_connectionWarningText = @"Poor connection to PC";
                 }
                 break;
         }
+        [self updateWarningOverlay];
     });
+}
+
+// PyroWave severe packet loss (posted by PyroWaveRenderer on the main queue when it changes)
+- (void)pyroWavePacketLossWarning:(NSNotification*)notification {
+    BOOL visible = [notification.userInfo[@"visible"] boolValue];
+    _pyroWaveLossWarningText = visible ? notification.userInfo[@"message"] : nil;
+    Log(LOG_W, @"PyroWave packet-loss warning %s", visible ? "shown" : "cleared");
+    [self updateWarningOverlay];
+}
+
+- (void)updateWarningOverlay {
+    // The stats overlay takes precedence over these warnings
+    if (_statsUpdateTimer != nil) {
+        return;
+    }
+    NSMutableArray<NSString*>* lines = [NSMutableArray array];
+    if (_connectionWarningText != nil) [lines addObject:_connectionWarningText];
+    if (_pyroWaveLossWarningText != nil) [lines addObject:_pyroWaveLossWarningText];
+    [self updateOverlayText:lines.count ? [lines componentsJoinedByString:@"\n"] : nil];
 }
 
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
