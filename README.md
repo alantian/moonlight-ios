@@ -50,6 +50,10 @@ Settings and paired PCs are kept across refreshes and updates.
   are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec is built from sha-pinned upstream sources by an Xcode build phase. See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
+- **Vibeshine canary client items:** an RTSP 400 during the handshake on a non-GFE host adds a hint that the
+  host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
+  stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts
+  see the stock messages and overlay.
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
   Apple TV), each sent only to hosts that support it:
   - *Virtual Display* (Host Decides / Always / Never) and *Host Display Scale*, sent only when the host

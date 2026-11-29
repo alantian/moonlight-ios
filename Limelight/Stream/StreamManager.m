@@ -312,6 +312,12 @@
     return TRUE;
 }
 
+static int compareLatency(const void* a, const void* b)
+{
+    const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y;
+}
+
 - (NSString*) getStatsOverlayText {
     video_stats_t stats;
     
@@ -348,8 +354,23 @@
         packetLossString = [NSString stringWithFormat:@"\nPyroWave frames with missing packets: %d/%d",
                             stats.pyroWavePartialFrames, stats.receivedFrames];
     }
+    // Vibeshine capture timing: shown only when this connection negotiated it.
+    NSString* captureLatencyString = @"";
+    if (LiIsCaptureTimingEnabled()) {
+        const int count = stats.captureLatencySamples;
+        if (count > 0) {
+            qsort(stats.captureLatencyUs, count, sizeof(stats.captureLatencyUs[0]), compareLatency);
+            captureLatencyString = [NSString stringWithFormat:@"\nEnd-to-end latency (estimate): %.1f / %.1f ms (capture to display submit, median / p95, clock ±%.1f ms)",
+                                    stats.captureLatencyUs[(count - 1) / 2] / 1000.f,
+                                    stats.captureLatencyUs[(count * 95 + 99) / 100 - 1] / 1000.f,
+                                    stats.captureClockUncertaintyUs / 1000.f];
+        }
+        else {
+            captureLatencyString = @"\nEnd-to-end latency (estimate): unavailable";
+        }
+    }
     float interval = stats.endTime - stats.startTime;
-    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@",
+    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@%@",
             _config.width,
             _config.height,
             stats.totalFrames / interval,
@@ -357,7 +378,8 @@
             stats.networkDroppedFrames / interval,
             packetLossString,
             latencyString,
-            hostProcessingString];
+            hostProcessingString,
+            captureLatencyString];
 }
 
 @end

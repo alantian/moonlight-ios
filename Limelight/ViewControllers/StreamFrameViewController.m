@@ -719,6 +719,14 @@
             LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
             message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
         }
+        // Vibeshine canary (7f767e0fe) rejects ANNOUNCE with RTSP 400 when the bitrate plus FEC
+        // overhead exceeds its pacing_max_bitrate_kbps. common-c reports only the status code,
+        // so this is a hint, not a diagnosis. GFE never gets it.
+        if (strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 400 &&
+            !self.streamConfig.isNvidiaServerSoftware) {
+            Log(LOG_W, @"RTSP handshake rejected with 400; on Vibeshine hosts this may mean the requested bitrate/FPS exceeds the host's video pacing limit");
+            message = [message stringByAppendingString:@"\n\nThe host refused the stream settings. This may be because the requested bitrate or frame rate (plus FEC overhead) exceeds the host's video pacing limit. If so, lowering the bitrate or frame rate may help."];
+        }
         if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
             message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
         }
