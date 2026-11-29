@@ -9,6 +9,7 @@
 #include <vulkan/vulkan.h>
 #include <pyrowave.h>
 #include "pyrowaveframing.h"
+#include "pyrowaveholdlastframe.h"
 
 #include <algorithm>
 #include <cstring>
@@ -23,10 +24,14 @@
 
 namespace {
 constexpr unsigned kFrameContexts = 4;
-constexpr CFTimeInterval kMaxHoldDuration = 0.1;
 // Consecutive frames whose sequence header announces the same other geometry before the
 // decoder is rebuilt for it (as Moonlight Qt), so one corrupt header cannot trigger it.
 constexpr unsigned kGeometryConfirmFrames = 3;
+
+uint64_t nowUs()
+{
+    return uint64_t(CACurrentMediaTime() * 1000000.0);
+}
 
 // The Vulkan codec on MoltenVK: decodes into CPU memory and copies into an NV12 buffer.
 class VulkanBackend final : public PyroWaveBackend {
@@ -238,7 +243,8 @@ struct Decoder {
     std::vector<PyroWaveFraming::Segment> segments;
     std::unique_ptr<PyroWaveBackend> backend;
     CMVideoFormatDescriptionRef format = nullptr;
-    CFTimeInterval lastCompleteFrameTime = 0;
+    // "Hold Last Good PyroWave Frame" (shared core policy, off unless the setting is on)
+    PyroWaveHoldLastFrame hold;
     // Independent LZ4 detail groups (PyroWaveCompressionVersion): only valid once negotiated,
     // which this client does not do yet, so the parser rejects them like before.
     bool allowCompression = false;
@@ -256,9 +262,17 @@ struct Decoder {
         if (format) CFRelease(format);
     }
 
-    bool copyPackets(PDECODE_UNIT unit, bool holdLastFrame, bool& hasMissingPackets)
+    bool copyPackets(PDECODE_UNIT unit, bool& hasMissingPackets)
     {
         if (unit->fullLength <= 0) return false;
+        for (PLENTRY entry = unit->bufferList; entry; entry = entry->next) {
+            if (entry->bufferType == BUFFER_TYPE_LOST) {
+                hasMissingPackets = true;
+                break;
+            }
+        }
+        // Keep the last complete frame on screen instead of this damaged one (for up to 100 ms)
+        if (hold.shouldHold(nowUs(), hasMissingPackets)) return false;
         data.resize(unit->fullLength);
         segments.clear();
         size_t offset = 0;
@@ -266,8 +280,6 @@ struct Decoder {
             if (entry->length <= 0 || size_t(entry->length) > data.size() - offset) return false;
             const bool lost = entry->bufferType == BUFFER_TYPE_LOST;
             if (lost) {
-                hasMissingPackets = true;
-                if (holdLastFrame) return false;
                 memset(data.data() + offset, 0, entry->length);
             } else {
                 memcpy(data.data() + offset, entry->data, entry->length);
@@ -411,7 +423,7 @@ struct Decoder {
         }
         auto values = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
         CFDictionarySetValue(values, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-        if (!hasMissingPackets && !parsed.partial) lastCompleteFrameTime = CACurrentMediaTime();
+        hold.frameDecoded(nowUs(), !hasMissingPackets && !parsed.partial);
         return sample;
     }
 };
@@ -487,6 +499,8 @@ struct Decoder {
     _decoder->negotiated = _decoder->geometry;
     _decoder->pendingGeometryFrames = 0;
     _decoder->geometryUnsupported = false;
+    _decoder->hold.setEnabled(_holdLastFrame);
+    _decoder->hold.reset();
     Log(LOG_I, @"PyroWave stream %dx%d %s %s using %s", width, height, tenBit ? "10-bit" : "8-bit",
         chroma444 ? "4:4:4" : "4:2:0", _decoder->backend->name());
     return YES;
@@ -510,12 +524,8 @@ struct Decoder {
         mastering = _masteringDisplayColorVolume;
         contentLight = _contentLightLevelInfo;
     }
-    // Keep playback moving before the first complete frame and during sustained loss.
-    const auto lastComplete = _decoder->lastCompleteFrameTime;
-    const bool holdLastFrame = _holdLastFrame && lastComplete > 0 &&
-        CACurrentMediaTime() - lastComplete < kMaxHoldDuration;
     bool hasMissingPackets = false;
-    if (_decoder->copyPackets(decodeUnit, holdLastFrame, hasMissingPackets)) {
+    if (_decoder->copyPackets(decodeUnit, hasMissingPackets)) {
         *sample = _decoder->decode(decodeUnit, hasMissingPackets, mastering, contentLight);
     }
     return hasMissingPackets;
