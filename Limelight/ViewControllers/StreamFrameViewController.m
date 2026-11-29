@@ -1323,6 +1323,10 @@ static BOOL isTransportFailure(int errorCode)
 
 // PyroWave severe packet loss (posted by PyroWaveRenderer on the main queue when it changes)
 - (void)pyroWavePacketLossWarning:(NSNotification*)notification {
+    // Posted with object:nil, so it isn't filtered by the callback gate on its own: drop posts
+    // that arrive while the stream is stopped or paused for a reconnect (a stale "visible" from
+    // the old renderer would otherwise stay up through the next stream)
+    if ([_callbackGate openTarget] == nil) return;
     BOOL visible = [notification.userInfo[@"visible"] boolValue];
     _pyroWaveLossWarningText = visible ? notification.userInfo[@"message"] : nil;
     Log(LOG_W, @"PyroWave packet-loss warning %s", visible ? "shown" : "cleared");
