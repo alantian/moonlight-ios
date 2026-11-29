@@ -370,12 +370,13 @@ static int compareLatency(const void* a, const void* b)
         }
     }
     float interval = stats.endTime - stats.startTime;
+    float droppedPercent = stats.totalFrames != 0 ? (float)stats.networkDroppedFrames / stats.totalFrames * 100.f : 0.f;
     return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@%@",
             _config.width,
             _config.height,
             stats.totalFrames / interval,
             [_connection getActiveCodecName],
-            stats.networkDroppedFrames / interval,
+            droppedPercent,
             packetLossString,
             latencyString,
             hostProcessingString,
