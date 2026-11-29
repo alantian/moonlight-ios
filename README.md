@@ -97,6 +97,12 @@ Settings and paired PCs are kept across refreshes and updates.
   already paired host after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
   contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
   [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)).
+- Debug logging (off by default, same setting as our [PC](https://github.com/alantian/moonlight-qt) and
+  [Android](https://github.com/alantian/moonlight-android) forks): a private debug log file, and on iPhone/iPad
+  **Export logs (ZIP)** through the share sheet — system info, the newest debug logs and this run's system log,
+  with host IP addresses, pairing data, session keys, the client unique id and tokens removed (the PC fork's
+  redaction rules). Secrets are also kept out of the normal log. Apple TV: *Settings → Apps → Moonlight → Debug
+  logging*; it has no share sheet, so fetch the logs with Xcode (*Download Container*, `Library/Caches/Logs`).
 
 *In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.

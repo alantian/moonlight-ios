@@ -9,6 +9,7 @@
 #import "SettingsViewController.h"
 #import "TemporarySettings.h"
 #import "RumbleShaper.h"
+#import "DebugLogExport.h"
 #import "DataManager.h"
 
 #import <VideoToolbox/VideoToolbox.h>
@@ -36,6 +37,9 @@
     UISegmentedControl* _rumbleFeelSelector;
     UILabel* _rumbleIntensityLabel;
     UISlider* _rumbleIntensitySlider;
+    UISegmentedControl* _debugLoggingSelector;
+    UIButton* _exportLogsButton;
+    UILabel* _debugLogStatusLabel;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -539,6 +543,35 @@ BOOL isCustomResolution(CGSize res) {
     _clientVrrSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.clientVrrRequested ? 1 : 0];
     _vibeNextY -= 8;
     [self addVibeLabel:@"Ask the host to capture its virtual display with variable-refresh timing for lower latency (Vibeshine). Best on ProMotion displays." bold:NO];
+    _vibeNextY += 24;
+    
+    // Same setting (key "debuglogging") and wording as our Qt client
+    [self addVibeLabel:@"Debug logging" bold:YES];
+    [self addVibeLabel:@"Enable debug logging" bold:NO];
+    _debugLoggingSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:LogDebugModeEnabled() ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"Writes detailed logs for troubleshooting (host requests and responses, stream setup) to a private log file. Takes effect immediately. Secrets, the client unique id and typed keys are never logged." bold:NO];
+    _exportLogsButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_exportLogsButton setTitle:@"Export logs (ZIP)" forState:UIControlStateNormal];
+    _exportLogsButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    _exportLogsButton.titleLabel.font = [UIFont systemFontOfSize:17];
+    [_exportLogsButton addTarget:self action:@selector(exportLogsTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self addVibeControl:_exportLogsButton height:34];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Share the newest logs and system information. Host IP and MAC addresses, pairing data, session keys, the client unique id and tokens are removed." bold:NO];
+    _debugLogStatusLabel = [self addVibeLabel:@"" bold:NO];
+}
+
+- (void) exportLogsTapped {
+    __weak UILabel* statusLabel = _debugLogStatusLabel;
+    __weak UIButton* button = _exportLogsButton;
+    button.enabled = NO;
+    [DebugLogExport exportFromViewController:self sourceView:_exportLogsButton status:^(NSString* message) {
+        statusLabel.text = message;
+        if (![message isEqualToString:@"Exporting logs..."]) {
+            button.enabled = YES;
+        }
+    }];
 }
 
 - (int) getChosenVirtualDisplayScale {
@@ -608,6 +641,8 @@ BOOL isCustomResolution(CGSize res) {
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
     [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
+    // Applied at once by Logger (it observes NSUserDefaults)
+    [defaults setBool:_debugLoggingSelector.selectedSegmentIndex == 1 forKey:PREF_DEBUG_LOGGING];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (clientName.length > 0) {
