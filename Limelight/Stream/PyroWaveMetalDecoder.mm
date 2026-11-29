@@ -1,5 +1,6 @@
-// Native Metal PyroWave decode: PyroWave's Metal decoder (pinned 186f0393, the Vibeshine
-// bitstream; Apple5 portable dequantizer from JKGiova/moonlight-tvos-pyrowave) writes luma
+// Native Metal PyroWave decode: upstream PyroWave's Metal decoder (a32b05e; decodes the
+// Vibeshine 186f0393 bitstream, which upstream froze as v1; Apple5 portable dequantizer
+// from JKGiova/moonlight-tvos-pyrowave) writes luma
 // straight into the IOSurface of a biplanar CVPixelBuffer and chroma into private textures,
 // which one compute pass interleaves into the CbCr plane. Nothing is read back to the CPU.
 // 10-bit output is MSB-aligned ('x420'/'x444'): the decoder's normalized R16 values are the

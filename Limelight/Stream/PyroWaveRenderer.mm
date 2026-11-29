@@ -353,7 +353,7 @@ struct Decoder {
     _width = width;
     _height = height;
     _decoder = std::make_unique<Decoder>();
-    // Same bitstream (pinned 186f0393) either way. Metal first: GPU-only, HDR and 4:4:4.
+    // Same bitstream (186f0393 = frozen v1) either way. Metal first: GPU-only, HDR and 4:4:4.
     _metal = PyroWaveMetalCreateDevice();
     if (_metal) {
         Log(LOG_I, @"PyroWave decoder: native Metal (%s)", PyroWaveMetalDeviceName(_metal));

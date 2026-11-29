@@ -12,7 +12,7 @@ extern "C" {
 
 #define PWMTL_API __attribute__((visibility("default")))
 
-// Version of the pinned Metal API (0.5.0 at PyroWave 186f0393).
+// Version of the Metal API (1.0.0 at PyroWave a32b05e).
 PWMTL_API void pwmtl_get_api_version(uint32_t *major, uint32_t *minor, uint32_t *patch);
 PWMTL_API const char *pwmtl_result_to_string(pyrowave_result result);
 

@@ -1,22 +1,28 @@
 # PyroWave native Metal decoder
 
 The native Metal decoder is PyroWave's own Metal port (`metal/` in
-[Themaister/pyrowave](https://github.com/Themaister/pyrowave)) at the **same pinned
-revision as the Vulkan codec**, `186f0393b77f7755953b5ecde994bb1cec2e4155`. That is the
-revision behind `PYROWAVE_BITSTREAM_ID` in moonlight-common-c and Vibeshine, so the Metal
-and the MoltenVK/Vulkan decoders read exactly the same bitstream. Newer PyroWave revisions
-changed the bitstream ("freeze" series) and are not used.
+[Themaister/pyrowave](https://github.com/Themaister/pyrowave)) at upstream
+`a32b05e03d70826b19d4d11ff74fe166ed74371b`, newer than the Vulkan codec's pin
+`186f0393b77f7755953b5ecde994bb1cec2e4155` (= `PYROWAVE_BITSTREAM_ID` in moonlight-common-c
+and Vibeshine). Upstream froze that bitstream as "v1" (2026-10-03); the later "freeze" commits
+only rename enums and add the `PWV1Header` file/MKV container, which the network framing
+does not carry. The packet parser (`metal/pyrowave_bitstream.{hpp,cpp}`) and the Metal
+dequant shader are unchanged between the two revisions. Evidence (2026-11-29, Apple M4 Max):
+frames encoded by the 186f0393 Metal encoder (1080p 8-bit 4:2:0 and 4:4:4, 720p 16-bit
+4:2:0 and 4:4:4, 1400-byte packets) decode bit-identically with the a32b05e decoder,
+native and Apple5-portable, as with the 186f0393 decoder; the workspace's cross-version
+test also found a32b05e's Vulkan decoder bit-exact on 186f0393 streams.
 
-`BuildScripts/prepare-pyrowave.sh` copies the files below into the unpacked codec source
-and applies `patches/*.patch` to its `metal/` directory; `BuildScripts/build-pyrowave-codec.sh`
+`BuildScripts/prepare-pyrowave.sh` replaces the 186f0393 codec's `metal/` with a32b05e's,
+copies the files below into it and applies `patches/*.patch`; `BuildScripts/build-pyrowave-codec.sh`
 then builds `Build/PyroWave/<sdk>/libpyrowave-metal.a`.
 
 | File | Origin | Licence |
 |---|---|---|
-| `patches/0001-apple5-portable-decoder.patch` | [JKGiova/moonlight-tvos-pyrowave](https://github.com/JKGiova/moonlight-tvos-pyrowave) `integration/patches/pyrowave-metal-apple5.patch` @ `beb3820` | MIT (`LICENSE.JKGiova`) |
+| `patches/0001-apple5-portable-decoder.patch` | [JKGiova/moonlight-tvos-pyrowave](https://github.com/JKGiova/moonlight-tvos-pyrowave) `integration/patches/pyrowave-metal-apple5.patch` @ `beb3820` (written for 186f0393), rebased onto a32b05e (one conflict: upstream's new performance-stats code next to the device factory) | MIT (`LICENSE.JKGiova`) |
 | `pyrowave_decoder_backend.h` | same repo, `native/apple/pyrowave_decoder_backend.h` | MIT |
-| `pyrowave_apple5_msl.h`, `wavelet_dequant_apple5.metal` | same repo, `native/apple/PyroWaveApple5Source.h` (embeds the `.metal` source verbatim) | MIT, derived from PyroWave |
-| `patches/0002-metal-decoder-reject-short-block.patch` | ours: the Vulkan patch 0003 fix applied to the Metal bitstream parser | MIT (as PyroWave) |
+| `pyrowave_apple5_msl.h`, `wavelet_dequant_apple5.metal` | same repo, `native/apple/PyroWaveApple5Source.h` (embeds the `.metal` source verbatim; derived from 186f0393's dequant shader, which a32b05e's Metal port still uses unchanged) | MIT, derived from PyroWave |
+| `patches/0002-metal-decoder-reject-short-block.patch` | ours: the Vulkan patch 0003 fix for the Metal bitstream parser (the zero-length duplicate-block spin is still in upstream master) | MIT (as PyroWave) |
 | `pyrowave_metal_bridge.{h,mm}` | ours: the only symbols the app links against | GPL-3.0 (app) |
 
 ## Apple5 (A12) support

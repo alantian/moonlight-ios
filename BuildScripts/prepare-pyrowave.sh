@@ -5,6 +5,9 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 deps="$root/Build/PyroWave"
 # Keep PyroWave aligned with PYROWAVE_BITSTREAM_ID in the moonlight-common-c submodule.
 pyrowave_revision=186f0393b77f7755953b5ecde994bb1cec2e4155
+# The native Metal decoder comes from newer upstream: the bitstream was frozen as v1 and this
+# revision decodes 186f0393 streams bit-identically (see ThirdParty/PyroWave/metal/README.md).
+pyrowave_metal_revision=a32b05e03d70826b19d4d11ff74fe166ed74371b
 granite_revision=b6cffd5ce81f540f0855e6778428483e14763d9b
 volk_revision=47cddf7ed97b94118a08aacb548a411188e016cc
 vulkan_headers_revision=6802bb4733b63ed5efd3adb308a6c885ef180ea1
@@ -61,7 +64,10 @@ if [[ ! -f "$codec/.prepared" || "$(cat "$codec/.prepared")" != "$source_key" ]]
     for codec_patch in "${patches[@]}"; do
         GIT_CEILING_DIRECTORIES="$archive_dir" git -C "$source_tree" apply --whitespace=nowarn "$codec_patch"
     done
-    # Native Metal decoder: the pinned revision's metal/ port plus the Apple5 (A12) decoder.
+    # Native Metal decoder: upstream's metal/ port at pyrowave_metal_revision plus the Apple5 (A12) decoder.
+    unpack_source Themaister/pyrowave "$pyrowave_metal_revision" 38245f2e76c6656907d39cd50b13dcb3d73ea8cc174eb28b6b38d7106db3e2f8 "$archive_dir/metal-source"
+    rm -rf "$source_tree/metal"
+    mv "$archive_dir/metal-source/metal" "$source_tree/metal"
     cp "$metal/pyrowave_decoder_backend.h" "$metal/pyrowave_metal_bridge.h" "$metal/pyrowave_metal_bridge.mm" "$source_tree/metal/"
     cp "$metal/pyrowave_apple5_msl.h" "$source_tree/metal/shaders/"
     for codec_patch in "${metal_patches[@]}"; do
