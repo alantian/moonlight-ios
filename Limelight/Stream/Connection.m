@@ -43,6 +43,19 @@ static int activeSupportedVideoFormats;
 static video_stats_t currentVideoStats;
 static video_stats_t lastVideoStats;
 static NSLock* videoStatsLock;
+// Capture-latency history (see RecordCaptureLatency), guarded by videoStatsLock
+#define CAPTURE_LATENCY_WINDOW_US 5000000
+#define CAPTURE_LATENCY_CAPACITY 2560
+typedef struct {
+    uint64_t atUs;
+    uint32_t latencyUs;
+    uint32_t uncertaintyUs;
+} capture_sample_t;
+static capture_sample_t captureSamples[CAPTURE_LATENCY_CAPACITY];
+static int captureSampleNext, captureSampleCount;
+static uint64_t captureClockGeneration, captureClockLastUncertaintyUs, captureClockLastCaptureUs;
+static int64_t captureClockOffsetUs;
+static void ClearCaptureLatencyHistory(void);
 
 static SDL_AudioDeviceID audioDevice;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
@@ -102,6 +115,9 @@ int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void*
     }
     memset(&currentVideoStats, 0, sizeof(currentVideoStats));
     memset(&lastVideoStats, 0, sizeof(lastVideoStats));
+    [videoStatsLock lock];
+    ClearCaptureLatencyHistory();
+    [videoStatsLock unlock];
     return 0;
 }
 
@@ -128,6 +144,36 @@ void DrStop(void)
     // No stats yet
     [videoStatsLock unlock];
     return NO;
+}
+
+-(BOOL) getCaptureLatency:(capture_latency_t*)latency
+{
+    static uint32_t values[CAPTURE_LATENCY_CAPACITY];
+    memset(latency, 0, sizeof(*latency));
+    LI_CAPTURE_CLOCK_ESTIMATE clock;
+    const bool haveClock = LiGetCaptureClockEstimate(0, &clock);
+    const uint64_t nowUs = LiGetMicroseconds();
+    [videoStatsLock lock];
+    // Samples from an older clock generation are retired once the current bound moved on
+    if (!haveClock || clock.generation != captureClockGeneration) {
+        ClearCaptureLatencyHistory();
+    }
+    int count = 0;
+    for (int i = 0; i < captureSampleCount; i++) {
+        const capture_sample_t* sample = &captureSamples[i];
+        if (nowUs - sample->atUs <= CAPTURE_LATENCY_WINDOW_US) {
+            values[count++] = sample->latencyUs;
+            latency->uncertaintyUs = MAX(latency->uncertaintyUs, sample->uncertaintyUs);
+        }
+    }
+    if (count > 0) {
+        qsort(values, count, sizeof(values[0]), compareUInt32);
+        latency->samples = count;
+        latency->medianUs = values[(count - 1) / 2];
+        latency->p95Us = values[(count * 95 + 99) / 100 - 1];
+    }
+    [videoStatsLock unlock];
+    return count > 0;
 }
 
 -(NSString*) getActiveCodecName
@@ -181,26 +227,65 @@ void DrStop(void)
     }
 }
 
-// Records host capture start -> handed to the display layer for this stats window, when
-// the host sent capture timestamps (Vibeshine canary) and the capture clock is mapped.
+// Host capture start -> handed to the display layer, when the host sent capture timestamps
+// (Vibeshine canary) and the capture clock is mapped. Same rules as Moonlight Qt
+// (Nonary b7557cb8, CapturePresentationHistory): each sample uses LiGetCaptureClockEstimate()
+// at its own capture timestamp; history is discarded when no bound exists for a capture, the
+// clock generation changes, or two bounds disagree beyond both uncertainties plus 500 ppm
+// drift over the capture distance. Five-second window, 2560 samples (480 FPS).
+
+// Caller holds videoStatsLock
+static void ClearCaptureLatencyHistory(void)
+{
+    captureSampleNext = captureSampleCount = 0;
+    captureClockGeneration = 0;
+}
+
 static void RecordCaptureLatency(PDECODE_UNIT decodeUnit)
 {
-    int64_t offsetUs;
-    uint64_t uncertaintyUs;
-    if (decodeUnit->captureStartHostUs == 0 ||
-        currentVideoStats.captureLatencySamples >= CAPTURE_LATENCY_MAX_SAMPLES ||
-        !LiGetCaptureClockOffset(&offsetUs, &uncertaintyUs)) {
+    LI_CAPTURE_CLOCK_ESTIMATE clock;
+    if (decodeUnit->captureStartHostUs == 0) {
         return;
     }
-    // Client time = host time + offsetUs
-    const int64_t captureUs = (int64_t)decodeUnit->captureStartHostUs + offsetUs;
+    const bool haveClock = LiGetCaptureClockEstimate(decodeUnit->captureStartHostUs, &clock);
     const uint64_t nowUs = LiGetMicroseconds();
-    if (captureUs <= 0 || (uint64_t)captureUs > nowUs || nowUs - (uint64_t)captureUs > 10000000) {
+    [videoStatsLock lock];
+    if (!haveClock) {
+        ClearCaptureLatencyHistory();
+        [videoStatsLock unlock];
         return;
     }
-    currentVideoStats.captureLatencyUs[currentVideoStats.captureLatencySamples++] = (uint32_t)(nowUs - (uint64_t)captureUs);
-    currentVideoStats.captureClockUncertaintyUs = MAX(currentVideoStats.captureClockUncertaintyUs,
-                                                      (uint32_t)MIN(uncertaintyUs, (uint64_t)UINT32_MAX));
+    if (captureClockGeneration != 0) {
+        const uint64_t captureUs = decodeUnit->captureStartHostUs;
+        const uint64_t captureDistanceUs = captureUs < captureClockLastCaptureUs ?
+            captureClockLastCaptureUs - captureUs : captureUs - captureClockLastCaptureUs;
+        const long double offsetDeltaUs = fabsl((long double)clock.offsetUs - (long double)captureClockOffsetUs);
+        if (clock.generation != captureClockGeneration ||
+            offsetDeltaUs > (long double)clock.uncertaintyUs + captureClockLastUncertaintyUs + captureDistanceUs / 2000.0L) {
+            ClearCaptureLatencyHistory();
+        }
+    }
+    captureClockGeneration = clock.generation;
+    captureClockOffsetUs = clock.offsetUs;
+    captureClockLastUncertaintyUs = clock.uncertaintyUs;
+    captureClockLastCaptureUs = decodeUnit->captureStartHostUs;
+
+    // Client time = host time + offsetUs
+    const int64_t captureUs = (int64_t)decodeUnit->captureStartHostUs + clock.offsetUs;
+    if (captureUs > 0 && (uint64_t)captureUs <= nowUs && nowUs - (uint64_t)captureUs <= 10000000) {
+        captureSamples[captureSampleNext] = (capture_sample_t){
+            nowUs, (uint32_t)(nowUs - (uint64_t)captureUs), (uint32_t)MIN(clock.uncertaintyUs, (uint64_t)UINT32_MAX)
+        };
+        captureSampleNext = (captureSampleNext + 1) % CAPTURE_LATENCY_CAPACITY;
+        captureSampleCount = MIN(captureSampleCount + 1, CAPTURE_LATENCY_CAPACITY);
+    }
+    [videoStatsLock unlock];
+}
+
+static int compareUInt32(const void* a, const void* b)
+{
+    const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y;
 }
 
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)

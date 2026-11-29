@@ -32,6 +32,9 @@
 @property (atomic) BOOL virtualDisplayHdrCapable;
 // The host advertised paired-client sleep and allows this device to use it
 @property (atomic)                   BOOL canSleep;
+// serverinfo advertises PyroWave unambiguously (not just SCM_PYROWAVE == SCM_MPEG2)
+@property (atomic)                   BOOL pyroWaveAdvertised;
+// ...plus PyroWaveUdpProbeVersion=1 and PyroWaveWireBudgetVersion=1 (as Moonlight Qt)
 @property (atomic)                   BOOL pyroWaveCalibrationSupported;
 
 NS_ASSUME_NONNULL_BEGIN
@@ -41,6 +44,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (atomic, retain) NSSet *appList;
 
 - (id) initFromHost:(Host*)host;
+
+// Online, paired, idle (no stream running) and advertising PyroWave plus the calibration protocol,
+// as Nonary moonlight-qt NvComputer::canCalibratePyroWave()
+- (BOOL) canCalibratePyroWave;
 
 - (NSComparisonResult)compareName:(TemporaryHost *)other;
 
