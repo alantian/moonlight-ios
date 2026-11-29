@@ -177,6 +177,28 @@ void DrStop(void)
     }
 }
 
+// Records host capture start -> handed to the display layer for this stats window, when
+// the host sent capture timestamps (Vibeshine canary) and the capture clock is mapped.
+static void RecordCaptureLatency(PDECODE_UNIT decodeUnit)
+{
+    int64_t offsetUs;
+    uint64_t uncertaintyUs;
+    if (decodeUnit->captureStartHostUs == 0 ||
+        currentVideoStats.captureLatencySamples >= CAPTURE_LATENCY_MAX_SAMPLES ||
+        !LiGetCaptureClockOffset(&offsetUs, &uncertaintyUs)) {
+        return;
+    }
+    // Client time = host time + offsetUs
+    const int64_t captureUs = (int64_t)decodeUnit->captureStartHostUs + offsetUs;
+    const uint64_t nowUs = LiGetMicroseconds();
+    if (captureUs <= 0 || (uint64_t)captureUs > nowUs || nowUs - (uint64_t)captureUs > 10000000) {
+        return;
+    }
+    currentVideoStats.captureLatencyUs[currentVideoStats.captureLatencySamples++] = (uint32_t)(nowUs - (uint64_t)captureUs);
+    currentVideoStats.captureClockUncertaintyUs = MAX(currentVideoStats.captureClockUncertaintyUs,
+                                                      (uint32_t)MIN(uncertaintyUs, (uint64_t)UINT32_MAX));
+}
+
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 {
     CFTimeInterval now = CACurrentMediaTime();
@@ -222,6 +244,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 
     if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
         currentVideoStats.pyroWavePartialFrames += [renderer submitPyroWaveDecodeUnit:decodeUnit];
+        RecordCaptureLatency(decodeUnit);
         // Every PyroWave frame is independent.
         return DR_OK;
     }
@@ -255,10 +278,14 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     }
 
     // This function will take our picture data buffer
-    return [renderer submitDecodeBuffer:data
-                                 length:offset
-                             bufferType:BUFFER_TYPE_PICDATA
-                             decodeUnit:decodeUnit];
+    ret = [renderer submitDecodeBuffer:data
+                                length:offset
+                            bufferType:BUFFER_TYPE_PICDATA
+                            decodeUnit:decodeUnit];
+    if (ret == DR_OK) {
+        RecordCaptureLatency(decodeUnit);
+    }
+    return ret;
 }
 
 int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int flags)

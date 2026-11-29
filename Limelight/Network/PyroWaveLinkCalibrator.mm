@@ -138,7 +138,8 @@ int wiredLinkMbps(NSString* host, unsigned short port)
     NSString* hostUuid = host.uuid;
     NSString* hostName = host.name;
     NSString* hostAddress = [Utils addressPortStringToAddress:host.activeAddress];
-    const unsigned short httpsPort = host.httpsPort;
+    // Fall back to the default GameStream HTTPS port so wired-link detection still has an endpoint
+    const unsigned short httpsPort = host.httpsPort ? host.httpsPort : 47984;
     auto cancelled = _cancelled;
     // As the stream: 1392-byte packets, 1024 over a VPN (Connection.m).
     const int packetSize = [Utils isActiveNetworkVPN] ? 1024 : 1392;

@@ -43,8 +43,10 @@
         stopped = YES;
         [calibrator cancel];
     }]];
-    [presenter presentViewController:progress animated:YES completion:nil];
     __weak UIAlertController* weakProgress = progress;
+    // Start only once the progress alert is on screen: a fast failure would otherwise try to dismiss
+    // it mid-presentation, UIKit ignores that, and the result would never be shown
+    [presenter presentViewController:progress animated:YES completion:^{
     [calibrator startWithFrameRate:fps bitrateKbps:bitrateKbps progress:^(NSString* message) {
         weakProgress.message = message;
     } completion:^(BOOL saved, NSString* message) {
@@ -62,6 +64,7 @@
         else {
             showResult();
         }
+    }];
     }];
 }
 

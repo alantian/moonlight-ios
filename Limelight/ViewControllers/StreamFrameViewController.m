@@ -10,6 +10,7 @@
 #import "MainFrameViewController.h"
 #import "VideoDecoderRenderer.h"
 #import "StreamManager.h"
+#import "HostRuntimeControl.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
 
@@ -49,6 +50,8 @@
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
+    HostRuntimeControl *_hostRuntime;
+    NSUInteger _toastGeneration;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
@@ -71,6 +74,9 @@
     [self returnToMainFrame];
 }
 - (void)controllerPlayPauseButtonPressed:(id)sender {
+    if ([self showStreamMenuIfSupported]) {
+        return;
+    }
     Log(LOG_I, @"Play/Pause button pressed -- backing out of stream");
     [self returnToMainFrame];
 }
@@ -251,6 +257,7 @@
         [_controllerSupport cleanup];
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         [_streamMan stopStream];
+        [_hostRuntime stop];
         if (_inactivityTimer != nil) {
             [_inactivityTimer invalidate];
             _inactivityTimer = nil;
@@ -287,7 +294,15 @@
     NSString* overlayText = [self->_streamMan getStatsOverlayText];
     
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self updateOverlayText:overlayText];
+        // Vibeshine host lines (hardware metrics, frame limiter) while the overlay is shown
+        [self->_hostRuntime pollHardwareMetricsIfDue];
+        NSString* hostText = [self->_hostRuntime hostStatsText];
+        if (overlayText != nil && hostText != nil) {
+            [self updateOverlayText:[NSString stringWithFormat:@"%@\n%@", overlayText, hostText]];
+        }
+        else {
+            [self updateOverlayText:overlayText];
+        }
     });
 }
 
@@ -357,6 +372,10 @@
         return;
     }
     
+    [self showToast:[warnings componentsJoinedByString:@"\n\n"] duration:10];
+}
+
+- (void)showToast:(NSString*)text duration:(NSTimeInterval)duration {
     if (_warningLabel == nil) {
         _warningLabel = [[UILabel alloc] init];
         [_warningLabel setUserInteractionEnabled:NO];
@@ -374,16 +393,18 @@
         [self.view addSubview:_warningLabel];
     }
     
-    _warningLabel.text = [warnings componentsJoinedByString:@"\n\n"];
+    _warningLabel.text = text;
     _warningLabel.hidden = NO;
     [self.view bringSubviewToFront:_warningLabel];
     [self layoutWarningLabel];
     
     UILabel* label = _warningLabel;
-    NSString* shownText = label.text;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        // Don't hide a newer warning that replaced this one
-        if ([label.text isEqualToString:shownText]) {
+    NSUInteger generation = ++_toastGeneration;
+    __weak StreamFrameViewController* weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(duration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        // Don't hide a newer toast that replaced this one
+        StreamFrameViewController* strongSelf = weakSelf;
+        if (strongSelf != nil && strongSelf->_toastGeneration == generation) {
             label.hidden = YES;
         }
     });
@@ -395,6 +416,7 @@
     
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
+    [_hostRuntime stop];
     
     [self.navigationController popToRootViewControllerAnimated:YES];
 }
@@ -446,9 +468,96 @@
 }
 
 - (void)edgeSwiped {
+#if !TARGET_OS_TV
+    if (_hostRuntime.runtimeBitrateSupported) {
+        // The recognizer fires for every movement; open the menu once per swipe
+        if (_exitSwipeRecognizer.state == UIGestureRecognizerStateBegan) {
+            [self showStreamMenuIfSupported];
+        }
+        return;
+    }
+#endif
     Log(LOG_I, @"User swiped to end stream");
     
     [self returnToMainFrame];
+}
+
+#pragma mark - Vibeshine in-stream menu (runtime bitrate)
+
+// Only when the host confirmed runtime bitrate (Vibeshine /api/abr/capabilities).
+// Returns NO otherwise so the caller keeps the stock behaviour (disconnect).
+- (BOOL)showStreamMenuIfSupported {
+    if (!_hostRuntime.runtimeBitrateSupported) {
+        return NO;
+    }
+    if (self.presentedViewController != nil) {
+        // Already showing a menu or an alert
+        return YES;
+    }
+    
+    UIAlertController* menu = [UIAlertController alertControllerWithTitle:self.streamConfig.appName
+                                                                  message:[NSString stringWithFormat:@"Bitrate: %@ Mbps", [StreamFrameViewController formatMbps:_hostRuntime.currentBitrateKbps]]
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Increase Bitrate" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self->_hostRuntime requestBitrateStep:1];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Decrease Bitrate" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self->_hostRuntime requestBitrateStep:-1];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Set Bitrate..." style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showBitratePresetMenu];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Disconnect" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+        Log(LOG_I, @"User disconnected from the stream menu");
+        [self returnToMainFrame];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentStreamMenu:menu];
+    return YES;
+}
+
+- (void)showBitratePresetMenu {
+    if (!_hostRuntime.runtimeBitrateSupported) {
+        return;
+    }
+    
+    UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Set Bitrate"
+                                                                  message:[NSString stringWithFormat:@"Current: %@ Mbps", [StreamFrameViewController formatMbps:_hostRuntime.currentBitrateKbps]]
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    int maxKbps = MAX(_hostRuntime.maxBitrateKbps, _hostRuntime.currentBitrateKbps);
+    for (NSNumber* mbps in @[@5, @10, @20, @30, @50, @80, @100, @150, @200, @300, @500, @800, @1000]) {
+        int kbps = mbps.intValue * 1000;
+        if (kbps > maxKbps) {
+            break;
+        }
+        NSString* title = [NSString stringWithFormat:@"%d Mbps%@", mbps.intValue,
+                           kbps == _hostRuntime.currentBitrateKbps ? @" (current)" : @""];
+        [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self->_hostRuntime requestBitrateKbps:kbps];
+        }]];
+    }
+    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentStreamMenu:menu];
+}
+
+- (void)presentStreamMenu:(UIAlertController*)menu {
+    // Required for action sheets on iPad: anchor at the left edge we swiped from
+    menu.popoverPresentationController.sourceView = self.view;
+    menu.popoverPresentationController.sourceRect = CGRectMake(0, self.view.bounds.size.height / 2, 1, 1);
+    [self presentViewController:menu animated:YES completion:nil];
+}
+
++ (NSString*)formatMbps:(int)kbps {
+    return (kbps % 1000) != 0 ? [NSString stringWithFormat:@"%.1f", kbps / 1000.0] : [NSString stringWithFormat:@"%d", kbps / 1000];
+}
+
+// Hardware keyboard Ctrl+Alt+Shift+Up/Down (StreamView); NO = not ours, send to the host
+- (BOOL)hostBitrateStepRequested:(int)direction {
+    if (!_hostRuntime.runtimeBitrateSupported) {
+        return NO;
+    }
+    [_hostRuntime requestBitrateStep:direction];
+    return YES;
 }
 
 - (void) connectionStarted {
@@ -465,6 +574,16 @@
         
         [self showLaunchWarnings:[self->_streamMan getLaunchWarnings]];
         
+        [self->_hostRuntime stop];
+        self->_hostRuntime = [[HostRuntimeControl alloc] initWithConfig:self.streamConfig];
+        __weak StreamFrameViewController* weakSelf = self;
+        self->_hostRuntime.toastHandler = ^(NSString* text) {
+            [weakSelf showToast:text duration:3];
+        };
+        // Probes Vibeshine runtime bitrate; until it answers (and on stock hosts) the
+        // stock exit gestures stay as they are
+        [self->_hostRuntime start];
+        
         if (self->_settings.statsOverlay) {
             self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
                                                                        target:self
@@ -475,6 +594,19 @@
     });
 }
 
+// The in-stream menu (runtime bitrate) may still be up when the stream ends; UIKit refuses to
+// present a second controller over it, so close it first or the error alert would be lost.
+- (void) presentAlertDismissingStreamMenu:(UIAlertController*)alert {
+    if (self.presentedViewController != nil) {
+        [self dismissViewControllerAnimated:NO completion:^{
+            [self presentViewController:alert animated:YES completion:nil];
+        }];
+    }
+    else {
+        [self presentViewController:alert animated:YES completion:nil];
+    }
+}
+
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
     
@@ -482,6 +614,8 @@
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
     
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self->_hostRuntime stop];
+        
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         
@@ -550,7 +684,7 @@
         [conTermAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:conTermAlert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:conTermAlert];
     });
 
     [_streamMan stopStream];
@@ -585,6 +719,14 @@
             LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
             message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
         }
+        // Vibeshine canary (7f767e0fe) rejects ANNOUNCE with RTSP 400 when the bitrate plus FEC
+        // overhead exceeds its pacing_max_bitrate_kbps. common-c reports only the status code,
+        // so this is a hint, not a diagnosis. GFE never gets it.
+        if (strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 400 &&
+            !self.streamConfig.isNvidiaServerSoftware) {
+            Log(LOG_W, @"RTSP handshake rejected with 400; on Vibeshine hosts this may mean the requested bitrate/FPS exceeds the host's video pacing limit");
+            message = [message stringByAppendingString:@"\n\nThe host refused the stream settings. This may be because the requested bitrate or frame rate (plus FEC overhead) exceeds the host's video pacing limit. If so, lowering the bitrate or frame rate may help."];
+        }
         if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
             message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
         }
@@ -596,7 +738,7 @@
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:alert];
     });
     
     [_streamMan stopStream];
@@ -616,7 +758,7 @@
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             [self returnToMainFrame];
         }]];
-        [self presentViewController:alert animated:YES completion:nil];
+        [self presentAlertDismissingStreamMenu:alert];
     });
 }
 

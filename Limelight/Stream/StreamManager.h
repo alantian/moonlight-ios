@@ -23,4 +23,7 @@
 // to be shown once the stream has started. Safe to call from any thread.
 - (NSArray<NSString*>*) getLaunchWarnings;
 
+// Host-provided text made safe to show as plain text (nil if overlong)
++ (NSString*) sanitizeClientWarningMessage:(NSString*)raw;
+
 @end

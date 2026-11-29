@@ -16,6 +16,7 @@ static const float REFRESH_CYCLE = 1.0f;
     UILabel* _appLabel;
     UIImageView* _appOverlay;
     UIImageView* _appImage;
+    BOOL _captionLabel; // _appLabel is a caption strip over the host's art
     NSCache* _artCache;
     id<AppCallback> _callback;
 }
@@ -159,11 +160,17 @@ static UIImage* noImage;
         _appOverlay.contentMode = UIViewContentModeScaleAspectFit;
     }
     
-    if (noAppImage) {
+    // Vibeshine remote-session controls always show their friendly label, as a
+    // caption strip when the host provides artwork for them
+    _captionLabel = !noAppImage && [_app hostControl] != HostControlNone;
+    if (noAppImage || _captionLabel) {
         _appLabel = [[UILabel alloc] init];
         [_appLabel setTextColor:[UIColor whiteColor]];
-        [_appLabel setText:_app.name];
-        [_appLabel setFont:[UIFont systemFontOfSize:24]];
+        [_appLabel setText:[_app displayName]];
+        [_appLabel setFont:[UIFont systemFontOfSize:_captionLabel ? 18 : 24]];
+        if (_captionLabel) {
+            [_appLabel setBackgroundColor:[UIColor colorWithWhite:0 alpha:0.6]];
+        }
         [_appLabel setBaselineAdjustment:UIBaselineAdjustmentAlignCenters];
         [_appLabel setTextAlignment:NSTextAlignmentCenter];
         [_appLabel setLineBreakMode:NSLineBreakByWordWrapping];
@@ -193,7 +200,15 @@ static UIImage* noImage;
     CGSize frameSize = _appImage.frame.size;
     CGPoint center = _appImage.center;
     
-    if (_appLabel != nil) {
+    if (_appLabel != nil && _captionLabel) {
+        CGFloat captionHeight = frameSize.height * 0.3;
+        [_appLabel setFrame:CGRectMake(0, frameSize.height - captionHeight, frameSize.width, captionHeight)];
+        if (_appOverlay != nil) {
+            _appOverlay.frame = CGRectMake(0, 0, frameSize.width / 2, frameSize.width / 2);
+            _appOverlay.center = CGPointMake(center.x, (frameSize.height - captionHeight) / 2);
+        }
+    }
+    else if (_appLabel != nil) {
         if (_appOverlay != nil) {
             _appOverlay.frame = CGRectMake(0, 0, frameSize.width / 3, frameSize.width / 3);
             _appOverlay.center = CGPointMake(frameSize.width / 2, padding + _appOverlay.frame.size.height / 2);

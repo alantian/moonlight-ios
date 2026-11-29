@@ -16,6 +16,7 @@
 #import "HttpResponse.h"
 #import "HttpRequest.h"
 #import "IdManager.h"
+#import "TemporaryApp.h"
 
 #include <Limelight.h>
 
@@ -223,10 +224,16 @@
     }
     
     [self resolveVirtualDisplayOptions:serverInfoResp];
+    _config.hostMetricsSupported = [[serverInfoResp getStringTag:@"HardwareMetricsVersion"] intValue] == 1;
+    _config.isNvidiaServerSoftware = [serverState containsString:@"MJOLNIR"];
+    _config.frameLimiterDescription = [serverInfoResp frameLimiterDescription];
     
     // resumeApp and launchApp handle calling launchFailed
     NSString* sessionUrl;
-    if ([serverState hasSuffix:@"_SERVER_BUSY"]) {
+    // Vibeshine dispatches its remote-session controls (Remote Monitor/Input,
+    // Resume, the running-game copy) only from /launch; /resume would just
+    // reattach to the running game.
+    if ([serverState hasSuffix:@"_SERVER_BUSY"] && _config.hostControl == HostControlNone) {
         // App already running, resume it
         if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
             return;
@@ -278,6 +285,10 @@
     }
     
     *sessionUrl = [launchResp getStringTag:@"sessionUrl0"];
+    if (_config.hostControl == HostControlRemoteInput) {
+        // Vibeshine Remote Input streams a black picture; make that expected
+        [self addLaunchWarning:@"Input only: your keyboard, mouse and controllers drive the host. No video is streamed."];
+    }
     [self handleClientWarningInResponse:launchResp];
     return TRUE;
 }
@@ -299,6 +310,12 @@
     *sessionUrl = [resumeResp getStringTag:@"sessionUrl0"];
     [self handleClientWarningInResponse:resumeResp];
     return TRUE;
+}
+
+static int compareLatency(const void* a, const void* b)
+{
+    const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y;
 }
 
 - (NSString*) getStatsOverlayText {
@@ -337,8 +354,23 @@
         packetLossString = [NSString stringWithFormat:@"\nPyroWave frames with missing packets: %d/%d",
                             stats.pyroWavePartialFrames, stats.receivedFrames];
     }
+    // Vibeshine capture timing: shown only when this connection negotiated it.
+    NSString* captureLatencyString = @"";
+    if (LiIsCaptureTimingEnabled()) {
+        const int count = stats.captureLatencySamples;
+        if (count > 0) {
+            qsort(stats.captureLatencyUs, count, sizeof(stats.captureLatencyUs[0]), compareLatency);
+            captureLatencyString = [NSString stringWithFormat:@"\nEnd-to-end latency (estimate): %.1f / %.1f ms (capture to display submit, median / p95, clock ±%.1f ms)",
+                                    stats.captureLatencyUs[(count - 1) / 2] / 1000.f,
+                                    stats.captureLatencyUs[(count * 95 + 99) / 100 - 1] / 1000.f,
+                                    stats.captureClockUncertaintyUs / 1000.f];
+        }
+        else {
+            captureLatencyString = @"\nEnd-to-end latency (estimate): unavailable";
+        }
+    }
     float interval = stats.endTime - stats.startTime;
-    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@",
+    return [NSString stringWithFormat:@"Video stream: %dx%d %.2f FPS (Codec: %@)\nFrames dropped by your network connection: %.2f%%%@\nAverage network latency: %@%@%@",
             _config.width,
             _config.height,
             stats.totalFrames / interval,
@@ -346,7 +378,8 @@
             stats.networkDroppedFrames / interval,
             packetLossString,
             latencyString,
-            hostProcessingString];
+            hostProcessingString,
+            captureLatencyString];
 }
 
 @end
