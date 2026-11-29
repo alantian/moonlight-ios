@@ -193,6 +193,8 @@
     // Populate the config's version fields from serverinfo
     _config.appVersion = appversion;
     _config.gfeVersion = gfeVersion;
+    // GFE uses the Mjolnir codename in its state values (as ServerInfoResponse populateHost)
+    _config.isNvidiaServerSoftware = [[serverInfoResp getStringTag:TAG_STATE] containsString:@"MJOLNIR"];
 
     NSString* codecSupport = [serverInfoResp getStringTag:@"ServerCodecModeSupport"];
     if (codecSupport != nil) {
