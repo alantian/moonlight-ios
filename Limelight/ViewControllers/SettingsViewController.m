@@ -243,12 +243,15 @@ BOOL isCustomResolution(CGSize res) {
             [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 1];
             break;
             
+        // AV1 / HEVC sit at fixed positions only if this device kept their segments; otherwise
+        // (e.g. a preference restored from a device with AV1 decode) that position now holds
+        // PyroWave, which must never be selected implicitly -> fall back to Auto as upstream does.
         case CODEC_PREF_AV1:
-            [self.codecSelector setSelectedSegmentIndex:2];
+            [self.codecSelector setSelectedSegmentIndex:2 < self.codecSelector.numberOfSegments - 2 ? 2 : self.codecSelector.numberOfSegments - 1];
             break;
             
         case CODEC_PREF_HEVC:
-            [self.codecSelector setSelectedSegmentIndex:1];
+            [self.codecSelector setSelectedSegmentIndex:1 < self.codecSelector.numberOfSegments - 2 ? 1 : self.codecSelector.numberOfSegments - 1];
             break;
             
         case CODEC_PREF_H264:

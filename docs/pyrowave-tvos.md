@@ -20,3 +20,5 @@ The **Moonlight TV** target supports PyroWave in 8-bit SDR with 4:2:0 chroma. Us
 | **Statistics Overlay** | Shows the active codec and counts frames that arrived with missing packets. A partially received PyroWave frame can still display, so this count can rise while the whole-frame drop rate stays at zero. |
 
 Use wired Ethernet for higher bitrates. On wired Apple TV connections, Moonlight advertises the receiver's Ethernet limit to hosts that support PyroWave sender pacing. If fine text shimmers and the overlay shows missing packets, lower **PyroWave Bitrate** and reconnect to compare the same scene.
+
+**Downgrading:** if you install an older build without PyroWave on Apple TV while the Video Codec setting is PyroWave, streams fail until you pick another codec in Settings (the old build does not know that value).

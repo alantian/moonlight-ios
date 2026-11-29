@@ -84,7 +84,12 @@ else
 fi
 test -f "$framework_source/Info.plist"
 if [[ "$framework_source" != "$framework" ]]; then
-    ditto "$framework_source" "$framework"
+    # copy next to the target and move it into place, so an interrupted copy is never mistaken
+    # for a complete cached framework (the cache check above only looks for Info.plist)
+    rm -rf "$framework.tmp.$$"
+    ditto "$framework_source" "$framework.tmp.$$"
+    rm -rf "$framework"
+    mv "$framework.tmp.$$" "$framework"
 fi
 
 # Link the static MoltenVK slice directly (OTHER_LDFLAGS), so Xcode doesn't need the
