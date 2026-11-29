@@ -85,6 +85,10 @@ Settings and paired PCs are kept across refreshes and updates.
   - Sleep, metrics and the session-tile idea from
     [ScaryFr92/penumbra-ios](https://github.com/ScaryFr92/penumbra-ios); the rest ported from our Android and
     PC forks.
+- Controller rumble intensity (0–200 %) and a "Haptic" rumble feel (default: rumble exactly as the host sends
+  it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
+  with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
+  in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*).
 
 *In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
