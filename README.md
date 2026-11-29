@@ -51,12 +51,16 @@ Settings and paired PCs are kept across refreshes and updates.
   MoltenVK); the codec, framing parser and link policy come from the shared
   [alantian/moonlight-pyrowave](https://github.com/alantian/moonlight-pyrowave) stack (submodule, same commit
   family as the Qt client) and are built offline by an Xcode build phase. Follows a host-side resolution cap
-  (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. See
+  (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. Warns
+  "Severe packet loss detected" when unrecovered packet loss makes the picture shimmer (packet-loss warning from
+  [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt), same thresholds and wording as the Qt client). See
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
 - **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
   at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
   hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own.
+- **[PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md)**: settings, link calibration, overlay and troubleshooting, shared by the
+  iOS/tvOS, PC and Android forks.
 - **Vibeshine canary client items:** an RTSP 400 during the handshake on a non-GFE host adds a hint that the
   host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
   stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts
