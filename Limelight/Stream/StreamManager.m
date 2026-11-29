@@ -312,12 +312,6 @@
     return TRUE;
 }
 
-static int compareLatency(const void* a, const void* b)
-{
-    const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
-    return x < y ? -1 : x > y;
-}
-
 - (NSString*) getStatsOverlayText {
     video_stats_t stats;
     
@@ -354,23 +348,20 @@ static int compareLatency(const void* a, const void* b)
         packetLossString = [NSString stringWithFormat:@"\nPyroWave frames with missing packets: %d/%d",
                             stats.pyroWavePartialFrames, stats.receivedFrames];
     }
-    // Vibeshine capture timing: shown only when this connection negotiated it.
+    // Vibeshine capture timing: shown only when this connection negotiated it. Same label and
+    // rules as Moonlight Qt (median / p95 / bound over 5 s, bound rounded up to 0.1 ms); iOS
+    // measures to the display-layer submission, not to the actual present.
     NSString* captureLatencyString = @"";
     if (LiIsCaptureTimingEnabled()) {
-        const int count = stats.captureLatencySamples;
-        // As Nonary moonlight-qt b7557cb8: samples from an older clock generation are retired
-        // once the current bound has moved on, and the bound is rounded up so it never understates
-        LI_CAPTURE_CLOCK_ESTIMATE clock;
-        if (count > 0 && LiGetCaptureClockEstimate(0, &clock) && clock.generation == stats.captureClockGeneration) {
-            qsort(stats.captureLatencyUs, count, sizeof(stats.captureLatencyUs[0]), compareLatency);
-            const uint32_t boundUs = stats.captureClockUncertaintyUs;
-            captureLatencyString = [NSString stringWithFormat:@"\nEnd-to-end latency (estimate): %.1f / %.1f ms (capture to display submit, median / p95, clock ±%.1f ms)",
-                                    stats.captureLatencyUs[(count - 1) / 2] / 1000.f,
-                                    stats.captureLatencyUs[(count * 95 + 99) / 100 - 1] / 1000.f,
+        capture_latency_t capture;
+        if ([_connection getCaptureLatency:&capture]) {
+            const uint64_t boundUs = capture.uncertaintyUs;
+            captureLatencyString = [NSString stringWithFormat:@"\nGlass to Glass Latency (estimate): %.1f / %.1f / ±%.1f ms (to display submit)",
+                                    capture.medianUs / 1000.0, capture.p95Us / 1000.0,
                                     (boundUs / 100 + (boundUs % 100 != 0)) / 10.0];
         }
         else {
-            captureLatencyString = @"\nEnd-to-end latency (estimate): unavailable";
+            captureLatencyString = @"\nGlass to Glass Latency (estimate): unavailable";
         }
     }
     float interval = stats.endTime - stats.startTime;
