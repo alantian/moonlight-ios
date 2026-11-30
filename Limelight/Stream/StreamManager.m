@@ -269,7 +269,13 @@
                 [self addLaunchWarning:@"PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder. Using 4:2:0."];
             }
             if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+                // wanted has 10-bit only with HDR on and an HDR10 display, so this is no
+                // per-launch noise for SDR users. Same text as our Android and Qt clients;
+                // shown once per stream, not again for each reconnect.
                 Log(LOG_W, @"PyroWave HDR (10-bit) unavailable with this device's PyroWave decoder; using 8-bit");
+                if (!_config.isReconnect) {
+                    [self addLaunchWarning:@"This device can't decode 10-bit PyroWave, so PyroWave streams will be SDR."];
+                }
             }
             int stockFormats = _config.supportedVideoFormats & ~VIDEO_FORMAT_MASK_PYROWAVE;
             if (!((wanted & decodable) & VIDEO_FORMAT_MASK_10BIT)) {
