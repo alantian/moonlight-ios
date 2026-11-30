@@ -54,6 +54,8 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     // Bumped to cancel a pending Haptic boost-end replay, per controller (0-15 on the wire)
     uint32_t _rumbleBoostGeneration[16];
     BOOL _rumbleStopped;
+    // Auto-reconnect: the new session has not been sent our controllers' state yet
+    BOOL _replayStateOnConnect;
 }
 
 // UPDATE_BUTTON_FLAG(controller, flag, pressed)
@@ -1360,13 +1362,28 @@ static uint64_t rumbleNowMs(void)
         // Report the controller arrival to the host if we haven't done so yet
         [self reportControllerArrival:controller];
     }
+
+    if (_replayStateOnConnect) {
+        _replayStateOnConnect = NO;
+        // After a reconnect the new session also gets the current state right after the
+        // arrivals, as on Qt and Android (sticks or triggers held through the outage would
+        // otherwise only reach the host on their next change).
+        for (Controller* controller in [_controllers allValues]) {
+            [self updateFinished:controller];
+        }
+    }
 }
 
 // The stream stopped and a new one will start (auto-reconnect): the new session must
 // get the controller arrivals again
 -(void) connectionLost
 {
+    _replayStateOnConnect = YES;
     for (Controller* controller in [_controllers allValues]) {
+        // Rumble the dead session started can't be stopped by the host any more
+        [self rumble:controller.playerIndex lowFreqMotor:0 highFreqMotor:0];
+        [self rumbleTriggers:controller.playerIndex leftTrigger:0 rightTrigger:0];
+
         controller.reportedArrival = NO;
         // The arrival starts a new battery timer; stop this one and make the new
         // session get the battery state again
