@@ -20,6 +20,7 @@
 #include <arpa/inet.h>
 #include <Limelight.h>
 #include <stdatomic.h>
+#include <time.h>
 
 #if TARGET_OS_TV
 #import <AVFoundation/AVDisplayCriteria.h>
@@ -133,7 +134,7 @@ static const CFTimeInterval kBackgroundResumeSeconds = 60;
     BOOL _reconnectWhenActive;   // stopped for the background; reconnect when active
     int _reconnectAttempt;
     CFAbsoluteTime _reconnectStartTime;
-    CFAbsoluteTime _backgroundTime;  // when the app last entered the background
+    uint64_t _backgroundTimeNs;  // monotonic, including sleep: when the app last entered the background
     NSString *_reconnectTitle;
     NSTimer *_reconnectTimer;
     int _reconnectSecondsLeft;
@@ -585,10 +586,25 @@ static BOOL s_streamActive = NO;
     }
     
     if (_reconnectWhenActive && !_closing) {
-        CFTimeInterval away = CFAbsoluteTimeGetCurrent() - _backgroundTime;
+        // CLOCK_MONOTONIC_RAW keeps counting while the device sleeps (unlike
+        // CACurrentMediaTime) and ignores wall clock changes
+        double away = (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - _backgroundTimeNs) / 1e9;
         if (away > kBackgroundResumeSeconds) {
             Log(LOG_I, @"Active again after %.0f s in the background: not resuming", away);
-            [self returnToMainFrame];
+            _reconnectWhenActive = NO;
+            _reconnecting = NO;
+            [self hideReconnectCancelButton];
+            [_spinner stopAnimating];
+            _stageLabel.hidden = YES;
+            // Say why, briefly, then go back to the app list (sooner if the user leaves)
+            [self showToast:@"Stream ended after 60 s in the background. The game is still running on the host." duration:3];
+            __weak StreamFrameViewController* weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                StreamFrameViewController* strongSelf = weakSelf;
+                if (strongSelf != nil && !strongSelf->_closing) {
+                    [strongSelf returnToMainFrame];
+                }
+            });
             return;
         }
         Log(LOG_I, @"Active again: reconnecting to the host");
@@ -600,7 +616,7 @@ static BOOL s_streamActive = NO;
 
 // This fires when the home button is pressed
 - (void)applicationDidEnterBackground:(UIApplication *)application {
-    _backgroundTime = CFAbsoluteTimeGetCurrent();
+    _backgroundTimeNs = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
@@ -890,12 +906,17 @@ static BOOL isTransportFailure(int errorCode)
 // support is only known once the stream runs. When it is confirmed, say once per stream
 // view that the same gesture now opens the menu, unless another toast is showing.
 - (void)showStreamMenuHint {
-    if (_streamMenuHintShown || (_warningLabel != nil && !_warningLabel.hidden)) {
+    // Once per stream view: never again after a reconnect, even if a toast hid it
+    if (_streamMenuHintShown) {
         return;
     }
     _streamMenuHintShown = YES;
+    if (_warningLabel != nil && !_warningLabel.hidden) {
+        return;
+    }
 #if TARGET_OS_TV
-    [self showToast:@"Tip: Press Play/Pause on the Apple TV Remote to open the stream menu" duration:4];
+    // "Tap" as in the stock stream-start tip
+    [self showToast:@"Tip: Tap the Play/Pause button on the Apple TV Remote to open the stream menu" duration:4];
 #else
     [self showToast:@"Tip: Swipe from the left edge to open the stream menu" duration:4];
 #endif
