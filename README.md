@@ -68,6 +68,9 @@ Settings and paired PCs are kept across refreshes and updates.
   host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
   stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts
   see the stock messages and overlay. ([how to use](adds-doc.md#statistics-overlay-additions))
+- **RTSP 503 launch error** (from [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)): when the host answers the
+  RTSP handshake with 503, the error says the host could not start the stream and to check its streaming logs,
+  instead of a misleading firewall/port hint. Stock hosts never send 503 there.
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
   Apple TV); the virtual display options are sent only to hosts that support them, the others are ignored by
   hosts that do not know them:
