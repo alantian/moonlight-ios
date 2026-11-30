@@ -12,7 +12,7 @@
 			<key>Title</key>
 			<string>Basic Configuration</string>
 			<key>FooterText</key>
-			<string>Bitrate is used by every codec. Values above 500 Mbps apply only while PyroWave is the Preferred Codec (other codecs use at most 500 Mbps). PyroWave needs at least 200 Mbps; below that the picture loses detail (Moonlight warns when the stream starts). After you change Preferred Codec to PyroWave, Moonlight raises Bitrate to at least 200 Mbps; after you change it back, Moonlight resets Bitrate to the default for the resolution and frame rate. This happens the next time Moonlight opens or starts a stream; you can change Bitrate again afterwards.</string>
+			<string>Bitrate is used by every codec. H.264, HEVC and AV1 go up to 2000 Mbps, the most Sunshine and Vibeshine hosts can encode; the entries marked (PyroWave) apply only while PyroWave is the Preferred Codec (other codecs use at most 2000 Mbps). The host may apply less than you choose. PyroWave needs at least 200 Mbps; below that the picture loses detail (Moonlight warns when the stream starts). After you change Preferred Codec to PyroWave, Moonlight raises Bitrate to at least 200 Mbps; after you change it back, Moonlight resets Bitrate to the default for the resolution and frame rate. This happens the next time Moonlight opens or starts a stream; you can change Bitrate again afterwards.</string>
 		</dict>
 		<dict>
 			<key>Type</key>
@@ -88,15 +88,15 @@
 				<string>400 Mbps</string>
 				<string>450 Mbps</string>
 				<string>500 Mbps</string>
-				<string>600 Mbps (PyroWave)</string>
-				<string>700 Mbps (PyroWave)</string>
-				<string>800 Mbps (PyroWave)</string>
-				<string>900 Mbps (PyroWave)</string>
-				<string>1000 Mbps (PyroWave)</string>
-				<string>1250 Mbps (PyroWave)</string>
-				<string>1500 Mbps (PyroWave)</string>
-				<string>1750 Mbps (PyroWave)</string>
-				<string>2000 Mbps (PyroWave)</string>
+				<string>600 Mbps</string>
+				<string>700 Mbps</string>
+				<string>800 Mbps</string>
+				<string>900 Mbps</string>
+				<string>1000 Mbps</string>
+				<string>1250 Mbps</string>
+				<string>1500 Mbps</string>
+				<string>1750 Mbps</string>
+				<string>2000 Mbps</string>
 				<string>2500 Mbps (PyroWave)</string>
 				<string>3000 Mbps (PyroWave)</string>
 			</array>

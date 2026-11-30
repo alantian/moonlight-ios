@@ -82,11 +82,22 @@ static const int bitrateTable[] = {
     400000,
     450000,
     500000,
+    // No client-side cap (owner decision 10): up to 2000 Mbps, the most a Sunshine/Vibeshine
+    // host can encode (STOCK_BITRATE_MAX_KBPS). Same entries as the tvOS Bitrate list.
+    600000,
+    700000,
+    800000,
+    900000,
+    1000000,
+    1250000,
+    1500000,
+    1750000,
+    2000000,
 };
 
 // PyroWave (Vibeshine extension) is an intra-only codec that needs far more bandwidth
 // than H.264/HEVC/AV1. It uses the same bitrate setting; while it is chosen the slider
-// widens to 5-3000 Mbps (as Moonlight Qt's). The tvOS Settings.bundle list has the
+// goes from 5 to 3000 Mbps (as Moonlight Qt's). The tvOS Settings.bundle list has the
 // same values above 500 Mbps.
 static const int pyroWaveBitrateTable[] = {
     5000,
@@ -454,7 +465,7 @@ BOOL isCustomResolution(CGSize res) {
     }
     _pyroWaveWasChosen = pyroWave;
     
-    // PyroWave widens the bitrate slider to 5-3000 Mbps; other codecs keep the stock range
+    // PyroWave's slider is 5-3000 Mbps; other codecs' 0.5-2000 Mbps
     [self configureBitrateSlider];
     [self updatePyroWaveSettingsState];
 }

@@ -816,7 +816,8 @@ static NSMutableSet* hostList;
         _streamConfig.pyroWavePaceMbps = [PyroWaveLinkCalibrator calibratedPaceMbpsForHost:app.host.uuid];
     }
     else {
-        // Bitrates above the stock maximum are only offered while PyroWave is chosen
+        // Stock codecs go up to 2000 Mbps: above that the host's bps conversion overflows
+        // (tvOS lists 2500/3000 Mbps for PyroWave; such a value is capped here)
         _streamConfig.bitRate = MIN(_streamConfig.bitRate, STOCK_BITRATE_MAX_KBPS);
     }
     // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)

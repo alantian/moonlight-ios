@@ -22,10 +22,11 @@
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
 
-// One video bitrate setting for every codec. While PyroWave is chosen it may go up to
-// 3000 Mbps (as Moonlight Qt's slider); PyroWave wants at least 200 Mbps, so lower values warn.
-// The stock codecs keep the stock 500 Mbps maximum.
-#define STOCK_BITRATE_MAX_KBPS          500000
+// One video bitrate setting for every codec, with no client-side cap beyond what hosts can
+// encode (same ranges as our Qt and Android clients): H.264/HEVC/AV1 up to 2000 Mbps, because
+// Sunshine/Vibeshine convert their bitrate to bps in an int, which overflows above ~2147 Mbps;
+// PyroWave 5-3000 Mbps. PyroWave wants at least 200 Mbps, so lower values warn.
+#define STOCK_BITRATE_MAX_KBPS          2000000
 #define PYROWAVE_BITRATE_MIN_KBPS       5000
 #define PYROWAVE_BITRATE_MAX_KBPS       3000000
 #define PYROWAVE_BITRATE_WARN_KBPS      200000
