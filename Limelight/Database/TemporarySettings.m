@@ -182,9 +182,14 @@
             return;
         }
         
-        // Unset meant the old default of 150 Mbps
+        // Unset or 150 Mbps was the old default, not a choice: it becomes the 200 Mbps PyroWave
+        // needs, so those users don't get the low-bitrate warning on every launch. Any other
+        // value was chosen and is kept.
         id stored = [defaults objectForKey:legacyKey];
         NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
+        if (legacy == 150000) {
+            legacy = PYROWAVE_BITRATE_WARN_KBPS;
+        }
 #if TARGET_OS_TV
         BOOL pyroWaveChosen = [defaults integerForKey:@"preferredCodec"] == CODEC_PREF_PYROWAVE;
 #else
