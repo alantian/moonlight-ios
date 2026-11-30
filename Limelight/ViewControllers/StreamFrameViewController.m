@@ -922,7 +922,7 @@ static BOOL isTransportFailure(int errorCode)
                                                                   message:[NSString stringWithFormat:@"Current: %@ Mbps", [StreamFrameViewController formatMbps:_hostRuntime.currentBitrateKbps]]
                                                            preferredStyle:UIAlertControllerStyleActionSheet];
     int maxKbps = MAX(_hostRuntime.maxBitrateKbps, _hostRuntime.currentBitrateKbps);
-    for (NSNumber* mbps in @[@5, @10, @20, @30, @50, @80, @100, @150, @200, @300, @500, @800, @1000]) {
+    for (NSNumber* mbps in @[@5, @10, @20, @30, @50, @80, @100, @150, @200, @300, @500, @800, @1000, @1500, @2000]) {
         int kbps = mbps.intValue * 1000;
         if (kbps > maxKbps) {
             break;
