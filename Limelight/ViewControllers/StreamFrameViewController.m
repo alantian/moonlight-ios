@@ -668,8 +668,11 @@ static BOOL isTransportFailure(int errorCode)
 - (void)stopStreamThen:(dispatch_block_t)next {
     [_callbackGate close];
     StreamManager* streamMan = _streamMan;
+    ControllerSupport* controllerSupport = _controllerSupport;
     [streamMan stopStreamWithCompletion:^{
         [streamMan removeRendererFromView];
+        // No more callbacks of the stopped connection: end the rumble it started
+        [controllerSupport connectionStopped];
         if (next != nil) {
             next();
         }

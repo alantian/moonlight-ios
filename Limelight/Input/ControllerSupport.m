@@ -54,8 +54,11 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     // Bumped to cancel a pending Haptic boost-end replay, per controller (0-15 on the wire)
     uint32_t _rumbleBoostGeneration[16];
     BOOL _rumbleStopped;
-    // Auto-reconnect: the new session has not been sent our controllers' state yet
-    BOOL _replayStateOnConnect;
+    // Auto-reconnect: set from connectionLost until connectionEstablished (guarded by
+    // _controllerStreamLock). No arrival is sent meanwhile: one sent to the old connection while
+    // it is still being stopped would mark the controller reported and the new session would get
+    // its state without an arrival (a generic pad on the host). State waits for the arrival.
+    BOOL _arrivalsPending;
 }
 
 // UPDATE_BUTTON_FLAG(controller, flag, pressed)
@@ -576,6 +579,10 @@ static uint64_t rumbleNowMs(void)
     // Only report arrival once
     if (limeController.reportedArrival) {
         return YES;
+    }
+    if (_arrivalsPending) {
+        // Between two sessions of an auto-reconnect: connectionEstablished reports it
+        return NO;
     }
     
     uint8_t type = LI_CTYPE_UNKNOWN;
@@ -1258,7 +1265,9 @@ static uint64_t rumbleNowMs(void)
             [self registerControllerCallbacks:controller];
             
             // Report the controller arrival to the host if we're connected
+            [self->_controllerStreamLock lock];
             [self reportControllerArrival:limeController];
+            [self->_controllerStreamLock unlock];
             
             // Re-evaluate the on-screen control mode
             [self updateAutoOnScreenControlMode];
@@ -1358,13 +1367,18 @@ static uint64_t rumbleNowMs(void)
 
 -(void) connectionEstablished
 {
+    // Under the lock, so an input update on another thread can't send a second arrival (and
+    // start a second battery timer) for the same controller meanwhile
+    [_controllerStreamLock lock];
+    BOOL reconnected = _arrivalsPending;
+    _arrivalsPending = NO;
     for (Controller* controller in [_controllers allValues]) {
         // Report the controller arrival to the host if we haven't done so yet
         [self reportControllerArrival:controller];
     }
+    [_controllerStreamLock unlock];
 
-    if (_replayStateOnConnect) {
-        _replayStateOnConnect = NO;
+    if (reconnected) {
         // After a reconnect the new session also gets the current state right after the
         // arrivals, as on Qt and Android (sticks or triggers held through the outage would
         // otherwise only reach the host on their next change).
@@ -1374,23 +1388,34 @@ static uint64_t rumbleNowMs(void)
     }
 }
 
-// The stream stopped and a new one will start (auto-reconnect): the new session must
-// get the controller arrivals again
+// The stream stops and a new one will start (auto-reconnect, or backgrounding with
+// auto-reconnect): the new session must get the controller arrivals again
 -(void) connectionLost
 {
-    _replayStateOnConnect = YES;
+    [_controllerStreamLock lock];
+    _arrivalsPending = YES;
     for (Controller* controller in [_controllers allValues]) {
-        // Rumble the dead session started can't be stopped by the host any more
-        [self rumble:controller.playerIndex lowFreqMotor:0 highFreqMotor:0];
-        [self rumbleTriggers:controller.playerIndex leftTrigger:0 rightTrigger:0];
-
         controller.reportedArrival = NO;
+    }
+    [_controllerStreamLock unlock];
+
+    for (Controller* controller in [_controllers allValues]) {
         // The arrival starts a new battery timer; stop this one and make the new
         // session get the battery state again
         [self cleanupControllerBattery:controller];
         controller.batteryTimer = nil;
         controller.lastBatteryState = GCDeviceBatteryStateUnknown;
         controller.lastBatteryLevel = -1;
+    }
+}
+
+// The old connection has fully stopped (no more of its rumble callbacks): rumble it started
+// can't be stopped by the host any more, so stop it here
+-(void) connectionStopped
+{
+    for (Controller* controller in [_controllers allValues]) {
+        [self rumble:controller.playerIndex lowFreqMotor:0 highFreqMotor:0];
+        [self rumbleTriggers:controller.playerIndex leftTrigger:0 rightTrigger:0];
     }
 }
 
