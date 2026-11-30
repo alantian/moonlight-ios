@@ -47,8 +47,10 @@ Settings and paired PCs are kept across refreshes and updates.
 - **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV, iPhone and iPad — Apple TV
   support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) and extended to
   iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
-  the in-app settings), with its own bitrate (100–800 Mbps) and an optional "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise the normal codec and bitrate
-  are used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
+  the in-app settings), using the one *Bitrate* setting, which goes up to 3000 Mbps while PyroWave is chosen (choosing PyroWave raises it
+  to at least 200 Mbps, leaving it resets the default; Settings and stream start warn below 200 Mbps), and an optional
+  "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise a normal codec at the
+  stock default bitrate is used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec, framing parser and link policy come from the shared
   [alantian/moonlight-pyrowave](https://github.com/alantian/moonlight-pyrowave) stack (submodule, same commit
   family as the Qt client) and are built offline by an Xcode build phase. Follows a host-side resolution cap
@@ -58,7 +60,7 @@ Settings and paired PCs are kept across refreshes and updates.
   [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md). ([how to use](adds-doc.md#pyrowave))
 - **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
-  at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
+  at your bitrate (200 Mbps while another codec is chosen) and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
   hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own. ([how to use](adds-doc.md#pyrowave-link-calibration))
 - **[PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md)**: settings, link calibration, overlay and troubleshooting, shared by the
   iOS/tvOS, PC and Android forks.
@@ -69,7 +71,7 @@ Settings and paired PCs are kept across refreshes and updates.
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
   Apple TV); the virtual display options are sent only to hosts that support them, the others are ignored by
   hosts that do not know them:
-  - *Use a Virtual Display on the Host* (Automatic / Always / Never) and *Host Display Scale*, sent only when the host
+  - *Use a Virtual Display on the Host* (Automatic / Always / Never) and *Host Display Scale* (50–300% in 25% steps), sent only when the host
     reports virtual display support; app long-press offers *Launch in Virtual Display* / *Launch on Primary
     Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)). ([how to use](adds-doc.md#virtual-display-and-host-display-scale))
   - *Client Name* reported to the host (iPhone/iPad setting; defaults to the device name). ([how to use](adds-doc.md#client-name))
@@ -97,7 +99,7 @@ Settings and paired PCs are kept across refreshes and updates.
   it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
-- **Reconnect Automatically** (on by default, any host): after a dropped connection the running game is resumed
+- **Reconnect Automatically** (in *Vibeshine Host Options*; on by default, any host): after a dropped connection the running game is resumed
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
   also after returning to Moonlight from the background (from
   [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)). ([how to use](adds-doc.md#reconnect-automatically))
