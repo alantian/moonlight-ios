@@ -217,6 +217,11 @@ instead:
 On every other host these gestures disconnect at once, as in stock Moonlight. On Apple TV, a double press of the
 **Menu** (Back) button always disconnects.
 
+While the stream is starting, the tip at the bottom still names the stock action (disconnect): Moonlight only
+learns whether the host supports live bitrate changes once the stream runs. When the host confirms it, a note
+"Tip: Swipe from the left edge to open the stream menu" (Apple TV: "Tip: Press Play/Pause on the Apple TV Remote
+to open the stream menu") appears once. Until then the gesture disconnects.
+
 The menu title is the app name, with the current bitrate below it. Its entries:
 
 | Entry | What it does |
@@ -278,7 +283,9 @@ action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
 ## Reconnect automatically
 
 When the connection drops, Moonlight reconnects to the running game by itself. It also resumes the game when
-you come back to Moonlight after leaving the app. This works with any host and is on by default.
+you come back to Moonlight within 60 seconds after leaving the app (iPhone and iPad: the Home gesture or another
+app; Apple TV: the TV/Home button). After a longer time away Moonlight returns to the app list; the game keeps
+running on the host, so tap it there to resume. This works with any host and is on by default.
 
 - **iPhone and iPad:** Moonlight's settings, **Vibeshine Host Options → Reconnect Automatically**: **Yes** or
   **No**.
@@ -351,7 +358,8 @@ link has to be opened by another app. Links work with any host.
 - If the name matches more than one paired PC, use the PC's UUID in the link.
 - A link is refused while a stream is running.
 
-If something is wrong, Moonlight shows **Cannot Open Link** with the reason.
+If something is wrong, Moonlight shows **Cannot Open Link** with the reason. A PC name with spaces gives
+"This link's host can't be used..."; write the PC's UUID or address in the link instead.
 
 ## Debug logging and log export
 
