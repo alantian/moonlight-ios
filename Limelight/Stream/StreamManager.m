@@ -265,13 +265,16 @@
             const int wanted = _config.pyroWaveVideoFormats | VIDEO_FORMAT_PYROWAVE;
             // Warn only for the PyroWave-specific 4:4:4 setting; the general HDR setting is often on
             // for HEVC and would otherwise warn on every PyroWave launch on MoltenVK-only devices.
-            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
+            if (((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) &&
+                !_config.isReconnect) {
                 [self addLaunchWarning:@"PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder. Using 4:2:0."];
             }
-            if ((wanted & ~decodable) & (VIDEO_FORMAT_PYROWAVE_HDR10 | VIDEO_FORMAT_PYROWAVE_HDR10_444)) {
-                // wanted has 10-bit only with HDR on and an HDR10 display, so this is no
-                // per-launch noise for SDR users. Same text as our Android and Qt clients;
-                // shown once per stream, not again for each reconnect.
+            // Only when no 10-bit PyroWave format is left: if just 10-bit 4:4:4 is missing,
+            // common-c still streams 10-bit 4:2:0 HDR. wanted has 10-bit only with HDR on and
+            // an HDR10 display, so this is no per-launch noise for SDR users.
+            if ((wanted & VIDEO_FORMAT_MASK_10BIT) && !((wanted & decodable) & VIDEO_FORMAT_MASK_10BIT)) {
+                // Same text as our Android and Qt clients; shown once per stream, not again
+                // for each reconnect.
                 Log(LOG_W, @"PyroWave HDR (10-bit) unavailable with this device's PyroWave decoder; using 8-bit");
                 if (!_config.isReconnect) {
                     [self addLaunchWarning:@"This device can't decode 10-bit PyroWave, so PyroWave streams will be SDR."];
