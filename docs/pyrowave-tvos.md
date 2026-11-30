@@ -13,7 +13,7 @@ The **Moonlight TV** target supports PyroWave. The native Metal decoder (A12 or 
 
 1. Install `Moonlight-tvOS.ipa` from this fork's [releases](https://github.com/alantian/moonlight-ios/releases), or build the **Moonlight TV** target (the target's *Prepare PyroWave* build phase builds the codec from the `ThirdParty/moonlight-pyrowave` submodule and fetches the sha-pinned MoltenVK into `Build/PyroWave`; clone with `--recursive`).
 2. On Apple TV, open **Settings → Apps → Moonlight → Preferred Codec** and select **PyroWave**. If you renamed the build, use its installed app name in Settings.
-3. Choose a **Bitrate** of 200 Mbps or more (**Basic Configuration**) and start or reconnect to your stream. PyroWave has no bitrate setting of its own. Entries marked "(PyroWave)" (600–3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most 500 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next time it opens or starts a stream; after you change it back, it resets Bitrate to the default for the resolution and frame rate.
+3. Choose a **Bitrate** of 200 Mbps or more (**Basic Configuration**) and start or reconnect to your stream. PyroWave has no bitrate setting of its own. Entries marked "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most 2000 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next time it opens or starts a stream; after you change it back, it resets Bitrate to the default for the resolution and frame rate.
 
 ## Tune picture quality
 

@@ -14,6 +14,7 @@ needs.
 - [Client name](#client-name)
 - [Request VRR from the host](#request-vrr-from-the-host)
 - [Sleep Host](#sleep-host)
+- [Video bitrate range](#video-bitrate-range)
 - [In-stream menu and live bitrate changes](#in-stream-menu-and-live-bitrate-changes)
 - [Statistics overlay additions](#statistics-overlay-additions)
 - [Host session tiles](#host-session-tiles)
@@ -49,7 +50,7 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
 1. In Moonlight's settings, set **Preferred Codec** to **PyroWave**. The two PyroWave settings near the bottom
    become active.
 2. Set the regular **Bitrate** slider. There is no separate PyroWave bitrate. While PyroWave is chosen the slider
-   goes from 5 to 3000 Mbps (0.5 to 500 Mbps for other codecs). Choosing PyroWave raises a lower bitrate to
+   goes from 5 to 3000 Mbps (0.5 to 2000 Mbps for other codecs, see [Video bitrate range](#video-bitrate-range)). Choosing PyroWave raises a lower bitrate to
    200 Mbps. Switching back to another codec resets the bitrate to the default for the resolution and frame rate.
    PyroWave needs at least 200 Mbps. Below that, the bitrate is shown in orange with "(PyroWave needs 200+)" and
    the note under the codec settings says "PyroWave needs at least 200 Mbps; below that the picture loses detail."
@@ -64,8 +65,8 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
 2. Under **Video Options**, set **Preferred Codec** to **PyroWave**.
 3. In the same group, turn on **Hold Last Good PyroWave Frame** and **YUV 4:4:4 (PyroWave)** if you want them.
 4. Under **Basic Configuration**, choose **Bitrate**. There is no separate PyroWave bitrate. The entries marked
-   "(PyroWave)" (600 to 3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most
-   500 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next
+   "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most
+   2000 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next
    time it opens or starts a stream. After you change it back, Moonlight resets Bitrate to the default for the
    resolution and frame rate. You can change Bitrate again afterwards.
 
@@ -185,6 +186,26 @@ shows **Sleep Failed** with the reason. **Sleep Result Unknown** means the answe
 you try again. To wake the PC later, long-press it and choose **Wake PC** (stock Wake-on-LAN, which must be set
 up on the PC).
 
+## Video bitrate range
+
+**Hosts:** any host. The host may apply less than you choose.
+
+There is no client-side 500 Mbps limit. The bitrate setting goes from 0.5 to 2000 Mbps for H.264, HEVC and AV1,
+and from 5 to 3000 Mbps with PyroWave. The default for your resolution and frame rate is unchanged.
+
+- **iPhone and iPad:** move the **Bitrate** slider in Moonlight's settings. Above 500 Mbps it moves in steps of
+  100 to 250 Mbps.
+- **Apple TV:** in **Settings → Apps → Moonlight → Basic Configuration**, choose **Bitrate**. The list goes up to
+  2000 Mbps for every codec. The entries marked "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is
+  the Preferred Codec; with another codec Moonlight uses 2000 Mbps instead.
+
+Why 2000 Mbps: Sunshine and Vibeshine hosts can't encode H.264, HEVC or AV1 above about 2100 Mbps; above that
+the stream may fail to start. PyroWave has no such limit on the host.
+
+Only choose a high bitrate on a wired network that can carry it (a USB Ethernet adapter on iPhone or iPad).
+GeForce Experience hosts never stream above 100 Mbps. A Sunshine or Vibeshine host can apply a lower limit that
+is set on the host.
+
 ## In-stream menu and live bitrate changes
 
 On a host that supports live bitrate changes (Vibeshine), the gesture that normally disconnects opens a menu
@@ -201,7 +222,7 @@ The menu title is the app name, with the current bitrate below it. Its entries:
 | Entry | What it does |
 | --- | --- |
 | **Increase Bitrate** / **Decrease Bitrate** | Changes the bitrate by about 10% (at least 1 Mbps) without interrupting the stream. |
-| **Set Bitrate...** | Opens a list of fixed values from 5 Mbps up to the host's limit. The active value is marked **(current)**. |
+| **Set Bitrate...** | Opens a list of fixed values (5, 10, 20, 30, 50, 80, 100, 150, 200, 300, 500, 800, 1000, 1500 and 2000 Mbps) up to the host's limit. The active value is marked **(current)**. |
 | **Resolution...** | Lists 1280x720, 1920x1080, 2560x1440, 3840x2160 and **Native** (your screen). The stream reconnects with the new size; the game keeps running. |
 | **Frame Rate...** | Lists 30, 60, 90 and 120 FPS, up to what your screen supports. The stream reconnects with the new rate. |
 | **Disconnect** | Ends the stream and returns to the app list. |
@@ -217,7 +238,7 @@ like any other key.
 **What to expect:** a note "Bitrate: N Mbps..." appears near the bottom of the stream while the host applies the
 change, then "Bitrate: N Mbps". "(host limit)" after the value means the host applied less than you asked for.
 "Bitrate change failed: ..." means the host refused. Changes made here apply to the running stream only. Your
-saved settings stay as they are.
+saved settings stay as they are. You can go above 500 Mbps (up to 2000 Mbps) only on hosts that allow it.
 
 ## Statistics overlay additions
 

@@ -95,6 +95,9 @@ Settings and paired PCs are kept across refreshes and updates.
   - Sleep, metrics and the session-tile idea from
     [ScaryFr92/penumbra-ios](https://github.com/ScaryFr92/penumbra-ios); the rest ported from our Android and
     PC forks.
+- No client-side bitrate cap: the *Bitrate* setting goes up to 2000 Mbps for H.264/HEVC/AV1 (the most Sunshine
+  hosts can encode) and 3000 Mbps for PyroWave, on iPhone/iPad and Apple TV; *Set Bitrate...* in the in-stream menu
+  offers up to 2000 Mbps. Defaults unchanged; the host may still limit the bitrate. ([how to use](adds-doc.md#video-bitrate-range))
 - Controller rumble intensity (0–200 %) and a "Haptic" rumble feel (default: rumble exactly as the host sends
   it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
