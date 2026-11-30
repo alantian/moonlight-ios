@@ -23,6 +23,8 @@
 
 // Shows a short status message (bitrate changes and errors)
 @property (nonatomic, copy) void (^toastHandler)(NSString* text);
+// Called once when the host confirms runtime bitrate support (not on stock hosts)
+@property (nonatomic, copy) void (^runtimeBitrateSupportedHandler)(void);
 
 // YES once the host has confirmed runtime bitrate support. Until then (and on
 // stock hosts) the stream keeps the stock controls.

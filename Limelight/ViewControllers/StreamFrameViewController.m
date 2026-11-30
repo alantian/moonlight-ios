@@ -36,6 +36,10 @@
 // Auto-reconnect limits, the same as our Qt client (qt-reconnect-deeplinks)
 static const int kReconnectMaxAttempts = 5;
 static const CFTimeInterval kReconnectBudgetSeconds = 60;
+// Resume after the app was in the background only within the same 60 s as the reconnect
+// budget (stock iOS also ends a stream after 60 s inactive); after longer, return to the
+// app list instead
+static const CFTimeInterval kBackgroundResumeSeconds = 60;
 
 // Passes the callbacks of one stream (one StreamManager) to the view controller until
 // it is closed. A reconnect closes the gate of the stream it stops, so late callbacks
@@ -115,6 +119,7 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
     HostRuntimeControl *_hostRuntime;
+    BOOL _streamMenuHintShown;
     NSUInteger _toastGeneration;
     
     // Auto-reconnect (main thread)
@@ -128,6 +133,7 @@ static const CFTimeInterval kReconnectBudgetSeconds = 60;
     BOOL _reconnectWhenActive;   // stopped for the background; reconnect when active
     int _reconnectAttempt;
     CFAbsoluteTime _reconnectStartTime;
+    CFAbsoluteTime _backgroundTime;  // when the app last entered the background
     NSString *_reconnectTitle;
     NSTimer *_reconnectTimer;
     int _reconnectSecondsLeft;
@@ -579,6 +585,12 @@ static BOOL s_streamActive = NO;
     }
     
     if (_reconnectWhenActive && !_closing) {
+        CFTimeInterval away = CFAbsoluteTimeGetCurrent() - _backgroundTime;
+        if (away > kBackgroundResumeSeconds) {
+            Log(LOG_I, @"Active again after %.0f s in the background: not resuming", away);
+            [self returnToMainFrame];
+            return;
+        }
         Log(LOG_I, @"Active again: reconnecting to the host");
         _reconnectWhenActive = NO;
         _reconnecting = NO;
@@ -588,13 +600,16 @@ static BOOL s_streamActive = NO;
 
 // This fires when the home button is pressed
 - (void)applicationDidEnterBackground:(UIApplication *)application {
+    _backgroundTime = CFAbsoluteTimeGetCurrent();
+    
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
         _inactivityTimer = nil;
     }
     
     // iOS can't keep streaming in the background. With auto-reconnect, stop the
-    // stream but stay here, and resume the game when we're back (kiyor/moonlight-ios).
+    // stream but stay here, and resume the game when we're back within
+    // kBackgroundResumeSeconds (kiyor/moonlight-ios). Same on Apple TV (Home/TV button).
     if (_settings.autoReconnect && !_closing && (_videoShown || _reconnecting)) {
         Log(LOG_I, @"Stopping stream for backgrounding; will reconnect when active again");
         [self pauseStreamForReconnect];
@@ -871,6 +886,21 @@ static BOOL isTransportFailure(int errorCode)
 
 #pragma mark - Vibeshine in-stream menu (runtime bitrate)
 
+// The stream-start tip names the stock gesture (disconnect): the host's runtime bitrate
+// support is only known once the stream runs. When it is confirmed, say once per stream
+// view that the same gesture now opens the menu, unless another toast is showing.
+- (void)showStreamMenuHint {
+    if (_streamMenuHintShown || (_warningLabel != nil && !_warningLabel.hidden)) {
+        return;
+    }
+    _streamMenuHintShown = YES;
+#if TARGET_OS_TV
+    [self showToast:@"Tip: Press Play/Pause on the Apple TV Remote to open the stream menu" duration:4];
+#else
+    [self showToast:@"Tip: Swipe from the left edge to open the stream menu" duration:4];
+#endif
+}
+
 // Only when the host confirmed runtime bitrate (Vibeshine /api/abr/capabilities).
 // Returns NO otherwise so the caller keeps the stock behaviour (disconnect).
 - (BOOL)showStreamMenuIfSupported {
@@ -1070,6 +1100,9 @@ static BOOL isTransportFailure(int errorCode)
         __weak StreamFrameViewController* weakSelf = self;
         self->_hostRuntime.toastHandler = ^(NSString* text) {
             [weakSelf showToast:text duration:3];
+        };
+        self->_hostRuntime.runtimeBitrateSupportedHandler = ^{
+            [weakSelf showStreamMenuHint];
         };
         // Probes Vibeshine runtime bitrate; until it answers (and on stock hosts) the
         // stock exit gestures stay as they are
