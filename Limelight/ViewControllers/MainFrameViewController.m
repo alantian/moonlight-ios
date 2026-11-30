@@ -1398,7 +1398,7 @@ static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOu
 
     if (host != nil && host.length > 0 && !isValidDeepLinkHost(host)) {
         // Same host rule as the Qt and Android clients, wording as Qt (cli/startstream.cpp)
-        *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.\n\nThe host must be the PC's address, its UUID, or a name made only of the letters A-Z, digits, dots, hyphens and underscores. For a PC whose name has spaces or other characters, use its address or UUID.";
+        *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.\n\nThe host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens and underscores. For a PC whose name has spaces or other characters, use its address or UUID.";
         return NO;
     }
     if (!isValidDeepLinkHost(host) || !isValidDeepLinkAppName(app)) {

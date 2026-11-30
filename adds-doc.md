@@ -359,7 +359,7 @@ link has to be opened by another app. Links work with any host.
 - A link is refused while a stream is running.
 
 If something is wrong, Moonlight shows **Cannot Open Link** with the reason. For a host it can't use, the reason
-reads "The host must be the PC's address, its UUID, or a name made only of the letters A-Z, digits, dots, hyphens
+reads "The host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens
 and underscores. For a PC whose name has spaces or other characters, use its address or UUID."
 
 ## Debug logging and log export
