@@ -1,0 +1,346 @@
+# How to use what this fork adds
+
+This page explains the features of this fork that need you to do something: a setting to choose, a menu to
+open, a link to build. Features that work on their own (fixes, automatic fallbacks, warnings) are listed in the
+[README](README.md#what-this-fork-adds-over-upstream) only.
+
+Every feature here leaves stock Sunshine and GeForce Experience hosts alone. Each section says which host it
+needs.
+
+- [Where the settings are](#where-the-settings-are)
+- [PyroWave](#pyrowave)
+- [PyroWave link calibration](#pyrowave-link-calibration)
+- [Virtual display and host display scale](#virtual-display-and-host-display-scale)
+- [Client name](#client-name)
+- [Request VRR from the host](#request-vrr-from-the-host)
+- [Sleep Host](#sleep-host)
+- [In-stream menu and live bitrate changes](#in-stream-menu-and-live-bitrate-changes)
+- [Statistics overlay additions](#statistics-overlay-additions)
+- [Host session tiles](#host-session-tiles)
+- [Reconnect automatically](#reconnect-automatically)
+- [Native touch and Apple Pencil](#native-touch-and-apple-pencil)
+- [Rumble feel and rumble intensity](#rumble-feel-and-rumble-intensity)
+- [moonlight:// links](#moonlight-links)
+- [Debug logging and log export](#debug-logging-and-log-export)
+
+## Where the settings are
+
+**iPhone and iPad.** Tap **Settings** in the top-left corner of Moonlight's main screen. The settings panel
+slides in from the left. Scroll down: the stock settings come first, then the settings this fork adds, in this
+order: **PyroWave Bitrate**, **Hold Last Good PyroWave Frame**, **YUV 4:4:4 (PyroWave)**, **Reconnect
+Automatically**, **Rumble feel**, **Controller rumble intensity**, **Vibeshine Host Options**, **Debug
+logging**. Tap **Settings** again to close the panel.
+
+**Apple TV.** Moonlight's settings are in the Apple TV Settings app: **Settings → Apps → Moonlight**. The
+**Settings** button on Moonlight's main screen takes you there. This fork adds the **Rumble**, **Vibeshine Host
+Options** and **Debug logging** groups and several items in **Video Options**.
+
+Long-press menus: on iPhone and iPad, touch and hold a PC or an app. On Apple TV, highlight it and press and hold
+the centre of the clickpad.
+
+## PyroWave
+
+PyroWave is a very low latency codec that trades bandwidth for speed. It needs a host that offers it, such as
+[Vibeshine](https://github.com/Nonary/vibeshine), and a fast local network. Use wired Ethernet for high bitrates
+(a USB Ethernet adapter on iPhone or iPad). It is off by default.
+
+**iPhone and iPad**
+
+1. In Moonlight's settings, set **Preferred Codec** to **PyroWave**. The three PyroWave settings near the bottom
+   become active.
+2. Set **PyroWave Bitrate**. The choices are 100, 150, 200, 300, 450, 600 and 800 Mbps; the default is 150 Mbps.
+   PyroWave streams use this value. The regular **Bitrate** slider still applies to every other codec.
+3. Optional: set **Hold Last Good PyroWave Frame** to **Yes**. When packets are missing, Moonlight then shows the
+   last complete frame for a moment (up to about 100 ms) instead of a damaged one. The default is **No**.
+4. Optional: set **YUV 4:4:4 (PyroWave)** to **Yes** for sharper text and fine colour detail. The default is
+   **No**.
+
+**Apple TV**
+
+1. Open **Settings → Apps → Moonlight**.
+2. Under **Video Options**, set **Preferred Codec** to **PyroWave**.
+3. In the same group, choose **PyroWave Bitrate** (same choices, default 150 Mbps) and, if you want them, turn on
+   **Hold Last Good PyroWave Frame** and **YUV 4:4:4 (PyroWave)**.
+
+**What to expect**
+
+- To check that PyroWave is in use, turn on **Statistics Overlay** and start a stream. The first line shows the
+  codec, and a line **PyroWave frames with missing packets: n/m** appears.
+- If the host does not offer PyroWave, Moonlight streams with a standard codec at the regular **Bitrate**
+  setting. Nothing else changes.
+- YUV 4:4:4 and HDR with PyroWave need a recent device. On older devices Moonlight streams 8-bit 4:2:0 and, if
+  you asked for 4:4:4, shows the note "PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder.
+  Using 4:2:0."
+  HDR also needs the stock HDR setting (**HDR (Beta)** on iPhone and iPad, **Request HDR Video** on Apple TV).
+- If a lot of packets are lost, Moonlight shows **Severe packet loss detected / Reduce bitrate to prevent
+  shimmering** over the stream. Lower **PyroWave Bitrate** and start the stream again. This warning is hidden
+  while the statistics overlay is on.
+- For best results, [calibrate the link](#pyrowave-link-calibration) once for each host.
+
+The [PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md) has more
+on tuning and troubleshooting.
+
+## PyroWave link calibration
+
+Calibration measures how fast the host can send to this device without losing packets. PyroWave streams to that
+host then ask it to pace its frames at that speed. It needs a Vibeshine host that supports the UDP bandwidth
+test. It never runs on its own.
+
+1. Choose **PyroWave Bitrate** and **Frame Rate** first. The test uses both.
+2. Make sure nothing is being streamed from the host.
+3. Long-press the PC and choose **Calibrate PyroWave Link**. The entry appears only for an online, paired PC that
+   offers PyroWave.
+4. Read the description and choose **Start**. The test takes about a minute and briefly uses the whole link. You
+   can end it with **Stop**.
+5. The result is titled **PyroWave Link Calibrated** and lists the confirmed speed and the packet loss. If your
+   PyroWave bitrate is above what the link carried, the result tells you the value to lower it to.
+
+The result is remembered for that PC on this device. To see it, open **Calibrate PyroWave Link** again: the saved
+result is shown at the bottom of the description. Choose **Forget Calibration** there to remove it.
+
+If the menu entry answers with "To calibrate, use a host version that supports UDP bandwidth testing", the host
+offers PyroWave but not the test. If it answers "The host is busy", end the running stream first.
+
+## Virtual display and host display scale
+
+These options ask the host to create a display just for your stream instead of capturing a real monitor. They
+need a host with virtual display support (Vibeshine or Apollo). Other hosts never receive them.
+
+**Settings**
+
+- **iPhone and iPad:** Moonlight's settings, under **Vibeshine Host Options**.
+  - **Use a Virtual Display on the Host**: **Automatic**, **Always** or **Never**. The default is **Automatic**,
+    which lets the host decide.
+  - **Host Display Scale**: a slider from 50% to 200% in 5% steps. The default is **100% (Default)**.
+- **Apple TV:** **Settings → Apps → Moonlight**, group **Vibeshine Host Options**.
+  - **Use a Virtual Display on the Host**: **Automatic (Host Decides)**, **Always** or **Never**.
+  - **Host Display Scale**: 50% to 200% in 25% steps. The default is **100% (Default)**.
+
+Host Display Scale sets the size of the host's virtual display relative to the stream. At 150%, a 1920x1080
+stream is rendered on a 2880x1620 display, so text and windows look smaller and sharper. The stream resolution
+itself does not change.
+
+**For one launch only**
+
+Long-press an app while nothing is running on the host. Next to **Launch App** you get one extra entry:
+
+- **Launch in Virtual Display** when your setting is **Automatic** or **Never**, and the host's virtual display
+  driver is ready.
+- **Launch on Primary Display** when your setting is **Always**.
+
+**What to expect**
+
+- With **Always**, if the host's virtual display driver is not ready, the stream uses the host's default display
+  and Moonlight shows "The host's virtual display driver is not ready. Streaming will use the host's default
+  display." for 10 seconds.
+- With **Always** (or **Launch in Virtual Display**) and HDR on, Moonlight shows "The host's virtual display
+  doesn't support HDR. The stream may be SDR." if the host's virtual display cannot do HDR.
+- On a host without virtual display support the extra launch entry is not shown and the settings have no effect.
+
+## Client name
+
+The host shows this name for the device's sessions and virtual displays. Vibeshine and Apollo use it; other
+hosts ignore it.
+
+- **iPhone and iPad:** Moonlight's settings, **Vibeshine Host Options → Client Name**. Type a name and press
+  **Done**. Leave the field empty to use the device name, which is shown in grey. Sideloaded apps often get only
+  a generic device name from iOS, so set a name here if you use several devices.
+- **Apple TV:** there is no setting. The device name is always used.
+
+## Request VRR from the host
+
+This asks a Vibeshine host to capture its virtual display with variable-refresh timing, which lowers latency. It
+is best on devices with a ProMotion display. Other hosts ignore the request.
+
+- **iPhone and iPad:** Moonlight's settings, **Vibeshine Host Options → Request VRR from Host**. Set it to
+  **Yes**. The default is **No**.
+- **Apple TV:** not available, because Apple TV has no variable-refresh output.
+
+## Sleep Host
+
+You can put the host PC to sleep from Moonlight. This needs a Vibeshine host with power actions, and the host
+administrator must allow this device to use them in the host's paired device settings.
+
+1. End every game and stream on the host, including Remote Monitor and Remote Input sessions.
+2. Long-press the PC and choose **Sleep Host**. The entry appears only when the host reports that sleep is
+   supported and allowed for this device.
+3. Confirm with **Sleep** in the "Put (PC name) to sleep?" dialog.
+
+Moonlight shows **Sleep Requested** when the host accepts. If the host is busy or this device is not allowed, it
+shows **Sleep Failed** with the reason. **Sleep Result Unknown** means the answer was lost: check the PC before
+you try again. To wake the PC later, long-press it and choose **Wake PC** (stock Wake-on-LAN, which must be set
+up on the PC).
+
+## In-stream menu and live bitrate changes
+
+On a host that supports live bitrate changes (Vibeshine), the gesture that normally disconnects opens a menu
+instead:
+
+- **iPhone and iPad:** swipe in from the left edge of the screen.
+- **Apple TV:** press **Play/Pause** on the remote.
+
+On every other host these gestures disconnect at once, as in stock Moonlight. On Apple TV, a double press of the
+**Menu** (Back) button always disconnects.
+
+The menu title is the app name, with the current bitrate below it. Its entries:
+
+| Entry | What it does |
+| --- | --- |
+| **Increase Bitrate** / **Decrease Bitrate** | Changes the bitrate by about 10% (at least 1 Mbps) without interrupting the stream. |
+| **Set Bitrate...** | Opens a list of fixed values from 5 Mbps up to the host's limit. The active value is marked **(current)**. |
+| **Resolution...** | Lists 1280x720, 1920x1080, 2560x1440, 3840x2160 and **Native** (your screen). The stream reconnects with the new size; the game keeps running. |
+| **Frame Rate...** | Lists 30, 60, 90 and 120 FPS, up to what your screen supports. The stream reconnects with the new rate. |
+| **Disconnect** | Ends the stream and returns to the app list. |
+| **Cancel** | Closes the menu. |
+
+**Resolution...** and **Frame Rate...** are not offered in a stream started from a
+[host session tile](#host-session-tiles) (Join, Resume session, extra monitor, input only).
+
+With a hardware keyboard, **Ctrl + Option (Alt) + Shift + Up Arrow** raises the bitrate one step and **Ctrl +
+Option (Alt) + Shift + Down Arrow** lowers it. On hosts without live bitrate changes these keys go to the host
+like any other key.
+
+**What to expect:** a note "Bitrate: N Mbps..." appears near the bottom of the stream while the host applies the
+change, then "Bitrate: N Mbps". "(host limit)" after the value means the host applied less than you asked for.
+"Bitrate change failed: ..." means the host refused. Changes made here apply to the running stream only. Your
+saved settings stay as they are.
+
+## Statistics overlay additions
+
+Turn on the stock **Statistics Overlay** setting (iPhone and iPad: Moonlight's settings; Apple TV: **Settings →
+Apps → Moonlight → Troubleshooting**). This fork adds lines to it. Each line appears only when the host provides
+the data:
+
+- **Bitrate: N Mbps** — always shown.
+- **PyroWave frames with missing packets: n/m** — PyroWave streams.
+- **Glass to Glass Latency (estimate): median / 95th percentile / ± margin ms (to display submit)** — Vibeshine
+  hosts that send capture timing. It estimates the time from the host capturing a frame to this device handing
+  it to the display.
+- **Average frame queue delay: N ms** — any host.
+- **Host CPU usage: N%** and **Host GPU (name): N% load, N% encoder, N °C, VRAM N MB (N%)** — Vibeshine hosts
+  that report hardware metrics.
+- **Host frame limiter: ...** — Vibeshine hosts that report their frame limiter setting.
+
+On other hosts the overlay shows the stock lines plus the bitrate.
+
+## Host session tiles
+
+A Vibeshine host with remote sessions adds tiles after the regular apps. Other hosts show no such tiles. Tap a
+tile to use it:
+
+| Tile | What it does |
+| --- | --- |
+| **Join (game name)** | Joins the game another device is streaming. |
+| **Resume session** | Resumes the session that is running on the host. |
+| **Join as extra monitor** | Gives this device its own extra virtual display on the host while another device keeps streaming. |
+| **Join as input only** | Sends this device's keyboard, mouse and controllers to the host. No video is streamed. |
+| **Disconnect monitor** / **Disconnect input** | Ends that session on the host. |
+| **Terminate stream** | Closes the active game stream on the host. Moonlight asks "Terminate the stream?" first. |
+
+The disconnect and terminate tiles do not open a stream. Moonlight shows the host's answer in a dialog when the
+action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
+
+## Reconnect automatically
+
+When the connection drops, Moonlight reconnects to the running game by itself. It also resumes the game when
+you come back to Moonlight after leaving the app. This works with any host and is on by default.
+
+- **iPhone and iPad:** Moonlight's settings, **Reconnect Automatically**: **Yes** or **No**.
+- **Apple TV:** **Settings → Apps → Moonlight → Video Options → Reconnect Automatically**.
+
+**What to expect:** the stream shows "Connection lost. Reconnecting (attempt 1 of 5)..." and returns when the
+host answers. Moonlight tries up to 5 times within about a minute. To give up earlier, tap **Cancel** (iPhone and
+iPad) or press **Play/Pause** (Apple TV). After the last failed attempt Moonlight shows **Connection Lost**. If
+the host ended the stream itself, for example because the game quit, Moonlight does not reconnect.
+
+## Native touch and Apple Pencil
+
+On hosts that accept touch and pen input (for example Sunshine or Vibeshine on Windows), Moonlight can send
+your fingers as real touch points and the Apple Pencil as a real pen. Other hosts get the stock mouse emulation.
+These settings are on iPhone and iPad only.
+
+- **Fingers:** set **Touch Mode** to **Touchscreen**. Each finger is then sent as its own touch point. Pinch to
+  zoom of the stream picture is off while this is active.
+- **Apple Pencil:** stock Moonlight already sends the Pencil as a pen with pressure, tilt and hover. This fork
+  adds an eraser, a side button and the **Treat Pencil as Pen** switch. Leave the switch on **Yes** (the
+  default).
+  - A double tap on the Pencil switches between pen and eraser. This needs a Pencil with the double-tap gesture.
+  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro and
+    iPadOS 17.5 or later.
+  - Both gestures follow your Apple Pencil preferences in the iPadOS Settings app, so a gesture set to "Off"
+    there is ignored.
+  - Set **Treat Pencil as Pen** to **No** to make the Pencil behave like a finger.
+
+## Rumble feel and rumble intensity
+
+These settings shape the rumble of game controllers, including trigger rumble. They work with any host.
+
+- **iPhone and iPad:** Moonlight's settings, below **Reconnect Automatically**.
+- **Apple TV:** **Settings → Apps → Moonlight**, group **Rumble**.
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| **Rumble feel** | **Original** plays rumble as the host sends it. **Haptic** lifts quiet detail and keeps short pulses crisp, for a DualSense-like feel. | Original |
+| **Controller rumble intensity** | 0% to 200% in 5% steps. 100% is the original strength and 0% turns rumble off. It is applied after Rumble feel. | 100% |
+
+To check it, play a game with rumble and compare 100% with 200%, or **Original** with **Haptic**.
+
+## moonlight:// links
+
+A link can start a stream:
+
+```
+moonlight://stream?host=<name, UUID or address>&app=<app name>
+```
+
+For example `moonlight://stream?host=GamingPC&app=Desktop`. Write `host` and `app` in lower case. Write a space
+in an app name as `%20`. Upper and lower case do not matter in the PC and app names. If the PC's name has spaces
+or characters other than letters, digits, `.`, `_` and `-`, use its UUID or address instead.
+
+On iPhone and iPad, put the link in a Shortcut, a note, a web page or a home screen launcher. On Apple TV the
+link has to be opened by another app. Links work with any host.
+
+**What happens**
+
+1. Moonlight opens and asks **Start streaming?** with the app and host name. Choose **Yes**.
+2. If another app is running on the host, Moonlight asks before it quits that app.
+3. The stream starts with your normal settings.
+
+**Rules**
+
+- The PC must already be paired on this device. Moonlight never contacts a PC it does not know.
+- The app must be in the PC's app list as Moonlight last saw it. Open the PC once in Moonlight if the app is
+  new.
+- Only `stream` links are accepted. Links that pair or quit are rejected.
+- If the name matches more than one paired PC, use the PC's UUID in the link.
+- A link is refused while a stream is running.
+
+If something is wrong, Moonlight shows **Cannot Open Link** with the reason.
+
+## Debug logging and log export
+
+Debug logging writes a detailed log file for troubleshooting. It is off by default. Secrets, the client unique
+id and typed keys are never logged.
+
+**iPhone and iPad**
+
+1. In Moonlight's settings, scroll to **Debug logging** at the bottom and set **Enable debug logging** to
+   **Yes**. It takes effect at once.
+2. Reproduce the problem.
+3. Return to the settings and tap **Export logs (ZIP)**. The share sheet opens with a file named
+   `Moonlight-logs-<date>-<time>.zip`. Save it to Files or send it.
+
+The ZIP contains system information, the newest debug log files and the system log of the current run. Host IP
+and MAC addresses, pairing data, session keys, the client unique id and tokens are removed. A line under the
+button confirms the export, for example "Exported 2 log file(s) and system information."
+
+**Apple TV**
+
+1. Open **Settings → Apps → Moonlight**, group **Debug logging**, and turn on **Enable debug logging**. It takes
+   effect when you return to Moonlight.
+2. Reproduce the problem.
+3. Apple TV has no share sheet, so the logs cannot be exported from the app. Pair the Apple TV with Xcode on a
+   Mac, open **Devices and Simulators**, select Moonlight, choose **Download Container** and look in
+   `Library/Caches/Logs`. The Console app on the Mac also shows the live log.
+
+Turn debug logging off again when you are done.
