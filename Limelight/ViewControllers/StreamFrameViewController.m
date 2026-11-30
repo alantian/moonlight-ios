@@ -1284,7 +1284,13 @@ static BOOL isTransportFailure(int errorCode)
     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
     StreamManager* streamMan = _streamMan; // see connectionTerminated
     
-    unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
+    // Vibeshine answers RTSP 503 (Service Unavailable) when the host refuses to start the stream,
+    // e.g. a startup request was canceled or expired while waiting for lifecycle ownership. The RTSP
+    // server answered, so a port test can't explain it and would wrongly suggest a firewall problem.
+    // Stock Sunshine/GFE don't send 503 here, so their path is unchanged.
+    BOOL hostRefused = strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 503;
+    unsigned int portTestResults = hostRefused ? ML_TEST_RESULT_INCONCLUSIVE :
+        LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
 
     NSString* stage = @(stageName);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1297,7 +1303,11 @@ static BOOL isTransportFailure(int errorCode)
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         
         NSString* message = [NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode];
-        if (portTestFlags != 0) {
+        if (hostRefused) {
+            Log(LOG_W, @"RTSP handshake refused with 503; the host could not start the stream");
+            message = @"The host could not start the stream (RTSP 503).\n\nCheck the host's streaming logs for the cause.";
+        }
+        else if (portTestFlags != 0) {
             char failingPorts[256];
             LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
             message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
