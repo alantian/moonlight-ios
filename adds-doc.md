@@ -82,7 +82,8 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
   PyroWave was your codec. If you had kept the old default of 150 Mbps, it became at least 200 Mbps (a higher bitrate you already had is kept).
 - YUV 4:4:4 and HDR with PyroWave need a recent device. On older devices Moonlight streams 8-bit 4:2:0 and, if
   you asked for 4:4:4, shows the note "PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder.
-  Using 4:2:0."
+  Using 4:2:0." If you asked for HDR, it shows "This device can't decode 10-bit PyroWave, so PyroWave streams
+  will be SDR." and the stream uses PyroWave in SDR.
   HDR also needs the stock HDR setting (**HDR (Beta)** on iPhone and iPad, **Request HDR Video** on Apple TV).
 - If a lot of packets are lost, Moonlight shows **Severe packet loss detected / Reduce bitrate to prevent
   shimmering** over the stream. Lower **Bitrate** and start the stream again. This warning is hidden
