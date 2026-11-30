@@ -32,7 +32,6 @@
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
 #else
-#import <sys/utsname.h>
 #endif
 
 #import <VideoToolbox/VideoToolbox.h>

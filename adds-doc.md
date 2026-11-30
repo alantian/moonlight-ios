@@ -68,8 +68,9 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
    "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most
    2000 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next
    time it opens or starts a stream. After you change it back, Moonlight resets Bitrate to the default for the
-   resolution and frame rate (on Apple TV HD, for 1080p if you chose 4K). If you change Bitrate together with
-   Preferred Codec, Moonlight keeps your Bitrate. You can change Bitrate again afterwards.
+   resolution and frame rate (on Apple TV HD, for 1080p if you chose 4K). If you change Bitrate as well as
+   Preferred Codec before opening Moonlight again, Moonlight keeps your Bitrate. You can change Bitrate again
+   afterwards.
 
 **What to expect**
 
