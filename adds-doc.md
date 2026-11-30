@@ -193,8 +193,10 @@ up on the PC).
 There is no client-side 500 Mbps limit. The bitrate setting goes from 0.5 to 2000 Mbps for H.264, HEVC and AV1,
 and from 5 to 3000 Mbps with PyroWave. The default for your resolution and frame rate is unchanged.
 
-- **iPhone and iPad:** move the **Bitrate** slider in Moonlight's settings. Above 500 Mbps it moves in steps of
-  100 to 250 Mbps (500 Mbps above 2000 Mbps with PyroWave).
+- **iPhone and iPad:** move the **Bitrate** slider in Moonlight's settings. It moves in steps that grow with the
+  bitrate: 0.5 Mbps up to 3 Mbps, 1 Mbps up to 10 Mbps, then 12, 15, 18, 20, 25, 30 Mbps, 10 Mbps up to 80 Mbps,
+  then 100, 120, 150 Mbps, 50 Mbps up to 500 Mbps, 100 Mbps up to 1000 Mbps and 250 Mbps up to 2000 Mbps
+  (2500 and 3000 Mbps with PyroWave). Moonlight Qt and Android use the same steps.
 - **Apple TV:** in **Settings → Apps → Moonlight → Basic Configuration**, choose **Bitrate**. The list goes up to
   2000 Mbps for every codec. The entries marked "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is
   the Preferred Codec; with another codec Moonlight uses 2000 Mbps instead.

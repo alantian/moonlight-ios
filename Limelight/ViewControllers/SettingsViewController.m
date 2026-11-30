@@ -48,6 +48,8 @@ static NSString* bitrateFormat = @"Bitrate: %.1f Mbps";
 // Shown under the codec options. The low-bitrate hint is worded as on our Qt and Android clients.
 static NSString* const pyroWaveLowBitrateHint = @"PyroWave needs at least 200 Mbps; below that the picture loses detail.";
 static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
+// The slider's notches: fine steps at low bitrates, coarser above. Moonlight Qt and Android use
+// the same notches (bitrate-slider-fine-control), so every client offers the same values.
 static const int bitrateTable[] = {
     500,
     1000,
@@ -66,6 +68,7 @@ static const int bitrateTable[] = {
     15000,
     18000,
     20000,
+    25000,
     30000,
     40000,
     50000,
@@ -110,6 +113,7 @@ static const int pyroWaveBitrateTable[] = {
     15000,
     18000,
     20000,
+    25000,
     30000,
     40000,
     50000,
