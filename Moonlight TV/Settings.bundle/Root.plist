@@ -11,6 +11,8 @@
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Basic Configuration</string>
+			<key>FooterText</key>
+			<string>Bitrate is used by every codec. Values above 500 Mbps apply only while PyroWave is the Preferred Codec (other codecs use at most 500 Mbps). PyroWave needs at least 200 Mbps; below that the picture loses detail (Moonlight warns when the stream starts). After you change Preferred Codec to PyroWave, Moonlight raises Bitrate to at least 200 Mbps; after you change it back, Moonlight resets Bitrate to the default for the resolution and frame rate. This happens the next time Moonlight opens or starts a stream; you can change Bitrate again afterwards.</string>
 		</dict>
 		<dict>
 			<key>Type</key>
@@ -86,6 +88,17 @@
 				<string>400 Mbps</string>
 				<string>450 Mbps</string>
 				<string>500 Mbps</string>
+				<string>600 Mbps (PyroWave)</string>
+				<string>700 Mbps (PyroWave)</string>
+				<string>800 Mbps (PyroWave)</string>
+				<string>900 Mbps (PyroWave)</string>
+				<string>1000 Mbps (PyroWave)</string>
+				<string>1250 Mbps (PyroWave)</string>
+				<string>1500 Mbps (PyroWave)</string>
+				<string>1750 Mbps (PyroWave)</string>
+				<string>2000 Mbps (PyroWave)</string>
+				<string>2500 Mbps (PyroWave)</string>
+				<string>3000 Mbps (PyroWave)</string>
 			</array>
 			<key>Values</key>
 			<array>
@@ -108,6 +121,17 @@
 				<string>400000</string>
 				<string>450000</string>
 				<string>500000</string>
+				<string>600000</string>
+				<string>700000</string>
+				<string>800000</string>
+				<string>900000</string>
+				<string>1000000</string>
+				<string>1250000</string>
+				<string>1500000</string>
+				<string>1750000</string>
+				<string>2000000</string>
+				<string>2500000</string>
+				<string>3000000</string>
 			</array>
 		</dict>
 		<dict>
@@ -352,36 +376,6 @@
 		</dict>
 		<dict>
 			<key>Type</key>
-			<string>PSMultiValueSpecifier</string>
-			<key>Title</key>
-			<string>PyroWave Bitrate</string>
-			<key>Key</key>
-			<string>pyroWaveBitrate</string>
-			<key>DefaultValue</key>
-			<string>150000</string>
-			<key>Titles</key>
-			<array>
-				<string>100 Mbps</string>
-				<string>150 Mbps</string>
-				<string>200 Mbps</string>
-				<string>300 Mbps</string>
-				<string>450 Mbps</string>
-				<string>600 Mbps</string>
-				<string>800 Mbps</string>
-			</array>
-			<key>Values</key>
-			<array>
-				<string>100000</string>
-				<string>150000</string>
-				<string>200000</string>
-				<string>300000</string>
-				<string>450000</string>
-				<string>600000</string>
-				<string>800000</string>
-			</array>
-		</dict>
-		<dict>
-			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 			<key>Title</key>
 			<string>Hold Last Good PyroWave Frame</string>
@@ -432,16 +426,6 @@
 		</dict>
 		<dict>
 			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-			<key>Title</key>
-			<string>Reconnect Automatically</string>
-			<key>Key</key>
-			<string>autoReconnect</string>
-			<key>DefaultValue</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Troubleshooting</string>
@@ -462,7 +446,7 @@
 			<key>Title</key>
 			<string>Vibeshine Host Options</string>
 			<key>FooterText</key>
-			<string>Only sent to hosts that support them (Vibeshine, Apollo). Host Display Scale sets the size of the host&apos;s virtual display relative to the stream; the stream resolution is unchanged.</string>
+			<string>Virtual display and Host Display Scale are only sent to hosts that support them (Vibeshine, Apollo). Host Display Scale sets the size of the host's virtual display relative to the stream; the stream resolution is unchanged. Reconnect Automatically works with any host.</string>
 		</dict>
 		<dict>
 			<key>Type</key>
@@ -504,6 +488,10 @@
 				<string>150</string>
 				<string>175</string>
 				<string>200</string>
+				<string>225</string>
+				<string>250</string>
+				<string>275</string>
+				<string>300</string>
 			</array>
 			<key>Titles</key>
 			<array>
@@ -514,7 +502,21 @@
 				<string>150%</string>
 				<string>175%</string>
 				<string>200%</string>
+				<string>225%</string>
+				<string>250%</string>
+				<string>275%</string>
+				<string>300%</string>
 			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Reconnect Automatically</string>
+			<key>Key</key>
+			<string>autoReconnect</string>
+			<key>DefaultValue</key>
+			<true/>
 		</dict>
 		<dict>
 			<key>Type</key>

@@ -27,9 +27,9 @@ needs.
 
 **iPhone and iPad.** Tap **Settings** in the top-left corner of Moonlight's main screen. The settings panel
 slides in from the left. Scroll down: the stock settings come first, then the settings this fork adds, in this
-order: **PyroWave Bitrate**, **Hold Last Good PyroWave Frame**, **YUV 4:4:4 (PyroWave)**, **Reconnect
-Automatically**, **Rumble feel**, **Controller rumble intensity**, **Vibeshine Host Options**, **Debug
-logging**. Tap **Settings** again to close the panel.
+order: **Hold Last Good PyroWave Frame**, **YUV 4:4:4 (PyroWave)**, **Rumble feel**, **Controller rumble
+intensity**, **Vibeshine Host Options** (which includes **Reconnect Automatically**), **Debug logging**. Tap
+**Settings** again to close the panel.
 
 **Apple TV.** Moonlight's settings are in the Apple TV Settings app: **Settings → Apps → Moonlight**. The
 **Settings** button on Moonlight's main screen takes you there. This fork adds the **Rumble**, **Vibeshine Host
@@ -46,10 +46,13 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
 
 **iPhone and iPad**
 
-1. In Moonlight's settings, set **Preferred Codec** to **PyroWave**. The three PyroWave settings near the bottom
+1. In Moonlight's settings, set **Preferred Codec** to **PyroWave**. The two PyroWave settings near the bottom
    become active.
-2. Set **PyroWave Bitrate**. The choices are 100, 150, 200, 300, 450, 600 and 800 Mbps; the default is 150 Mbps.
-   PyroWave streams use this value. The regular **Bitrate** slider still applies to every other codec.
+2. Set the regular **Bitrate** slider. There is no separate PyroWave bitrate. While PyroWave is chosen the slider
+   goes from 5 to 3000 Mbps (0.5 to 500 Mbps for other codecs). Choosing PyroWave raises a lower bitrate to
+   200 Mbps. Switching back to another codec resets the bitrate to the default for the resolution and frame rate.
+   PyroWave needs at least 200 Mbps. Below that, the bitrate is shown in orange with "(PyroWave needs 200+)" and
+   the note under the codec settings says "PyroWave needs at least 200 Mbps; below that the picture loses detail."
 3. Optional: set **Hold Last Good PyroWave Frame** to **Yes**. When packets are missing, Moonlight then shows the
    last complete frame for a moment (up to about 100 ms) instead of a damaged one. The default is **No**.
 4. Optional: set **YUV 4:4:4 (PyroWave)** to **Yes** for sharper text and fine colour detail. The default is
@@ -59,21 +62,29 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
 
 1. Open **Settings → Apps → Moonlight**.
 2. Under **Video Options**, set **Preferred Codec** to **PyroWave**.
-3. In the same group, choose **PyroWave Bitrate** (same choices, default 150 Mbps) and, if you want them, turn on
-   **Hold Last Good PyroWave Frame** and **YUV 4:4:4 (PyroWave)**.
+3. In the same group, turn on **Hold Last Good PyroWave Frame** and **YUV 4:4:4 (PyroWave)** if you want them.
+4. Under **Basic Configuration**, choose **Bitrate**. There is no separate PyroWave bitrate. The entries marked
+   "(PyroWave)" (600 to 3000 Mbps) apply only while PyroWave is the Preferred Codec; other codecs use at most
+   500 Mbps. After you change Preferred Codec to PyroWave, Moonlight raises a lower Bitrate to 200 Mbps the next
+   time it opens or starts a stream. After you change it back, Moonlight resets Bitrate to the default for the
+   resolution and frame rate. You can change Bitrate again afterwards.
 
 **What to expect**
 
 - To check that PyroWave is in use, turn on **Statistics Overlay** and start a stream. The first line shows the
   codec, and a line **PyroWave frames with missing packets: n/m** appears.
-- If the host does not offer PyroWave, Moonlight streams with a standard codec at the regular **Bitrate**
-  setting. Nothing else changes.
+- If you start a PyroWave stream below 200 Mbps, Moonlight shows the note "PyroWave is set to N Mbps. It needs at
+  least 200 Mbps; below that the picture loses detail." The stream still runs.
+- If the host does not offer PyroWave, Moonlight streams with a standard codec at the default bitrate for the
+  resolution and frame rate, because **Bitrate** is sized for PyroWave. Nothing else changes.
+- If you used an older build with a separate **PyroWave Bitrate**, that value moved into **Bitrate** once, if
+  PyroWave was your codec. If you had kept the old default of 150 Mbps, it became at least 200 Mbps (a higher bitrate you already had is kept).
 - YUV 4:4:4 and HDR with PyroWave need a recent device. On older devices Moonlight streams 8-bit 4:2:0 and, if
   you asked for 4:4:4, shows the note "PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder.
   Using 4:2:0."
   HDR also needs the stock HDR setting (**HDR (Beta)** on iPhone and iPad, **Request HDR Video** on Apple TV).
 - If a lot of packets are lost, Moonlight shows **Severe packet loss detected / Reduce bitrate to prevent
-  shimmering** over the stream. Lower **PyroWave Bitrate** and start the stream again. This warning is hidden
+  shimmering** over the stream. Lower **Bitrate** and start the stream again. This warning is hidden
   while the statistics overlay is on.
 - For best results, [calibrate the link](#pyrowave-link-calibration) once for each host.
 
@@ -86,14 +97,15 @@ Calibration measures how fast the host can send to this device without losing pa
 host then ask it to pace its frames at that speed. It needs a Vibeshine host that supports the UDP bandwidth
 test. It never runs on its own.
 
-1. Choose **PyroWave Bitrate** and **Frame Rate** first. The test uses both.
+1. Set **Preferred Codec** to **PyroWave**, then choose **Bitrate** and **Frame Rate**. The test uses both. If
+   another codec is chosen, the test runs at 200 Mbps instead of your bitrate.
 2. Make sure nothing is being streamed from the host.
 3. Long-press the PC and choose **Calibrate PyroWave Link**. The entry appears only for an online, paired PC that
    offers PyroWave.
 4. Read the description and choose **Start**. The test takes about a minute and briefly uses the whole link. You
    can end it with **Stop**.
-5. The result is titled **PyroWave Link Calibrated** and lists the confirmed speed and the packet loss. If your
-   PyroWave bitrate is above what the link carried, the result tells you the value to lower it to.
+5. The result is titled **PyroWave Link Calibrated** and lists the confirmed speed and the packet loss. If the
+   tested bitrate is above what the link carried, the result tells you the value to lower it to.
 
 The result is remembered for that PC on this device. To see it, open **Calibrate PyroWave Link** again: the saved
 result is shown at the bottom of the description. Choose **Forget Calibration** there to remove it.
@@ -111,10 +123,12 @@ need a host with virtual display support (Vibeshine or Apollo). Other hosts neve
 - **iPhone and iPad:** Moonlight's settings, under **Vibeshine Host Options**.
   - **Use a Virtual Display on the Host**: **Automatic**, **Always** or **Never**. The default is **Automatic**,
     which lets the host decide.
-  - **Host Display Scale**: a slider from 50% to 200% in 5% steps. The default is **100% (Default)**.
+  - **Host Display Scale**: a slider from 50% to 300% in 25% steps. The default is **100% (Default)**.
 - **Apple TV:** **Settings → Apps → Moonlight**, group **Vibeshine Host Options**.
   - **Use a Virtual Display on the Host**: **Automatic (Host Decides)**, **Always** or **Never**.
-  - **Host Display Scale**: 50% to 200% in 25% steps. The default is **100% (Default)**.
+  - **Host Display Scale**: 50% to 300% in 25% steps. The default is **100% (Default)**.
+
+A scale saved by an older build is rounded to the nearest 25%.
 
 Host Display Scale sets the size of the host's virtual display relative to the stream. At 150%, a 1920x1080
 stream is rendered on a 2880x1620 display, so text and windows look smaller and sharper. The stream resolution
@@ -245,8 +259,9 @@ action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
 When the connection drops, Moonlight reconnects to the running game by itself. It also resumes the game when
 you come back to Moonlight after leaving the app. This works with any host and is on by default.
 
-- **iPhone and iPad:** Moonlight's settings, **Reconnect Automatically**: **Yes** or **No**.
-- **Apple TV:** **Settings → Apps → Moonlight → Video Options → Reconnect Automatically**.
+- **iPhone and iPad:** Moonlight's settings, **Vibeshine Host Options → Reconnect Automatically**: **Yes** or
+  **No**.
+- **Apple TV:** **Settings → Apps → Moonlight → Vibeshine Host Options → Reconnect Automatically**.
 
 **What to expect:** the stream shows "Connection lost. Reconnecting (attempt 1 of 5)..." and returns when the
 host answers. Moonlight tries up to 5 times within about a minute. To give up earlier, tap **Cancel** (iPhone and
@@ -275,7 +290,7 @@ These settings are on iPhone and iPad only.
 
 These settings shape the rumble of game controllers, including trigger rumble. They work with any host.
 
-- **iPhone and iPad:** Moonlight's settings, below **Reconnect Automatically**.
+- **iPhone and iPad:** Moonlight's settings, above **Vibeshine Host Options**.
 - **Apple TV:** **Settings → Apps → Moonlight**, group **Rumble**.
 
 | Setting | Choices | Default |

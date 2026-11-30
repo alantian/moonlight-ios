@@ -32,6 +32,8 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int height;
 @property int frameRate;
 @property int bitRate;
+// PyroWave chosen: the user's bitrate setting, used if PyroWave is negotiated (bitRate then
+// holds the stock default for a standard-codec launch). 0 = PyroWave not chosen.
 @property int pyroWaveBitrate;
 // Standard-codec bitrate offered alongside PyroWave (moonlight-common-c
 // pyrowaveFallbackBitrate); 0 when PyroWave is not offered with a fallback

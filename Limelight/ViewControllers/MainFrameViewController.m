@@ -793,8 +793,13 @@ static NSMutableSet* hostList;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
     
     if (streamSettings.preferredCodec == CODEC_PREF_PYROWAVE) {
-        // StreamManager switches to PyroWave only if the host advertises it
-        _streamConfig.pyroWaveBitrate = (int)streamSettings.pyroWaveBitrate;
+        // StreamManager switches to PyroWave only if the host advertises it. The one bitrate
+        // setting is sized for PyroWave then (up to 3000 Mbps), so a launch that ends up on a
+        // standard codec uses the stock default bitrate instead, as Moonlight Qt does.
+        _streamConfig.pyroWaveBitrate = MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, _streamConfig.bitRate));
+        _streamConfig.bitRate = [TemporarySettings defaultBitrateForWidth:_streamConfig.width
+                                                                   height:_streamConfig.height
+                                                                      fps:_streamConfig.frameRate];
         _streamConfig.pyroWaveHoldLastFrame = streamSettings.pyroWaveHoldLastFrame;
         // Same rules as Moonlight Qt: the HDR setting asks for 10-bit (HDR10 when the host display
         // is HDR), the YUV 4:4:4 setting for full chroma. StreamManager keeps what the decoder handles.
@@ -809,6 +814,10 @@ static NSMutableSet* hostList;
         _streamConfig.pyroWaveVideoFormats = pyroWaveFormats;
         // Only a pace calibrated against this host (Calibrate PyroWave Link); 0 is not sent.
         _streamConfig.pyroWavePaceMbps = [PyroWaveLinkCalibrator calibratedPaceMbpsForHost:app.host.uuid];
+    }
+    else {
+        // Bitrates above the stock maximum are only offered while PyroWave is chosen
+        _streamConfig.bitRate = MIN(_streamConfig.bitRate, STOCK_BITRATE_MAX_KBPS);
     }
     // Vibeshine/Apollo virtual display options (StreamManager drops them for other hosts)
     switch (streamSettings.virtualDisplayMode) {

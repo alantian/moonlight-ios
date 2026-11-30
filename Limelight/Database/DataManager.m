@@ -141,7 +141,17 @@
     __block TemporarySettings *tempSettings;
     
     [_managedObjectContext performBlockAndWait:^{
-        tempSettings = [[TemporarySettings alloc] initFromSettings:[self retrieveSettings]];
+        Settings* settings = [self retrieveSettings];
+#if !TARGET_OS_TV
+        // The separate PyroWave bitrate became part of the one bitrate setting (tvOS migrates
+        // its NSUserDefaults bitrate in TemporarySettings)
+        [TemporarySettings migrateLegacyPyroWaveBitrateWithCurrentBitrate:[settings.bitrate integerValue]
+                                                                    store:^(NSInteger bitrateKbps) {
+            settings.bitrate = [NSNumber numberWithInteger:bitrateKbps];
+            [self saveData];
+        }];
+#endif
+        tempSettings = [[TemporarySettings alloc] initFromSettings:settings];
     }];
     
     return tempSettings;

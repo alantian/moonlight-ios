@@ -13,6 +13,7 @@
 #import "HostRuntimeControl.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#import "TemporarySettings.h"
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -1008,6 +1009,11 @@ static BOOL isTransportFailure(int errorCode)
     config.width = width;
     config.height = height;
     config.frameRate = frameRate;
+    if (config.pyroWaveBitrate > 0) {
+        // PyroWave chosen: the standard-codec (fallback) bitrate is the stock default for the
+        // stream mode (see MainFrameViewController), so it follows the new mode
+        _initialBitrate = [TemporarySettings defaultBitrateForWidth:width height:height fps:frameRate];
+    }
     [_streamView setStreamAspectRatio:(float)width / (float)height];
     [self beginReconnect:@"Applying new stream settings."];
 }
