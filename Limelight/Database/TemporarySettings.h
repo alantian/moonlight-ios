@@ -87,7 +87,10 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 // One-time migration of the old separate "pyroWaveBitrate" setting. store receives the bitrate
 // (Kbps) the main bitrate setting takes and writes it; it is not called when the main bitrate
 // stays. The migration is marked done only after store returns, and runs under a lock.
-+ (void) migrateLegacyPyroWaveBitrate:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store;
+// currentBitrateKbps is the main bitrate setting now: the old default PyroWave bitrate only
+// raises it (to the 200 Mbps PyroWave needs), a chosen PyroWave bitrate replaces it.
++ (void) migrateLegacyPyroWaveBitrateWithCurrentBitrate:(NSInteger)currentBitrateKbps
+                                                  store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store;
 // Bitrate (Kbps) "Calibrate PyroWave Link" measures at: the bitrate setting while PyroWave is the
 // chosen codec, otherwise the 200 Mbps PyroWave needs (the setting is sized for another codec then)
 - (int) pyroWaveCalibrationBitrateKbps;

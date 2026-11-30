@@ -34,7 +34,8 @@
     [[NSUserDefaults standardUserDefaults] registerDefaults:defaultsToRegister];
     
     // The separate PyroWave bitrate became part of the one bitrate list
-    [TemporarySettings migrateLegacyPyroWaveBitrate:^(NSInteger bitrateKbps) {
+    [TemporarySettings migrateLegacyPyroWaveBitrateWithCurrentBitrate:[[NSUserDefaults standardUserDefaults] integerForKey:@"bitrate"]
+                                                                store:^(NSInteger bitrateKbps) {
         [TemporarySettings storeTvBitrate:bitrateKbps];
     }];
     
@@ -172,7 +173,8 @@
     return (int)MAX(VIBE_DISPLAY_SCALE_MIN, MIN(VIBE_DISPLAY_SCALE_MAX, rounded));
 }
 
-+ (void) migrateLegacyPyroWaveBitrate:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store {
++ (void) migrateLegacyPyroWaveBitrateWithCurrentBitrate:(NSInteger)currentBitrateKbps
+                                                  store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store {
     static NSString* const legacyKey = @"pyroWaveBitrate";
     static NSString* const doneKey = @"pyroWaveBitrateMerged";
     // Settings are read from several threads; only one of them migrates
@@ -182,13 +184,14 @@
             return;
         }
         
-        // Unset or 150 Mbps was the old default, not a choice: it becomes the 200 Mbps PyroWave
-        // needs, so those users don't get the low-bitrate warning on every launch. Any other
-        // value was chosen and is kept.
+        // Unset or 150 Mbps was the old default, not a choice: the bitrate becomes at least the
+        // 200 Mbps PyroWave needs (the rule for choosing PyroWave), so those users don't get the
+        // low-bitrate warning on every launch and a higher main bitrate is kept. Any other
+        // value was chosen and replaces the main bitrate.
         id stored = [defaults objectForKey:legacyKey];
         NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
         if (legacy == 150000) {
-            legacy = PYROWAVE_BITRATE_WARN_KBPS;
+            legacy = MAX(currentBitrateKbps, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
         }
 #if TARGET_OS_TV
         BOOL pyroWaveChosen = [defaults integerForKey:@"preferredCodec"] == CODEC_PREF_PYROWAVE;
