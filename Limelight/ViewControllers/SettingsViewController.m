@@ -157,26 +157,27 @@ CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
     return bitrateTable;
 }
 
+// Index of the notch nearest to bitrate (ties go to the lower one), as on Qt and Android
 -(int)getSliderValueForBitrate:(NSInteger)bitrate {
     int count;
     const int* table = [self currentBitrateTable:&count];
-    int i;
+    int best = 0;
     
-    for (i = 0; i < count; i++) {
-        if (bitrate <= table[i]) {
-            return i;
+    for (int i = 1; i < count; i++) {
+        if (labs(table[i] - bitrate) < labs(table[best] - bitrate)) {
+            best = i;
         }
     }
     
-    // Return the last entry in the table
-    return i - 1;
+    return best;
 }
 
-// Range and notch for the current codec (keeps _bitrate on a notch of that table)
+// Range and notch for the current codec. A bitrate between notches (a default, a migrated
+// value) is shown exactly with the handle on the nearest notch; it is only replaced when the
+// user moves the slider (bitrateSliderMoved).
 -(void)configureBitrateSlider {
     int count;
-    const int* table = [self currentBitrateTable:&count];
-    _bitrate = table[[self getSliderValueForBitrate:_bitrate]];
+    [self currentBitrateTable:&count];
     [self.bitrateSlider setMinimumValue:0];
     [self.bitrateSlider setMaximumValue:count - 1];
     [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
@@ -253,7 +254,8 @@ BOOL isCustomResolution(CGSize res) {
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* currentSettings = [dataMan getSettings];
     
-    // Snapped onto a slider notch once the codec (which picks the slider's range) is known
+    // Shown as is; the slider handle goes to the nearest notch once the codec (which picks the
+    // slider's range) is known
     _bitrate = [currentSettings.bitrate intValue];
 
     // Get the size of the screen with and without safe area insets
@@ -891,9 +893,14 @@ BOOL isCustomResolution(CGSize res) {
 - (void) bitrateSliderMoved {
     int count;
     const int* table = [self currentBitrateTable:&count];
-    assert(self.bitrateSlider.value < count);
-    _bitrate = table[(int)self.bitrateSlider.value];
-    [self updateBitrateText];
+    int index = (int)lroundf(self.bitrateSlider.value);
+    assert(index >= 0 && index < count);
+    // Store only a different notch (as Qt's onMoved), so the shown bitrate stays until the
+    // handle reaches another notch
+    if (table[index] != _bitrate) {
+        _bitrate = table[index];
+        [self updateBitrateText];
+    }
 }
 
 - (void) updateBitrateText {
