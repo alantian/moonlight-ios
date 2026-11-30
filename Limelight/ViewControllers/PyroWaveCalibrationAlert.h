@@ -6,8 +6,9 @@
 
 @interface PyroWaveCalibrationAlert : NSObject
 
-// Explains the test, then runs PyroWaveLinkCalibrator with the frame rate and
-// PyroWave bitrate from Settings, showing progress and the result.
+// Explains the test, then runs PyroWaveLinkCalibrator with the frame rate from Settings and
+// the bitrate setting while PyroWave is the chosen codec (200 Mbps otherwise, see
+// TemporarySettings pyroWaveCalibrationBitrateKbps), showing progress and the result.
 + (void) presentForHost:(TemporaryHost*)host from:(UIViewController*)presenter;
 
 @end

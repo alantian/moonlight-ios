@@ -84,9 +84,13 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 + (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps;
 // Stored host display scale -> 50-300 in 25 steps (0 / unset = 100)
 + (int) normalizedVirtualDisplayScale:(NSInteger)scale;
-// One-time migration of the old separate "pyroWaveBitrate" setting: removes it and returns the
-// bitrate (Kbps) the main bitrate setting should take, or 0 to keep the main bitrate.
-+ (NSInteger) takeLegacyPyroWaveBitrate;
+// One-time migration of the old separate "pyroWaveBitrate" setting. store receives the bitrate
+// (Kbps) the main bitrate setting takes and writes it; it is not called when the main bitrate
+// stays. The migration is marked done only after store returns, and runs under a lock.
++ (void) migrateLegacyPyroWaveBitrate:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store;
+// Bitrate (Kbps) "Calibrate PyroWave Link" measures at: the bitrate setting while PyroWave is the
+// chosen codec, otherwise the 200 Mbps PyroWave needs (the setting is sized for another codec then)
+- (int) pyroWaveCalibrationBitrateKbps;
 @property (nonatomic) BOOL pencilAsPen;
 
 - (id) initFromSettings:(Settings*)settings;

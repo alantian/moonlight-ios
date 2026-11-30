@@ -45,6 +45,9 @@
 @dynamic overrideUserInterfaceStyle;
 
 static NSString* bitrateFormat = @"Bitrate: %.1f Mbps";
+// Shown under the codec options. The low-bitrate hint is worded as on our Qt and Android clients.
+static NSString* const pyroWaveLowBitrateHint = @"PyroWave needs at least 200 Mbps; below that the picture loses detail.";
+static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
 static const int bitrateTable[] = {
     500,
     1000,
@@ -390,10 +393,14 @@ BOOL isCustomResolution(CGSize res) {
     
     // PyroWave has no bitrate of its own (one bitrate setting on every client): this note
     // explains the wider Bitrate slider and warns below 200 Mbps
-    _pyroWaveBitrateNote = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, bottom + 20,
-                                                                     self.bitrateSlider.frame.size.width, 64)];
+    _pyroWaveBitrateNote = [[UILabel alloc] init];
     _pyroWaveBitrateNote.font = [UIFont systemFontOfSize:13];
     _pyroWaveBitrateNote.numberOfLines = 0;
+    // Sized for the longer of its two texts (as addVibeLabel sizes its labels)
+    _pyroWaveBitrateNote.text = pyroWaveBitrateNoteText;
+    CGFloat noteWidth = self.bitrateSlider.frame.size.width;
+    CGSize noteSize = [_pyroWaveBitrateNote sizeThatFits:CGSizeMake(noteWidth, CGFLOAT_MAX)];
+    _pyroWaveBitrateNote.frame = CGRectMake(labelFrame.origin.x, bottom + 20, noteWidth, MAX(21, ceil(noteSize.height)));
     [self.scrollView addSubview:_pyroWaveBitrateNote];
     
     _pyroWaveHoldLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, CGRectGetMaxY(_pyroWaveBitrateNote.frame) + 20,
@@ -431,8 +438,9 @@ BOOL isCustomResolution(CGSize res) {
 }
 
 - (void) codecChanged {
-    // PyroWave's useful bitrates are an order of magnitude above the other codecs', so
-    // switching in or out moves the bitrate (as our Qt and Android clients do)
+    // PyroWave's useful bitrates are an order of magnitude above the other codecs'. One rule
+    // on all our clients: choosing PyroWave raises the bitrate to at least the 200 Mbps it
+    // needs; leaving PyroWave sets the stock default for the chosen resolution and frame rate.
     BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
     if (pyroWave && !_pyroWaveWasChosen) {
         // At least what PyroWave needs
@@ -468,11 +476,11 @@ BOOL isCustomResolution(CGSize res) {
         return;
     }
     if ([self pyroWaveBitrateTooLow]) {
-        _pyroWaveBitrateNote.text = [NSString stringWithFormat:@"PyroWave is set to %ld Mbps. PyroWave needs at least 200 Mbps; below that the picture loses detail.", (long)(_bitrate / 1000)];
+        _pyroWaveBitrateNote.text = pyroWaveLowBitrateHint;
         _pyroWaveBitrateNote.textColor = [UIColor orangeColor];
     }
     else {
-        _pyroWaveBitrateNote.text = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
+        _pyroWaveBitrateNote.text = pyroWaveBitrateNoteText;
         _pyroWaveBitrateNote.textColor = [UIColor lightGrayColor];
     }
 }
@@ -560,7 +568,7 @@ BOOL isCustomResolution(CGSize res) {
     [self updateRumbleIntensityText];
     
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
-    [self addVibeLabel:@"Only sent to hosts that support them (Vibeshine, Apollo). Other hosts are unaffected." bold:NO];
+    [self addVibeLabel:@"The virtual display and Host Display Scale are only sent to hosts that support them (Vibeshine, Apollo). Client Name and Request VRR from Host are sent to every host; hosts that don't know them ignore them. Reconnect Automatically works with any host." bold:NO];
     
     [self addVibeLabel:@"Use a Virtual Display on the Host" bold:YES];
     NSInteger vdIndex;

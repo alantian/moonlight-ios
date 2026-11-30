@@ -12,7 +12,7 @@
 			<key>Title</key>
 			<string>Basic Configuration</string>
 			<key>FooterText</key>
-			<string>Bitrate is used by every codec. Values above 500 Mbps apply only while PyroWave is the Preferred Codec (other codecs use at most 500 Mbps). PyroWave needs at least 200 Mbps; below that the picture loses detail (Moonlight warns when the stream starts).</string>
+			<string>Bitrate is used by every codec. Values above 500 Mbps apply only while PyroWave is the Preferred Codec (other codecs use at most 500 Mbps). PyroWave needs at least 200 Mbps; below that the picture loses detail (Moonlight warns when the stream starts). After you change Preferred Codec to PyroWave, Moonlight raises Bitrate to at least 200 Mbps; after you change it back, Moonlight resets Bitrate to the default for the resolution and frame rate. This happens the next time Moonlight opens or starts a stream; you can change Bitrate again afterwards.</string>
 		</dict>
 		<dict>
 			<key>Type</key>

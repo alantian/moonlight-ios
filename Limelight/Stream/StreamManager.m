@@ -283,7 +283,8 @@
             }
             _config.supportedVideoFormats = (wanted & decodable) | stockFormats;
             _config.bitRate = _config.pyroWaveBitrate;
-            if (_config.pyroWaveBitrate < PYROWAVE_BITRATE_WARN_KBPS) {
+            // Shown once per stream, not again for each reconnect (as our Android client)
+            if (_config.pyroWaveBitrate < PYROWAVE_BITRATE_WARN_KBPS && !_config.isReconnect) {
                 [self addLaunchWarning:[NSString stringWithFormat:@"PyroWave is set to %d Mbps. It needs at least 200 Mbps; below that the picture loses detail.",
                                         _config.pyroWaveBitrate / 1000]];
             }

@@ -145,11 +145,10 @@
 #if !TARGET_OS_TV
         // The separate PyroWave bitrate became part of the one bitrate setting (tvOS migrates
         // its NSUserDefaults bitrate in TemporarySettings)
-        NSInteger migratedBitrate = [TemporarySettings takeLegacyPyroWaveBitrate];
-        if (migratedBitrate > 0) {
-            settings.bitrate = [NSNumber numberWithInteger:migratedBitrate];
+        [TemporarySettings migrateLegacyPyroWaveBitrate:^(NSInteger bitrateKbps) {
+            settings.bitrate = [NSNumber numberWithInteger:bitrateKbps];
             [self saveData];
-        }
+        }];
 #endif
         tempSettings = [[TemporarySettings alloc] initFromSettings:settings];
     }];

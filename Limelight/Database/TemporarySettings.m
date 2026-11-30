@@ -34,10 +34,9 @@
     [[NSUserDefaults standardUserDefaults] registerDefaults:defaultsToRegister];
     
     // The separate PyroWave bitrate became part of the one bitrate list
-    NSInteger migratedBitrate = [TemporarySettings takeLegacyPyroWaveBitrate];
-    if (migratedBitrate > 0) {
-        [[NSUserDefaults standardUserDefaults] setInteger:migratedBitrate forKey:@"bitrate"];
-    }
+    [TemporarySettings migrateLegacyPyroWaveBitrate:^(NSInteger bitrateKbps) {
+        [TemporarySettings storeTvBitrate:bitrateKbps];
+    }];
     
     self.bitrate = [NSNumber numberWithInteger:[[NSUserDefaults standardUserDefaults] integerForKey:@"bitrate"]];
     assert([self.bitrate intValue] != 0);
@@ -80,6 +79,16 @@
             abort();
     }
     self.onscreenControls = [NSNumber numberWithInteger:OnScreenControlsLevelOff];
+    
+    // The Settings app can't react to a codec change, so the rule of our other clients is
+    // applied here, the next time the settings are read
+    NSInteger adjustedBitrate = [TemporarySettings tvBitrateAfterCodecChange:[self.bitrate integerValue]
+                                                              pyroWaveChosen:self.preferredCodec == CODEC_PREF_PYROWAVE
+                                                                       width:[self.width integerValue]
+                                                                      height:[self.height integerValue]
+                                                                         fps:[self.framerate integerValue]
+                                                                 bitrateList:[TemporarySettings tvBitrateListFromPreferences:preferences]];
+    self.bitrate = [NSNumber numberWithInteger:adjustedBitrate];
 #else
     self.bitrate = settings.bitrate;
     self.framerate = settings.framerate;
@@ -136,7 +145,12 @@
     NSInteger scale = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     self.virtualDisplayScale = [TemporarySettings normalizedVirtualDisplayScale:scale];
     if ([defaults objectForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE] != nil && scale != self.virtualDisplayScale) {
+#if TARGET_OS_TV
+        // A string, as the Settings app stores the list's values
+        [defaults setObject:[NSString stringWithFormat:@"%d", self.virtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+#else
         [defaults setInteger:self.virtualDisplayScale forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+#endif
     }
     
     NSString* clientName = [[defaults stringForKey:VIBE_PREF_CLIENT_NAME] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -158,30 +172,112 @@
     return (int)MAX(VIBE_DISPLAY_SCALE_MIN, MIN(VIBE_DISPLAY_SCALE_MAX, rounded));
 }
 
-+ (NSInteger) takeLegacyPyroWaveBitrate {
++ (void) migrateLegacyPyroWaveBitrate:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store {
     static NSString* const legacyKey = @"pyroWaveBitrate";
     static NSString* const doneKey = @"pyroWaveBitrateMerged";
-    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
-    if ([defaults boolForKey:doneKey]) {
-        return 0;
-    }
-    
-    // Unset meant the old default of 150 Mbps
-    id stored = [defaults objectForKey:legacyKey];
-    NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
-    [defaults removeObjectForKey:legacyKey];
-    [defaults setBool:YES forKey:doneKey];
-    
+    // Settings are read from several threads; only one of them migrates
+    @synchronized ([TemporarySettings class]) {
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        if ([defaults boolForKey:doneKey]) {
+            return;
+        }
+        
+        // Unset meant the old default of 150 Mbps
+        id stored = [defaults objectForKey:legacyKey];
+        NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
 #if TARGET_OS_TV
-    BOOL pyroWaveChosen = [defaults integerForKey:@"preferredCodec"] == CODEC_PREF_PYROWAVE;
+        BOOL pyroWaveChosen = [defaults integerForKey:@"preferredCodec"] == CODEC_PREF_PYROWAVE;
 #else
-    BOOL pyroWaveChosen = [defaults boolForKey:@"preferPyroWave"];
+        BOOL pyroWaveChosen = [defaults boolForKey:@"preferPyroWave"];
 #endif
-    if (!pyroWaveChosen || legacy <= 0) {
-        return 0;
+        if (pyroWaveChosen && legacy > 0) {
+            store(MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, legacy)));
+        }
+        
+        // Done only now that the value is written
+        [defaults removeObjectForKey:legacyKey];
+        [defaults setBool:YES forKey:doneKey];
     }
-    return MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, legacy));
 }
+
+- (int) pyroWaveCalibrationBitrateKbps {
+    if (self.preferredCodec != CODEC_PREF_PYROWAVE) {
+        return PYROWAVE_BITRATE_WARN_KBPS;
+    }
+    return MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, [self.bitrate intValue]));
+}
+
+#if TARGET_OS_TV
+// A string, as the Settings app stores the Bitrate list's values
++ (void) storeTvBitrate:(NSInteger)bitrateKbps {
+    [[NSUserDefaults standardUserDefaults] setObject:[NSString stringWithFormat:@"%ld", (long)bitrateKbps] forKey:@"bitrate"];
+}
+
+// The Bitrate list's values (Kbps) from the Settings.bundle specifiers
++ (NSArray<NSNumber*>*) tvBitrateListFromPreferences:(NSArray*)preferences {
+    NSMutableArray<NSNumber*>* list = [[NSMutableArray alloc] init];
+    for (NSDictionary* prefSpecification in preferences) {
+        if ([@"bitrate" isEqual:[prefSpecification objectForKey:@"Key"]]) {
+            for (id value in [prefSpecification objectForKey:@"Values"]) {
+                [list addObject:[NSNumber numberWithInteger:[value integerValue]]];
+            }
+        }
+    }
+    return list;
+}
+
+// One rule on all our clients: choosing PyroWave raises the bitrate to at least the 200 Mbps it
+// needs; leaving PyroWave sets the stock default for the stream mode (the PyroWave value would be
+// far too high). While PyroWave stays chosen, a value below its 5 Mbps minimum becomes 5 Mbps.
+// Returns the bitrate to use and stores it when it changed.
++ (NSInteger) tvBitrateAfterCodecChange:(NSInteger)bitrate
+                         pyroWaveChosen:(BOOL)pyroWaveChosen
+                                  width:(NSInteger)width
+                                 height:(NSInteger)height
+                                    fps:(NSInteger)fps
+                            bitrateList:(NSArray<NSNumber*>*)bitrateList {
+    static NSString* const lastChosenKey = @"pyroWaveLastChosen";
+    @synchronized ([TemporarySettings class]) {
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        NSInteger adjusted = bitrate;
+        id lastChosen = [defaults objectForKey:lastChosenKey];
+        if (lastChosen != nil && [lastChosen boolValue] != pyroWaveChosen) {
+            if (pyroWaveChosen) {
+                adjusted = MAX(bitrate, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
+            }
+            else {
+                // The list entry at or below the stock default (the lowest entry if there is none)
+                NSInteger stockDefault = [TemporarySettings defaultBitrateForWidth:width height:height fps:fps];
+                NSInteger lowest = 0;
+                adjusted = 0;
+                for (NSNumber* entry in bitrateList) {
+                    NSInteger value = [entry integerValue];
+                    if (value <= stockDefault && value > adjusted) {
+                        adjusted = value;
+                    }
+                    if (lowest == 0 || value < lowest) {
+                        lowest = value;
+                    }
+                }
+                if (adjusted == 0) {
+                    adjusted = lowest > 0 ? lowest : stockDefault;
+                }
+            }
+        }
+        // Not set yet (first run, or the first run of a build with this rule): keep the bitrate
+        if (lastChosen == nil || [lastChosen boolValue] != pyroWaveChosen) {
+            [defaults setBool:pyroWaveChosen forKey:lastChosenKey];
+        }
+        if (pyroWaveChosen) {
+            adjusted = MAX(adjusted, (NSInteger)PYROWAVE_BITRATE_MIN_KBPS);
+        }
+        if (adjusted != bitrate) {
+            [TemporarySettings storeTvBitrate:adjusted];
+        }
+        return adjusted;
+    }
+}
+#endif
 
 + (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps {
     // This logic is shamelessly stolen from Moonlight Qt:
