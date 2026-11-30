@@ -2,7 +2,8 @@
 
 This is **alantian's personal fork** of [moonlight-stream/moonlight-ios](https://github.com/moonlight-stream/moonlight-ios)
 for iPhone, iPad and Apple TV, tuned for the [Vibeshine](https://github.com/Nonary/vibeshine) host while staying
-compatible with stock Sunshine and GFE (every addition is feature-detected and falls back to upstream behaviour).
+compatible with stock Sunshine and GFE (additions that change behaviour are feature-detected and fall back to
+upstream behaviour; a few optional launch parameters are always sent and ignored by hosts that do not know them).
 
 [![IPA (vibe)](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml/badge.svg?branch=vibe)](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml?query=branch%3Avibe)
 [![Latest release](https://img.shields.io/github/v/release/alantian/moonlight-ios?label=download)](https://github.com/alantian/moonlight-ios/releases/latest)
@@ -97,14 +98,21 @@ Settings and paired PCs are kept across refreshes and updates.
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
 - **Reconnect Automatically** (on by default, any host): after a dropped connection the running game is resumed
-  (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and on iPhone/iPad
+  (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
   also after returning to Moonlight from the background (from
   [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)). ([how to use](adds-doc.md#reconnect-automatically))
-- Native touch and Apple Pencil input (iPhone/iPad) on hosts that advertise pen and touch events: fingers as
-  tracked touch points in *Touchscreen* mode, the Pencil as a pen with pressure, tilt, hover, eraser and side
-  button (*Treat Pencil as Pen*, default on) — from
-  [benjweaver/moonlight-ios](https://github.com/benjweaver/moonlight-ios). Other hosts get the stock mouse
-  emulation. ([how to use](adds-doc.md#native-touch-and-apple-pencil))
+- Native multi-touch (iPhone/iPad) on hosts that advertise pen and touch events: fingers as tracked touch points
+  in *Touchscreen* mode; the stock Apple Pencil pen input gains eraser, side button and a *Treat Pencil as Pen*
+  switch (default on) — from [benjweaver/moonlight-ios](https://github.com/benjweaver/moonlight-ios). Other hosts
+  get the stock mouse emulation. ([how to use](adds-doc.md#native-touch-and-apple-pencil))
+- Statistics overlay: *Bitrate* and *Average frame queue delay* lines, and the "Frames dropped by your network
+  connection" percentage fixed — from [cole-titze/moonlight-ios](https://github.com/cole-titze/moonlight-ios).
+  ([how to use](adds-doc.md#statistics-overlay-additions))
+- Small additions from pull requests that are still open upstream: bitrate choices up to 500 Mbps on Apple TV
+  (#712, by Yahfz) and, to match, on the iPhone/iPad slider; the real client ID instead of a shared placeholder
+  for non-GFE hosts, so sessions of different devices no longer collide (#715, by BananaOnGitHub); Caps Lock and
+  arrow keys in the toolbar above the on-screen keyboard (by uyafuji); Korean and other composing keyboards now
+  type correctly from the on-screen keyboard (by ginlimeb).
 - `moonlight://stream?host=<name|uuid|address>&app=<app>` links (iPhone/iPad and Apple TV) start a stream on an
   already paired host after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
   contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
@@ -116,7 +124,7 @@ Settings and paired PCs are kept across refreshes and updates.
   redaction rules). Secrets are also kept out of the normal log. Apple TV: *Settings → Apps → Moonlight → Debug
   logging*; it has no share sheet, so fetch the logs with Xcode (*Download Container*, `Library/Caches/Logs`). ([how to use](adds-doc.md#debug-logging-and-log-export))
 
-*In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
+*In progress:* the remaining Vibeshine features (newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
 
 ## Builds, branches, provenance

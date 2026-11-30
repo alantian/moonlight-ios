@@ -132,8 +132,9 @@ Long-press an app while nothing is running on the host. Next to **Launch App** y
 
 - With **Always**, if the host's virtual display driver is not ready, the stream uses the host's default display
   and Moonlight shows "The host's virtual display driver is not ready. Streaming will use the host's default
-  display." for a few seconds.
-- With HDR on, Moonlight tells you if the host's virtual display does not support HDR.
+  display." for 10 seconds.
+- With **Always** (or **Launch in Virtual Display**) and HDR on, Moonlight shows "The host's virtual display
+  doesn't support HDR. The stream may be SDR." if the host's virtual display cannot do HDR.
 - On a host without virtual display support the extra launch entry is not shown and the settings have no effect.
 
 ## Client name
@@ -192,7 +193,8 @@ The menu title is the app name, with the current bitrate below it. Its entries:
 | **Disconnect** | Ends the stream and returns to the app list. |
 | **Cancel** | Closes the menu. |
 
-**Resolution...** and **Frame Rate...** are not offered in a Remote Monitor or Remote Input session.
+**Resolution...** and **Frame Rate...** are not offered in a stream started from a
+[host session tile](#host-session-tiles) (Join, Resume session, extra monitor, input only).
 
 With a hardware keyboard, **Ctrl + Option (Alt) + Shift + Up Arrow** raises the bitrate one step and **Ctrl +
 Option (Alt) + Shift + Down Arrow** lowers it. On hosts without live bitrate changes these keys go to the host
@@ -240,9 +242,8 @@ action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
 
 ## Reconnect automatically
 
-When the connection drops, Moonlight reconnects to the running game by itself. On iPhone and iPad it also
-resumes the game when you come back to Moonlight after switching to another app. This works with any host and is
-on by default.
+When the connection drops, Moonlight reconnects to the running game by itself. It also resumes the game when
+you come back to Moonlight after leaving the app. This works with any host and is on by default.
 
 - **iPhone and iPad:** Moonlight's settings, **Reconnect Automatically**: **Yes** or **No**.
 - **Apple TV:** **Settings → Apps → Moonlight → Video Options → Reconnect Automatically**.
@@ -260,10 +261,15 @@ These settings are on iPhone and iPad only.
 
 - **Fingers:** set **Touch Mode** to **Touchscreen**. Each finger is then sent as its own touch point. Pinch to
   zoom of the stream picture is off while this is active.
-- **Apple Pencil:** leave **Treat Pencil as Pen** on **Yes** (the default). The host receives pressure, tilt,
-  hover and the eraser. A double tap on the Pencil switches between pen and eraser, and a squeeze acts as the pen's
-  side button; both follow your Apple Pencil preferences in the iPadOS Settings app, so an action set to "Off"
-  there is ignored. Set **Treat Pencil as Pen** to **No** to make the Pencil behave like a finger.
+- **Apple Pencil:** stock Moonlight already sends the Pencil as a pen with pressure, tilt and hover. This fork
+  adds an eraser, a side button and the **Treat Pencil as Pen** switch. Leave the switch on **Yes** (the
+  default).
+  - A double tap on the Pencil switches between pen and eraser. This needs a Pencil with the double-tap gesture.
+  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro and
+    iPadOS 17.5 or later.
+  - Both gestures follow your Apple Pencil preferences in the iPadOS Settings app, so a gesture set to "Off"
+    there is ignored.
+  - Set **Treat Pencil as Pen** to **No** to make the Pencil behave like a finger.
 
 ## Rumble feel and rumble intensity
 
@@ -287,9 +293,12 @@ A link can start a stream:
 moonlight://stream?host=<name, UUID or address>&app=<app name>
 ```
 
-For example `moonlight://stream?host=GamingPC&app=Desktop`. Write a space in a name as `%20`. Upper and lower
-case do not matter. Put the link in a Shortcut, a note, a web page or a home screen launcher. Links work on
-iPhone, iPad and Apple TV, and with any host.
+For example `moonlight://stream?host=GamingPC&app=Desktop`. Write `host` and `app` in lower case. Write a space
+in an app name as `%20`. Upper and lower case do not matter in the PC and app names. If the PC's name has spaces
+or characters other than letters, digits, `.`, `_` and `-`, use its UUID or address instead.
+
+On iPhone and iPad, put the link in a Shortcut, a note, a web page or a home screen launcher. On Apple TV the
+link has to be opened by another app. Links work with any host.
 
 **What happens**
 
