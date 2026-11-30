@@ -122,7 +122,7 @@ Settings and paired PCs are kept across refreshes and updates.
   arrow keys in the toolbar above the on-screen keyboard (by uyafuji); Korean and other composing keyboards now
   type correctly from the on-screen keyboard (by ginlimeb).
 - `moonlight://stream?host=<name|uuid|address>&app=<app>` links (iPhone/iPad and Apple TV) start a stream on an
-  already paired host after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
+  already paired host (by name — spaces and non-ASCII allowed — UUID or address) after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
   contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
   [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)). ([how to use](adds-doc.md#moonlight-links))
 - Debug logging (off by default, same setting as our [PC](https://github.com/alantian/moonlight-qt) and
