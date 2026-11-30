@@ -95,6 +95,10 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 // Bitrate (Kbps) "Calibrate PyroWave Link" measures at: the bitrate setting while PyroWave is the
 // chosen codec, otherwise the 200 Mbps PyroWave needs (the setting is sized for another codec then)
 - (int) pyroWaveCalibrationBitrateKbps;
+#if TARGET_OS_TV
+// YES on the Apple TV HD, which can't stream 4K: a 4K resolution setting streams 1920x1080
++ (BOOL) tvStreamsAtMost1080p;
+#endif
 @property (nonatomic) BOOL pencilAsPen;
 
 - (id) initFromSettings:(Settings*)settings;

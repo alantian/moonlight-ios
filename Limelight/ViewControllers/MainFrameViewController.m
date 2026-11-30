@@ -31,8 +31,6 @@
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
-#else
-#import <sys/utsname.h>
 #endif
 
 #import <VideoToolbox/VideoToolbox.h>
@@ -754,9 +752,7 @@ static NSMutableSet* hostList;
     _streamConfig.width = [streamSettings.width intValue];
 #if TARGET_OS_TV
     // Don't allow streaming 4K on the Apple TV HD
-    struct utsname systemInfo;
-    uname(&systemInfo);
-    if (strcmp(systemInfo.machine, "AppleTV5,3") == 0 && _streamConfig.height >= 2160) {
+    if (_streamConfig.height >= 2160 && [TemporarySettings tvStreamsAtMost1080p]) {
         Log(LOG_W, @"4K streaming not supported on Apple TV HD");
         _streamConfig.width = 1920;
         _streamConfig.height = 1080;

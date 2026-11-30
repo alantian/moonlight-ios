@@ -82,11 +82,13 @@
     self.onscreenControls = [NSNumber numberWithInteger:OnScreenControlsLevelOff];
     
     // The Settings app can't react to a codec change, so the rule of our other clients is
-    // applied here, the next time the settings are read
+    // applied here, the next time the settings are read. The stock default is for the mode
+    // actually streamed (the Apple TV HD streams a 4K setting at 1080p, see prepareToStreamApp).
+    BOOL streams1080p = [self.height integerValue] >= 2160 && [TemporarySettings tvStreamsAtMost1080p];
     NSInteger adjustedBitrate = [TemporarySettings tvBitrateAfterCodecChange:[self.bitrate integerValue]
                                                               pyroWaveChosen:self.preferredCodec == CODEC_PREF_PYROWAVE
-                                                                       width:[self.width integerValue]
-                                                                      height:[self.height integerValue]
+                                                                       width:streams1080p ? 1920 : [self.width integerValue]
+                                                                      height:streams1080p ? 1080 : [self.height integerValue]
                                                                          fps:[self.framerate integerValue]
                                                                  bitrateList:[TemporarySettings tvBitrateListFromPreferences:preferences]];
     self.bitrate = [NSNumber numberWithInteger:adjustedBitrate];
@@ -216,6 +218,12 @@
 }
 
 #if TARGET_OS_TV
++ (BOOL) tvStreamsAtMost1080p {
+    struct utsname systemInfo;
+    uname(&systemInfo);
+    return strcmp(systemInfo.machine, "AppleTV5,3") == 0;
+}
+
 // A string, as the Settings app stores the Bitrate list's values
 + (void) storeTvBitrate:(NSInteger)bitrateKbps {
     [[NSUserDefaults standardUserDefaults] setObject:[NSString stringWithFormat:@"%ld", (long)bitrateKbps] forKey:@"bitrate"];
@@ -236,7 +244,9 @@
 
 // One rule on all our clients: choosing PyroWave raises the bitrate to at least the 200 Mbps it
 // needs; leaving PyroWave sets the stock default for the stream mode (the PyroWave value would be
-// far too high). While PyroWave stays chosen, a value below its 5 Mbps minimum becomes 5 Mbps.
+// far too high). The rule applies only if the bitrate is the one seen last time (the user didn't
+// also pick a bitrate in the same Settings visit; that bitrate is kept). While PyroWave stays
+// chosen, a value below its 5 Mbps minimum becomes 5 Mbps.
 // Returns the bitrate to use and stores it when it changed.
 + (NSInteger) tvBitrateAfterCodecChange:(NSInteger)bitrate
                          pyroWaveChosen:(BOOL)pyroWaveChosen
@@ -245,11 +255,15 @@
                                     fps:(NSInteger)fps
                             bitrateList:(NSArray<NSNumber*>*)bitrateList {
     static NSString* const lastChosenKey = @"pyroWaveLastChosen";
+    static NSString* const lastBitrateKey = @"pyroWaveLastBitrate";
     @synchronized ([TemporarySettings class]) {
         NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
         NSInteger adjusted = bitrate;
         id lastChosen = [defaults objectForKey:lastChosenKey];
-        if (lastChosen != nil && [lastChosen boolValue] != pyroWaveChosen) {
+        id lastBitrate = [defaults objectForKey:lastBitrateKey];
+        // Not recorded yet (a build without it): treat the bitrate as unchanged
+        BOOL bitrateUnchanged = lastBitrate == nil || [lastBitrate integerValue] == bitrate;
+        if (lastChosen != nil && [lastChosen boolValue] != pyroWaveChosen && bitrateUnchanged) {
             if (pyroWaveChosen) {
                 adjusted = MAX(bitrate, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
             }
@@ -281,6 +295,9 @@
         }
         if (adjusted != bitrate) {
             [TemporarySettings storeTvBitrate:adjusted];
+        }
+        if (lastBitrate == nil || [lastBitrate integerValue] != adjusted) {
+            [defaults setInteger:adjusted forKey:lastBitrateKey];
         }
         return adjusted;
     }
