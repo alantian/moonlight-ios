@@ -254,7 +254,8 @@ BOOL isCustomResolution(CGSize res) {
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* currentSettings = [dataMan getSettings];
     
-    // Snapped onto a slider notch once the codec (which picks the slider's range) is known
+    // Shown as is; the slider handle goes to the nearest notch once the codec (which picks the
+    // slider's range) is known
     _bitrate = [currentSettings.bitrate intValue];
 
     // Get the size of the screen with and without safe area insets
@@ -892,9 +893,14 @@ BOOL isCustomResolution(CGSize res) {
 - (void) bitrateSliderMoved {
     int count;
     const int* table = [self currentBitrateTable:&count];
-    assert(self.bitrateSlider.value < count);
-    _bitrate = table[(int)self.bitrateSlider.value];
-    [self updateBitrateText];
+    int index = (int)lroundf(self.bitrateSlider.value);
+    assert(index >= 0 && index < count);
+    // Store only a different notch (as Qt's onMoved), so the shown bitrate stays until the
+    // handle reaches another notch
+    if (table[index] != _bitrate) {
+        _bitrate = table[index];
+        [self updateBitrateText];
+    }
 }
 
 - (void) updateBitrateText {
