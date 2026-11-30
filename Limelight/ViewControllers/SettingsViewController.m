@@ -18,9 +18,9 @@
 @implementation SettingsViewController {
     NSInteger _bitrate;
     NSInteger _lastSelectedResolutionIndex;
-    NSInteger _pyroWaveBitrate;
-    UILabel* _pyroWaveBitrateLabel;
-    UISlider* _pyroWaveBitrateSlider;
+    UIColor* _bitrateLabelColor;
+    UILabel* _pyroWaveBitrateNote;
+    BOOL _pyroWaveWasChosen;
     UILabel* _pyroWaveHoldLabel;
     UISegmentedControl* _pyroWaveHoldSelector;
     UILabel* _yuv444Label;
@@ -81,34 +81,88 @@ static const int bitrateTable[] = {
     500000,
 };
 
-// PyroWave (Vibeshine extension) has its own bitrate: it is an intra-only codec
-// that needs far more bandwidth than H.264/HEVC/AV1. Same values as the tvOS
-// Settings.bundle.
+// PyroWave (Vibeshine extension) is an intra-only codec that needs far more bandwidth
+// than H.264/HEVC/AV1. It uses the same bitrate setting; while it is chosen the slider
+// widens to 5-3000 Mbps (as Moonlight Qt's). The tvOS Settings.bundle list has the
+// same values above 500 Mbps.
 static const int pyroWaveBitrateTable[] = {
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000,
+    12000,
+    15000,
+    18000,
+    20000,
+    30000,
+    40000,
+    50000,
+    60000,
+    70000,
+    80000,
     100000,
+    120000,
     150000,
     200000,
+    250000,
     300000,
+    350000,
+    400000,
     450000,
+    500000,
     600000,
+    700000,
     800000,
+    900000,
+    1000000,
+    1250000,
+    1500000,
+    1750000,
+    2000000,
+    2500000,
+    3000000,
 };
 
 const int RESOLUTION_TABLE_SIZE = 7;
 const int RESOLUTION_TABLE_CUSTOM_INDEX = RESOLUTION_TABLE_SIZE - 1;
 CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
 
+// The slider's table: the stock one, or the wider PyroWave one while PyroWave is chosen
+-(const int*)currentBitrateTable:(int*)count {
+    if ([self getChosenCodecPreference] == CODEC_PREF_PYROWAVE) {
+        *count = sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable);
+        return pyroWaveBitrateTable;
+    }
+    *count = sizeof(bitrateTable) / sizeof(*bitrateTable);
+    return bitrateTable;
+}
+
 -(int)getSliderValueForBitrate:(NSInteger)bitrate {
+    int count;
+    const int* table = [self currentBitrateTable:&count];
     int i;
     
-    for (i = 0; i < (sizeof(bitrateTable) / sizeof(*bitrateTable)); i++) {
-        if (bitrate <= bitrateTable[i]) {
+    for (i = 0; i < count; i++) {
+        if (bitrate <= table[i]) {
             return i;
         }
     }
     
     // Return the last entry in the table
     return i - 1;
+}
+
+// Range and notch for the current codec (keeps _bitrate on a notch of that table)
+-(void)configureBitrateSlider {
+    int count;
+    const int* table = [self currentBitrateTable:&count];
+    _bitrate = table[[self getSliderValueForBitrate:_bitrate]];
+    [self.bitrateSlider setMinimumValue:0];
+    [self.bitrateSlider setMaximumValue:count - 1];
+    [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
+    [self updateBitrateText];
 }
 
 // This view is rooted at a ScrollView. To make it scrollable,
@@ -181,8 +235,8 @@ BOOL isCustomResolution(CGSize res) {
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* currentSettings = [dataMan getSettings];
     
-    // Ensure we pick a bitrate that falls exactly onto a slider notch
-    _bitrate = bitrateTable[[self getSliderValueForBitrate:[currentSettings.bitrate intValue]]];
+    // Snapped onto a slider notch once the codec (which picks the slider's range) is known
+    _bitrate = [currentSettings.bitrate intValue];
 
     // Get the size of the screen with and without safe area insets
     UIWindow *window = UIApplication.sharedApplication.windows.firstObject;
@@ -312,11 +366,10 @@ BOOL isCustomResolution(CGSize res) {
     [self.framerateSelector addTarget:self action:@selector(updateBitrate) forControlEvents:UIControlEventValueChanged];
     [self.onscreenControlSelector setSelectedSegmentIndex:onscreenControls];
     [self.onscreenControlSelector setEnabled:!currentSettings.absoluteTouchMode];
-    [self.bitrateSlider setMinimumValue:0];
-    [self.bitrateSlider setMaximumValue:(sizeof(bitrateTable) / sizeof(*bitrateTable)) - 1];
-    [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
+    _bitrateLabelColor = self.bitrateLabel.textColor;
+    self.bitrateLabel.adjustsFontSizeToFitWidth = YES;
     [self.bitrateSlider addTarget:self action:@selector(bitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
-    [self updateBitrateText];
+    [self configureBitrateSlider];
     [self updateResolutionDisplayViewText];
     [self addPyroWaveSettings:currentSettings];
     
@@ -335,30 +388,15 @@ BOOL isCustomResolution(CGSize res) {
     CGRect labelFrame = self.bitrateLabel.frame;
     CGFloat labelToControl = self.bitrateSlider.frame.origin.y - labelFrame.origin.y;
     
-    _pyroWaveBitrate = currentSettings.pyroWaveBitrate;
-    int sliderIndex = 0;
-    for (int i = 0; i < sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable); i++) {
-        if (_pyroWaveBitrate >= pyroWaveBitrateTable[i]) {
-            sliderIndex = i;
-        }
-    }
-    _pyroWaveBitrate = pyroWaveBitrateTable[sliderIndex];
+    // PyroWave has no bitrate of its own (one bitrate setting on every client): this note
+    // explains the wider Bitrate slider and warns below 200 Mbps
+    _pyroWaveBitrateNote = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, bottom + 20,
+                                                                     self.bitrateSlider.frame.size.width, 64)];
+    _pyroWaveBitrateNote.font = [UIFont systemFontOfSize:13];
+    _pyroWaveBitrateNote.numberOfLines = 0;
+    [self.scrollView addSubview:_pyroWaveBitrateNote];
     
-    _pyroWaveBitrateLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, bottom + 20, labelFrame.size.width, labelFrame.size.height)];
-    _pyroWaveBitrateLabel.font = self.bitrateLabel.font;
-    _pyroWaveBitrateLabel.textColor = self.bitrateLabel.textColor;
-    [self.scrollView addSubview:_pyroWaveBitrateLabel];
-    
-    CGRect sliderFrame = self.bitrateSlider.frame;
-    _pyroWaveBitrateSlider = [[UISlider alloc] initWithFrame:CGRectMake(sliderFrame.origin.x, _pyroWaveBitrateLabel.frame.origin.y + labelToControl,
-                                                                        sliderFrame.size.width, sliderFrame.size.height)];
-    _pyroWaveBitrateSlider.minimumValue = 0;
-    _pyroWaveBitrateSlider.maximumValue = (sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable)) - 1;
-    _pyroWaveBitrateSlider.value = sliderIndex;
-    [_pyroWaveBitrateSlider addTarget:self action:@selector(pyroWaveBitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
-    [self.scrollView addSubview:_pyroWaveBitrateSlider];
-    
-    _pyroWaveHoldLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, CGRectGetMaxY(_pyroWaveBitrateSlider.frame) + 20,
+    _pyroWaveHoldLabel = [[UILabel alloc] initWithFrame:CGRectMake(labelFrame.origin.x, CGRectGetMaxY(_pyroWaveBitrateNote.frame) + 20,
                                                                    labelFrame.size.width, labelFrame.size.height)];
     _pyroWaveHoldLabel.font = self.bitrateLabel.font;
     _pyroWaveHoldLabel.textColor = self.bitrateLabel.textColor;
@@ -387,26 +425,56 @@ BOOL isCustomResolution(CGSize res) {
     _yuv444Selector.selectedSegmentIndex = currentSettings.enableYUV444 ? 1 : 0;
     [self.scrollView addSubview:_yuv444Selector];
     
-    [self.codecSelector addTarget:self action:@selector(updatePyroWaveSettingsState) forControlEvents:UIControlEventValueChanged];
-    [self updatePyroWaveBitrateText];
+    _pyroWaveWasChosen = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
+    [self.codecSelector addTarget:self action:@selector(codecChanged) forControlEvents:UIControlEventValueChanged];
     [self updatePyroWaveSettingsState];
 }
 
-- (void) pyroWaveBitrateSliderMoved {
-    _pyroWaveBitrate = pyroWaveBitrateTable[(int)lroundf(_pyroWaveBitrateSlider.value)];
-    [self updatePyroWaveBitrateText];
-}
-
-- (void) updatePyroWaveBitrateText {
-    _pyroWaveBitrateLabel.text = [NSString stringWithFormat:@"PyroWave Bitrate: %ld Mbps", (long)(_pyroWaveBitrate / 1000)];
+- (void) codecChanged {
+    // PyroWave's useful bitrates are an order of magnitude above the other codecs', so
+    // switching in or out moves the bitrate (as our Qt and Android clients do)
+    BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
+    if (pyroWave && !_pyroWaveWasChosen) {
+        // At least what PyroWave needs
+        _bitrate = MAX(_bitrate, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
+    }
+    else if (!pyroWave && _pyroWaveWasChosen) {
+        // Back to the stock default; the PyroWave value would be far too high
+        _bitrate = [TemporarySettings defaultBitrateForWidth:[self getChosenStreamWidth]
+                                                      height:[self getChosenStreamHeight]
+                                                         fps:[self getChosenFrameRate]];
+    }
+    _pyroWaveWasChosen = pyroWave;
+    
+    // PyroWave widens the bitrate slider to 5-3000 Mbps; other codecs keep the stock range
+    [self configureBitrateSlider];
+    [self updatePyroWaveSettingsState];
 }
 
 - (void) updatePyroWaveSettingsState {
     BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
-    _pyroWaveBitrateSlider.enabled = pyroWave;
     _pyroWaveHoldSelector.enabled = pyroWave;
     _yuv444Selector.enabled = pyroWave;
-    _pyroWaveBitrateLabel.alpha = _pyroWaveHoldLabel.alpha = _yuv444Label.alpha = pyroWave ? 1.0 : 0.5;
+    _pyroWaveHoldLabel.alpha = _yuv444Label.alpha = pyroWave ? 1.0 : 0.5;
+    [self updatePyroWaveBitrateNote];
+}
+
+- (BOOL) pyroWaveBitrateTooLow {
+    return [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE && _bitrate < PYROWAVE_BITRATE_WARN_KBPS;
+}
+
+- (void) updatePyroWaveBitrateNote {
+    if (_pyroWaveBitrateNote == nil) {
+        return;
+    }
+    if ([self pyroWaveBitrateTooLow]) {
+        _pyroWaveBitrateNote.text = [NSString stringWithFormat:@"PyroWave is set to %ld Mbps. PyroWave needs at least 200 Mbps; below that the picture loses detail.", (long)(_bitrate / 1000)];
+        _pyroWaveBitrateNote.textColor = [UIColor orangeColor];
+    }
+    else {
+        _pyroWaveBitrateNote.text = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
+        _pyroWaveBitrateNote.textColor = [UIColor lightGrayColor];
+    }
 }
 
 #pragma mark - Vibeshine host options
@@ -472,12 +540,6 @@ BOOL isCustomResolution(CGSize res) {
     }
     _vibeNextY += 32;
     
-    [self addVibeLabel:@"Reconnect Automatically" bold:YES];
-    _autoReconnectSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.autoReconnect ? 1 : 0];
-    _vibeNextY -= 8;
-    [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
-    _vibeNextY += 24;
-    
     // Same names, values and wording as our Android client (after DELOS)
     [self addVibeLabel:@"Rumble feel" bold:YES];
     _rumbleFeelSelector = [self addVibeSegmentedControl:@[@"Original", @"Haptic"] selected:[RUMBLE_FEEL_HAPTIC isEqualToString:currentSettings.rumbleFeel] ? 1 : 0];
@@ -511,8 +573,8 @@ BOOL isCustomResolution(CGSize res) {
     
     _virtualDisplayScaleLabel = [self addVibeLabel:@"" bold:YES];
     _virtualDisplayScaleSlider = [[UISlider alloc] init];
-    _virtualDisplayScaleSlider.minimumValue = 50;
-    _virtualDisplayScaleSlider.maximumValue = 200;
+    _virtualDisplayScaleSlider.minimumValue = VIBE_DISPLAY_SCALE_MIN;
+    _virtualDisplayScaleSlider.maximumValue = VIBE_DISPLAY_SCALE_MAX;
     _virtualDisplayScaleSlider.value = currentSettings.virtualDisplayScale;
     [_virtualDisplayScaleSlider addTarget:self action:@selector(virtualDisplayScaleMoved) forControlEvents:UIControlEventValueChanged];
     [self addVibeControl:_virtualDisplayScaleSlider height:30];
@@ -520,6 +582,14 @@ BOOL isCustomResolution(CGSize res) {
     [self addVibeLabel:@"Size of the host's virtual display relative to the stream (e.g. 150% makes 1920x1080 render at 2880x1620). The stream resolution is unchanged." bold:NO];
     _vibeNextY += 8;
     [self updateVirtualDisplayScaleText];
+    
+    // Host Settings group on our other clients (owner decision 2026-11-30): virtual display,
+    // host display scale and auto-reconnect together
+    [self addVibeLabel:@"Reconnect Automatically" bold:YES];
+    _autoReconnectSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"] selected:currentSettings.autoReconnect ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
+    _vibeNextY += 8;
     
     [self addVibeLabel:@"Client Name" bold:YES];
     _clientNameField = [[UITextField alloc] init];
@@ -575,8 +645,8 @@ BOOL isCustomResolution(CGSize res) {
 }
 
 - (int) getChosenVirtualDisplayScale {
-    // Snap to 5% steps
-    return (int)(lroundf(_virtualDisplayScaleSlider.value / 5.f) * 5);
+    // Snap to 25% steps
+    return [TemporarySettings normalizedVirtualDisplayScale:lroundf(_virtualDisplayScaleSlider.value)];
 }
 
 - (int) getChosenRumbleIntensity {
@@ -659,62 +729,13 @@ BOOL isCustomResolution(CGSize res) {
 }
 
 - (void) updateBitrate {
-    NSInteger fps = [self getChosenFrameRate];
-    NSInteger width = [self getChosenStreamWidth];
-    NSInteger height = [self getChosenStreamHeight];
-    NSInteger defaultBitrate;
-    
-    // This logic is shamelessly stolen from Moonlight Qt:
-    // https://github.com/moonlight-stream/moonlight-qt/blob/master/app/settings/streamingpreferences.cpp
-    
-    // Don't scale bitrate linearly beyond 60 FPS. It's definitely not a linear
-    // bitrate increase for frame rate once we get to values that high.
-    float frameRateFactor = (fps <= 60 ? fps : (sqrtf(fps / 60.f) * 60.f)) / 30.f;
-
-    // TODO: Collect some empirical data to see if these defaults make sense.
-    // We're just using the values that the Shield used, as we have for years.
-    struct {
-        NSInteger pixels;
-        int factor;
-    } resTable[] = {
-        { 640 * 360, 1 },
-        { 854 * 480, 2 },
-        { 1280 * 720, 5 },
-        { 1920 * 1080, 10 },
-        { 2560 * 1440, 20 },
-        { 3840 * 2160, 40 },
-        { -1, -1 }
-    };
-
-    // Calculate the resolution factor by linear interpolation of the resolution table
-    float resolutionFactor;
-    NSInteger pixels = width * height;
-    for (int i = 0;; i++) {
-        if (pixels == resTable[i].pixels) {
-            // We can bail immediately for exact matches
-            resolutionFactor = resTable[i].factor;
-            break;
-        }
-        else if (pixels < resTable[i].pixels) {
-            if (i == 0) {
-                // Never go below the lowest resolution entry
-                resolutionFactor = resTable[i].factor;
-            }
-            else {
-                // Interpolate between the entry greater than the chosen resolution (i) and the entry less than the chosen resolution (i-1)
-                resolutionFactor = ((float)(pixels - resTable[i-1].pixels) / (resTable[i].pixels - resTable[i-1].pixels)) * (resTable[i].factor - resTable[i-1].factor) + resTable[i-1].factor;
-            }
-            break;
-        }
-        else if (resTable[i].pixels == -1) {
-            // Never go above the highest resolution entry
-            resolutionFactor = resTable[i-1].factor;
-            break;
-        }
+    if ([self getChosenCodecPreference] == CODEC_PREF_PYROWAVE) {
+        // The stock default is far below what PyroWave needs; keep the user's PyroWave bitrate
+        return;
     }
-
-    defaultBitrate = round(resolutionFactor * frameRateFactor) * 1000;
-    _bitrate = MIN(defaultBitrate, 100000);
+    _bitrate = [TemporarySettings defaultBitrateForWidth:[self getChosenStreamWidth]
+                                                  height:[self getChosenStreamHeight]
+                                                     fps:[self getChosenFrameRate]];
     [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
     
     [self updateBitrateText];
@@ -845,14 +866,26 @@ BOOL isCustomResolution(CGSize res) {
 }
 
 - (void) bitrateSliderMoved {
-    assert(self.bitrateSlider.value < (sizeof(bitrateTable) / sizeof(*bitrateTable)));
-    _bitrate = bitrateTable[(int)self.bitrateSlider.value];
+    int count;
+    const int* table = [self currentBitrateTable:&count];
+    assert(self.bitrateSlider.value < count);
+    _bitrate = table[(int)self.bitrateSlider.value];
     [self updateBitrateText];
 }
 
 - (void) updateBitrateText {
     // Display bitrate in Mbps
-    [self.bitrateLabel setText:[NSString stringWithFormat:bitrateFormat, _bitrate / 1000.]];
+    if ([self pyroWaveBitrateTooLow]) {
+        [self.bitrateLabel setText:[[NSString stringWithFormat:bitrateFormat, _bitrate / 1000.] stringByAppendingString:@" (PyroWave needs 200+)"]];
+        self.bitrateLabel.textColor = [UIColor orangeColor];
+    }
+    else {
+        [self.bitrateLabel setText:[NSString stringWithFormat:bitrateFormat, _bitrate / 1000.]];
+        if (_bitrateLabelColor != nil) {
+            self.bitrateLabel.textColor = _bitrateLabelColor;
+        }
+    }
+    [self updatePyroWaveBitrateNote];
 }
 
 - (NSInteger) getChosenFrameRate {
@@ -934,7 +967,6 @@ BOOL isCustomResolution(CGSize res) {
         preferredCodec = CODEC_PREF_AUTO;
     }
     if (_pyroWaveHoldSelector != nil) {
-        [defaults setInteger:_pyroWaveBitrate forKey:@"pyroWaveBitrate"];
         [defaults setBool:_pyroWaveHoldSelector.selectedSegmentIndex == 1 forKey:@"pyroWaveHoldLastFrame"];
         [defaults setBool:_yuv444Selector.selectedSegmentIndex == 1 forKey:@"enableYUV444"];
     }

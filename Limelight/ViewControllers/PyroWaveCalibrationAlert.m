@@ -10,10 +10,10 @@
 {
     TemporarySettings* settings = [[[DataManager alloc] init] getSettings];
     const int fps = settings.framerate.intValue;
-    const int bitrateKbps = (int)settings.pyroWaveBitrate;
+    const int bitrateKbps = settings.bitrate.intValue; // the one bitrate setting (PyroWave uses it too)
     NSString* saved = [PyroWaveLinkCalibrator calibrationSummaryForHost:host.uuid];
     NSString* message = [NSString stringWithFormat:
-        @"Measures UDP delivery from %@ to this device at your PyroWave bitrate (%d Mbps) and %d FPS, "
+        @"Measures UDP delivery from %@ to this device at your video bitrate (%d Mbps) and %d FPS, "
         "then finds the fastest frame pacing without packet loss. PyroWave streams to this host then ask it to pace frames at that speed.\n\n"
         "Takes about a minute and briefly uses the full link. End any stream on the host first.%@%@",
         host.name, bitrateKbps / 1000, fps, saved ? @"\n\n" : @"", saved ?: @""];

@@ -12,11 +12,23 @@
 // through Settings.bundle), so the Core Data model is unchanged.
 #define VIBE_PREF_VIRTUAL_DISPLAY_MODE  @"virtualDisplayMode"   // VirtualDisplayMode
 #define VIBE_PREF_VIRTUAL_DISPLAY_SCALE @"virtualDisplayScale"  // percent, 0 = 100
+// Host display scale: 50-300% in 25% steps (same range on every client of ours)
+#define VIBE_DISPLAY_SCALE_MIN          50
+#define VIBE_DISPLAY_SCALE_MAX          300
+#define VIBE_DISPLAY_SCALE_STEP         25
 #define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
 #define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
 #define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
+
+// One video bitrate setting for every codec. While PyroWave is chosen it may go up to
+// 3000 Mbps (as Moonlight Qt's slider); PyroWave wants at least 200 Mbps, so lower values warn.
+// The stock codecs keep the stock 500 Mbps maximum.
+#define STOCK_BITRATE_MAX_KBPS          500000
+#define PYROWAVE_BITRATE_MIN_KBPS       5000
+#define PYROWAVE_BITRATE_MAX_KBPS       3000000
+#define PYROWAVE_BITRATE_WARN_KBPS      200000
 
 typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     VirtualDisplayModeAuto = 0,   // don't send virtualDisplay; the host decides
@@ -42,7 +54,6 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     CODEC_PREF_AV1,
     CODEC_PREF_PYROWAVE,
 } preferredCodec;
-@property (nonatomic) NSInteger pyroWaveBitrate;
 @property (nonatomic) BOOL pyroWaveHoldLastFrame;
 // YUV 4:4:4 (NSUserDefaults "enableYUV444", default off; same name as Moonlight Qt's setting).
 // Only PyroWave streams use it on this client.
@@ -69,6 +80,13 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;
+// Stock default bitrate (Kbps) for a stream mode, as Moonlight Qt computes it (capped at 100 Mbps)
++ (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps;
+// Stored host display scale -> 50-300 in 25 steps (0 / unset = 100)
++ (int) normalizedVirtualDisplayScale:(NSInteger)scale;
+// One-time migration of the old separate "pyroWaveBitrate" setting: removes it and returns the
+// bitrate (Kbps) the main bitrate setting should take, or 0 to keep the main bitrate.
++ (NSInteger) takeLegacyPyroWaveBitrate;
 @property (nonatomic) BOOL pencilAsPen;
 
 - (id) initFromSettings:(Settings*)settings;

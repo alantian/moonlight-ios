@@ -17,6 +17,7 @@
 #import "HttpRequest.h"
 #import "IdManager.h"
 #import "TemporaryApp.h"
+#import "TemporarySettings.h" // PYROWAVE_BITRATE_WARN_KBPS
 
 #include <Limelight.h>
 
@@ -282,6 +283,10 @@
             }
             _config.supportedVideoFormats = (wanted & decodable) | stockFormats;
             _config.bitRate = _config.pyroWaveBitrate;
+            if (_config.pyroWaveBitrate < PYROWAVE_BITRATE_WARN_KBPS) {
+                [self addLaunchWarning:[NSString stringWithFormat:@"PyroWave is set to %d Mbps. It needs at least 200 Mbps; below that the picture loses detail.",
+                                        _config.pyroWaveBitrate / 1000]];
+            }
         }
     }
     

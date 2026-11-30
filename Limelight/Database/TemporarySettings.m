@@ -33,6 +33,12 @@
     }
     [[NSUserDefaults standardUserDefaults] registerDefaults:defaultsToRegister];
     
+    // The separate PyroWave bitrate became part of the one bitrate list
+    NSInteger migratedBitrate = [TemporarySettings takeLegacyPyroWaveBitrate];
+    if (migratedBitrate > 0) {
+        [[NSUserDefaults standardUserDefaults] setInteger:migratedBitrate forKey:@"bitrate"];
+    }
+    
     self.bitrate = [NSNumber numberWithInteger:[[NSUserDefaults standardUserDefaults] integerForKey:@"bitrate"]];
     assert([self.bitrate intValue] != 0);
     self.framerate = [NSNumber numberWithInteger:[[NSUserDefaults standardUserDefaults] integerForKey:@"framerate"]];
@@ -40,7 +46,6 @@
     self.audioConfig = [NSNumber numberWithInteger:[[NSUserDefaults standardUserDefaults] integerForKey:@"audioConfig"]];
     assert([self.audioConfig intValue] != 0);
     self.preferredCodec = (typeof(self.preferredCodec))[[NSUserDefaults standardUserDefaults] integerForKey:@"preferredCodec"];
-    self.pyroWaveBitrate = [[NSUserDefaults standardUserDefaults] integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [[NSUserDefaults standardUserDefaults] boolForKey:@"pyroWaveHoldLastFrame"];
     self.enableYUV444 = [[NSUserDefaults standardUserDefaults] boolForKey:@"enableYUV444"];
     self.useFramePacing = [[NSUserDefaults standardUserDefaults] integerForKey:@"useFramePacing"] != 0;
@@ -97,11 +102,9 @@
     // rather than in the Core Data model, so no model migration is needed. Choosing
     // PyroWave keeps CODEC_PREF_AUTO in Core Data as the stock-codec fallback.
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
-    [defaults registerDefaults:@{ @"pyroWaveBitrate": @150000 }];
     if ([defaults boolForKey:@"preferPyroWave"]) {
         self.preferredCodec = CODEC_PREF_PYROWAVE;
     }
-    self.pyroWaveBitrate = [defaults integerForKey:@"pyroWaveBitrate"];
     self.pyroWaveHoldLastFrame = [defaults boolForKey:@"pyroWaveHoldLastFrame"];
     self.enableYUV444 = [defaults boolForKey:@"enableYUV444"];
     // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
@@ -128,8 +131,13 @@
     NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;
     
+    // Migrates values from older builds (iOS 5% steps, 50-200%) onto the 25% grid in place,
+    // so the tvOS Settings list shows a valid entry
     NSInteger scale = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
-    self.virtualDisplayScale = (scale >= 20 && scale <= 400) ? (int)scale : 100;
+    self.virtualDisplayScale = [TemporarySettings normalizedVirtualDisplayScale:scale];
+    if ([defaults objectForKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE] != nil && scale != self.virtualDisplayScale) {
+        [defaults setInteger:self.virtualDisplayScale forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
+    }
     
     NSString* clientName = [[defaults stringForKey:VIBE_PREF_CLIENT_NAME] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     self.clientName = clientName.length > 0 ? clientName : [TemporarySettings defaultClientName];
@@ -140,6 +148,92 @@
 #else
     self.clientVrrRequested = [defaults boolForKey:VIBE_PREF_CLIENT_VRR];
 #endif
+}
+
++ (int) normalizedVirtualDisplayScale:(NSInteger)scale {
+    if (scale <= 0) {
+        return 100;
+    }
+    NSInteger rounded = ((scale + VIBE_DISPLAY_SCALE_STEP / 2) / VIBE_DISPLAY_SCALE_STEP) * VIBE_DISPLAY_SCALE_STEP;
+    return (int)MAX(VIBE_DISPLAY_SCALE_MIN, MIN(VIBE_DISPLAY_SCALE_MAX, rounded));
+}
+
++ (NSInteger) takeLegacyPyroWaveBitrate {
+    static NSString* const legacyKey = @"pyroWaveBitrate";
+    static NSString* const doneKey = @"pyroWaveBitrateMerged";
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults boolForKey:doneKey]) {
+        return 0;
+    }
+    
+    // Unset meant the old default of 150 Mbps
+    id stored = [defaults objectForKey:legacyKey];
+    NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
+    [defaults removeObjectForKey:legacyKey];
+    [defaults setBool:YES forKey:doneKey];
+    
+#if TARGET_OS_TV
+    BOOL pyroWaveChosen = [defaults integerForKey:@"preferredCodec"] == CODEC_PREF_PYROWAVE;
+#else
+    BOOL pyroWaveChosen = [defaults boolForKey:@"preferPyroWave"];
+#endif
+    if (!pyroWaveChosen || legacy <= 0) {
+        return 0;
+    }
+    return MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, legacy));
+}
+
++ (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps {
+    // This logic is shamelessly stolen from Moonlight Qt:
+    // https://github.com/moonlight-stream/moonlight-qt/blob/master/app/settings/streamingpreferences.cpp
+    
+    // Don't scale bitrate linearly beyond 60 FPS. It's definitely not a linear
+    // bitrate increase for frame rate once we get to values that high.
+    float frameRateFactor = (fps <= 60 ? fps : (sqrtf(fps / 60.f) * 60.f)) / 30.f;
+    
+    // TODO: Collect some empirical data to see if these defaults make sense.
+    // We're just using the values that the Shield used, as we have for years.
+    struct {
+        NSInteger pixels;
+        int factor;
+    } resTable[] = {
+        { 640 * 360, 1 },
+        { 854 * 480, 2 },
+        { 1280 * 720, 5 },
+        { 1920 * 1080, 10 },
+        { 2560 * 1440, 20 },
+        { 3840 * 2160, 40 },
+        { -1, -1 }
+    };
+    
+    // Calculate the resolution factor by linear interpolation of the resolution table
+    float resolutionFactor;
+    NSInteger pixels = width * height;
+    for (int i = 0;; i++) {
+        if (pixels == resTable[i].pixels) {
+            // We can bail immediately for exact matches
+            resolutionFactor = resTable[i].factor;
+            break;
+        }
+        else if (pixels < resTable[i].pixels) {
+            if (i == 0) {
+                // Never go below the lowest resolution entry
+                resolutionFactor = resTable[i].factor;
+            }
+            else {
+                // Interpolate between the entry greater than the chosen resolution (i) and the entry less than the chosen resolution (i-1)
+                resolutionFactor = ((float)(pixels - resTable[i-1].pixels) / (resTable[i].pixels - resTable[i-1].pixels)) * (resTable[i].factor - resTable[i-1].factor) + resTable[i-1].factor;
+            }
+            break;
+        }
+        else if (resTable[i].pixels == -1) {
+            // Never go above the highest resolution entry
+            resolutionFactor = resTable[i-1].factor;
+            break;
+        }
+    }
+    
+    return (int)MIN(round(resolutionFactor * frameRateFactor) * 1000, 100000);
 }
 
 + (NSString*) defaultClientName {
