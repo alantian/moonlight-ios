@@ -104,7 +104,7 @@ Settings and paired PCs are kept across refreshes and updates.
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
 - **Reconnect Automatically** (in *Vibeshine Host Options*; on by default, any host): after a dropped connection the running game is resumed
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
-  also after returning to Moonlight from the background (from
+  also after returning to Moonlight from the background within 60 seconds, on iPhone/iPad and Apple TV (from
   [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)). ([how to use](adds-doc.md#reconnect-automatically))
 - Native multi-touch (iPhone/iPad) on hosts that advertise pen and touch events: fingers as tracked touch points
   in *Touchscreen* mode; the stock Apple Pencil pen input gains eraser, side button and a *Treat Pencil as Pen*

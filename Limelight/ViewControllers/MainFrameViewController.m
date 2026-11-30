@@ -1373,9 +1373,10 @@ static BOOL isValidDeepLinkAppName(NSString* app)
 }
 
 // YES for a well-formed stream link. Values are percent-decoded ('+' stays '+'); the
-// first host/app item wins. Pair, quit and anything else return NO.
-static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOut)
+// first host/app item wins. Pair, quit and anything else return NO; *errorOut then says why.
+static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOut, NSString** errorOut)
 {
+    *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.";
     NSURLComponents* components = url != nil ? [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO] : nil;
     if (components == nil ||
             [components.scheme caseInsensitiveCompare:@"moonlight"] != NSOrderedSame ||
@@ -1395,6 +1396,11 @@ static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOu
         }
     }
 
+    if (host != nil && host.length > 0 && !isValidDeepLinkHost(host)) {
+        // Same host rule as the Qt and Android clients, wording as Qt (cli/startstream.cpp)
+        *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.\n\nThe host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens and underscores. For a PC whose name has spaces or other characters, use its address or UUID.";
+        return NO;
+    }
     if (!isValidDeepLinkHost(host) || !isValidDeepLinkAppName(app)) {
         return NO;
     }
@@ -1510,9 +1516,10 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
 
     NSString* hostValue;
     NSString* appValue;
-    if (!parseStreamDeepLink(link, &hostValue, &appValue)) {
+    NSString* linkError;
+    if (!parseStreamDeepLink(link, &hostValue, &appValue, &linkError)) {
         Log(LOG_W, @"Ignoring malformed or unsupported moonlight:// link");
-        [self showDeepLinkError:@"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported."];
+        [self showDeepLinkError:linkError];
         return;
     }
 

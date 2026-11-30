@@ -217,6 +217,11 @@ instead:
 On every other host these gestures disconnect at once, as in stock Moonlight. On Apple TV, a double press of the
 **Menu** (Back) button always disconnects.
 
+While the stream is starting, the tip at the bottom still names the stock action (disconnect): Moonlight only
+learns whether the host supports live bitrate changes once the stream runs. When the host confirms it, a note
+"Tip: Swipe from the left edge to open the stream menu" (Apple TV: "Tip: Tap the Play/Pause button on the Apple TV
+Remote to open the stream menu") appears once per stream. Until then the gesture disconnects.
+
 The menu title is the app name, with the current bitrate below it. Its entries:
 
 | Entry | What it does |
@@ -278,7 +283,9 @@ action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
 ## Reconnect automatically
 
 When the connection drops, Moonlight reconnects to the running game by itself. It also resumes the game when
-you come back to Moonlight after leaving the app. This works with any host and is on by default.
+you come back to Moonlight within 60 seconds after leaving the app (iPhone and iPad: the Home gesture or another
+app; Apple TV: the TV/Home button). After a longer time away Moonlight shows "Stream ended after 60 s in the
+background. The game is still running on the host." and returns to the app list; tap the game there to resume. This works with any host and is on by default.
 
 - **iPhone and iPad:** Moonlight's settings, **Vibeshine Host Options → Reconnect Automatically**: **Yes** or
   **No**.
@@ -351,7 +358,9 @@ link has to be opened by another app. Links work with any host.
 - If the name matches more than one paired PC, use the PC's UUID in the link.
 - A link is refused while a stream is running.
 
-If something is wrong, Moonlight shows **Cannot Open Link** with the reason.
+If something is wrong, Moonlight shows **Cannot Open Link** with the reason. For a host it can't use, the reason
+reads "The host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens
+and underscores. For a PC whose name has spaces or other characters, use its address or UUID."
 
 ## Debug logging and log export
 

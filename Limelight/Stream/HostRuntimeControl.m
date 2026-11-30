@@ -160,6 +160,10 @@ static NSString* formatMbps(int kbps) {
     }
     Log(LOG_I, @"Host runtime bitrate support: %@ (HTTP %ld, max %d kbps)",
         supported ? @"yes" : @"no", (long)response.httpStatus, _maxBitrateKbps);
+    
+    if (supported && self.runtimeBitrateSupportedHandler != nil) {
+        self.runtimeBitrateSupportedHandler();
+    }
 }
 
 - (void) requestBitrateStep:(int)direction {

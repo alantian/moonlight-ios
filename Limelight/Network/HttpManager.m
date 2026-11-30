@@ -395,9 +395,10 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [cleaned stringByAddingPercentEncodingWithAllowedCharacters:allowed];
 }
 
-// Vibeshine/Apollo launch extensions. Hosts that don't know them ignore unknown
-// parameters, but anything that is capability-gated was already cleared by
-// StreamManager, so stock hosts see the upstream request.
+// Vibeshine/Apollo launch extensions. The virtual display options are
+// capability-gated and were already cleared by StreamManager for hosts without
+// virtual display support. clientName, clientVrrRequested and psmap are sent to
+// every host; hosts that don't know them ignore unknown parameters.
 - (NSString*) vibeshineLaunchParameters:(StreamConfiguration*)config {
     NSMutableString* params = [[NSMutableString alloc] init];
     
