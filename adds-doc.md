@@ -78,7 +78,7 @@ PyroWave is a very low latency codec that trades bandwidth for speed. It needs a
 - If the host does not offer PyroWave, Moonlight streams with a standard codec at the default bitrate for the
   resolution and frame rate, because **Bitrate** is sized for PyroWave. Nothing else changes.
 - If you used an older build with a separate **PyroWave Bitrate**, that value moved into **Bitrate** once, if
-  PyroWave was your codec. The old default of 150 Mbps became 200 Mbps.
+  PyroWave was your codec. If you had kept the old default of 150 Mbps, it became at least 200 Mbps (a higher bitrate you already had is kept).
 - YUV 4:4:4 and HDR with PyroWave need a recent device. On older devices Moonlight streams 8-bit 4:2:0 and, if
   you asked for 4:4:4, shows the note "PyroWave YUV 4:4:4 isn't available with this device's PyroWave decoder.
   Using 4:2:0."
