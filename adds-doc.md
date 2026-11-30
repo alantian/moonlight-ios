@@ -194,7 +194,7 @@ There is no client-side 500 Mbps limit. The bitrate setting goes from 0.5 to 200
 and from 5 to 3000 Mbps with PyroWave. The default for your resolution and frame rate is unchanged.
 
 - **iPhone and iPad:** move the **Bitrate** slider in Moonlight's settings. Above 500 Mbps it moves in steps of
-  100 to 250 Mbps.
+  100 to 250 Mbps (500 Mbps above 2000 Mbps with PyroWave).
 - **Apple TV:** in **Settings → Apps → Moonlight → Basic Configuration**, choose **Bitrate**. The list goes up to
   2000 Mbps for every codec. The entries marked "(PyroWave)" (2500 and 3000 Mbps) apply only while PyroWave is
   the Preferred Codec; with another codec Moonlight uses 2000 Mbps instead.
@@ -222,7 +222,7 @@ The menu title is the app name, with the current bitrate below it. Its entries:
 | Entry | What it does |
 | --- | --- |
 | **Increase Bitrate** / **Decrease Bitrate** | Changes the bitrate by about 10% (at least 1 Mbps) without interrupting the stream. |
-| **Set Bitrate...** | Opens a list of fixed values (5, 10, 20, 30, 50, 80, 100, 150, 200, 300, 500, 800, 1000, 1500 and 2000 Mbps) up to the host's limit. The active value is marked **(current)**. |
+| **Set Bitrate...** | Opens a list of fixed values (5 to 500 Mbps; 800, 1000, 1500 and 2000 Mbps appear once the host has accepted more than 500 Mbps: use **Increase Bitrate** at 500 Mbps to try). The active value is marked **(current)**. |
 | **Resolution...** | Lists 1280x720, 1920x1080, 2560x1440, 3840x2160 and **Native** (your screen). The stream reconnects with the new size; the game keeps running. |
 | **Frame Rate...** | Lists 30, 60, 90 and 120 FPS, up to what your screen supports. The stream reconnects with the new rate. |
 | **Disconnect** | Ends the stream and returns to the app list. |
@@ -238,7 +238,7 @@ like any other key.
 **What to expect:** a note "Bitrate: N Mbps..." appears near the bottom of the stream while the host applies the
 change, then "Bitrate: N Mbps". "(host limit)" after the value means the host applied less than you asked for.
 "Bitrate change failed: ..." means the host refused. Changes made here apply to the running stream only. Your
-saved settings stay as they are. You can go above 500 Mbps (up to 2000 Mbps) only on hosts that allow it.
+saved settings stay as they are. Above 500 Mbps (up to 2000 Mbps) works only on hosts that allow it; the list shows those values once the host has accepted more than 500 Mbps.
 
 ## Statistics overlay additions
 

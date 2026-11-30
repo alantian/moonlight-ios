@@ -113,8 +113,8 @@ Settings and paired PCs are kept across refreshes and updates.
 - Statistics overlay: *Bitrate* and *Average frame queue delay* lines, and the "Frames dropped by your network
   connection" percentage fixed — from [cole-titze/moonlight-ios](https://github.com/cole-titze/moonlight-ios).
   ([how to use](adds-doc.md#statistics-overlay-additions))
-- Small additions from pull requests that are still open upstream: bitrate choices up to 500 Mbps on Apple TV
-  (#712, by Yahfz) and, to match, on the iPhone/iPad slider; the real client ID instead of a shared placeholder
+- Small additions from pull requests that are still open upstream: bitrate choices above 150 Mbps on Apple TV
+  (#712, by Yahfz) and, to match, on the iPhone/iPad slider (now up to 2000 Mbps, see above); the real client ID instead of a shared placeholder
   for non-GFE hosts, so sessions of different devices no longer collide (#715, by BananaOnGitHub); Caps Lock and
   arrow keys in the toolbar above the on-screen keyboard (by uyafuji); Korean and other composing keyboards now
   type correctly from the on-screen keyboard (by ginlimeb).
