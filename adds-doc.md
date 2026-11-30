@@ -340,8 +340,10 @@ moonlight://stream?host=<name, UUID or address>&app=<app name>
 ```
 
 For example `moonlight://stream?host=GamingPC&app=Desktop`. Write `host` and `app` in lower case. Write a space
-in an app name as `%20`. Upper and lower case do not matter in the PC and app names. If the PC's name has spaces
-or characters other than letters, digits, `.`, `_` and `-`, use its UUID or address instead.
+in an app name as `%20`. Upper and lower case do not matter in the PC and app names. A PC name may have up to
+64 characters, including spaces and accented or other letters, but no control characters and none of
+`/ \ ? # @`. It must match the name of a paired PC exactly (apart from upper/lower case). Encode spaces and
+other special characters with `%`, for example `host=Gaming%20PC`, or `host=B%C3%BCro` for "Büro".
 
 On iPhone and iPad, put the link in a Shortcut, a note, a web page or a home screen launcher. On Apple TV the
 link has to be opened by another app. Links work with any host.
@@ -361,9 +363,9 @@ link has to be opened by another app. Links work with any host.
 - If the name matches more than one paired PC, use the PC's UUID in the link.
 - A link is refused while a stream is running.
 
-If something is wrong, Moonlight shows **Cannot Open Link** with the reason. For a host it can't use, the reason
-reads "The host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens
-and underscores. For a PC whose name has spaces or other characters, use its address or UUID."
+If something is wrong, Moonlight shows **Cannot Open Link** with the reason. A malformed link, or a host that
+breaks the name rule above, gives "Invalid moonlight:// link", followed by the rule. If two paired PCs share the
+name, the reason is "More than one paired computer matches …"; use the UUID instead.
 
 ## Debug logging and log export
 

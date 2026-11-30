@@ -1346,17 +1346,41 @@ static NSMutableSet* hostList;
 // or quit), the host must already be known and paired locally (pinned server certificate)
 // before anything contacts it, and the user always confirms the stream first.
 
-// Host names, IPv4/IPv6 literals (optionally bracketed, with zone id) and
-// UUIDs only. Notably no leading '-', whitespace or shell/option syntax.
+// The host is only ever matched against the locally paired PCs (UUID, then name, then
+// address; findPairedHostsForDeepLink), never contacted as a new address. Same rule as the
+// Qt and Android clients (deeplinkparser.cpp, DeepLinkParser.java):
+//  - a paired PC's name: 1-64 characters (code points), no control characters
+//    (U+0000-U+001F, U+007F) and none of / \ ? # @ (spaces and non-ASCII are fine),
+//  - or, for long DNS names, the address rule: starts with a letter, digit or '[', then
+//    only letters, digits and . _ : % - [ ], up to 253 characters.
+static BOOL isValidDeepLinkPcName(NSString* host)
+{
+    // Code points; 0 if the string can't be converted (unpaired surrogate)
+    NSUInteger count = [host lengthOfBytesUsingEncoding:NSUTF32LittleEndianStringEncoding] / 4;
+    if (count < 1 || count > 64) {
+        return NO;
+    }
+    for (NSUInteger i = 0; i < host.length; i++) {
+        unichar c = [host characterAtIndex:i];
+        if (c < 0x20 || c == 0x7F || c == '/' || c == '\\' || c == '?' || c == '#' || c == '@') {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 static BOOL isValidDeepLinkHost(NSString* host)
 {
-    static NSRegularExpression* re;
+    static NSRegularExpression* addressRe;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        re = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9\\[][A-Za-z0-9._:%\\-\\[\\]]*$" options:0 error:nil];
+        addressRe = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9\\[][A-Za-z0-9._:%\\-\\[\\]]*$" options:0 error:nil];
     });
-    return host.length > 0 && host.length <= 253 &&
-        [re numberOfMatchesInString:host options:0 range:NSMakeRange(0, host.length)] == 1;
+    if (host.length == 0 || host.length > 253) {
+        return NO;
+    }
+    return isValidDeepLinkPcName(host) ||
+        [addressRe numberOfMatchesInString:host options:0 range:NSMakeRange(0, host.length)] == 1;
 }
 
 // App names are free text, but reject control characters and absurd lengths
@@ -1376,7 +1400,9 @@ static BOOL isValidDeepLinkAppName(NSString* app)
 // first host/app item wins. Pair, quit and anything else return NO; *errorOut then says why.
 static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOut, NSString** errorOut)
 {
-    *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.";
+    // Same wording as the Qt (cli/startstream.cpp) and Android (deeplink_invalid + deeplink_host_rule) clients
+    *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.\n\n"
+        "The host must be the name, UUID or address of a paired PC. A name may be up to 64 characters long and may contain spaces and non-English letters, but no control characters or / \\ ? # @. Percent-encode it in the link, e.g. host=Gaming%20PC.";
     NSURLComponents* components = url != nil ? [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO] : nil;
     if (components == nil ||
             [components.scheme caseInsensitiveCompare:@"moonlight"] != NSOrderedSame ||
@@ -1396,11 +1422,6 @@ static BOOL parseStreamDeepLink(NSURL* url, NSString** hostOut, NSString** appOu
         }
     }
 
-    if (host != nil && host.length > 0 && !isValidDeepLinkHost(host)) {
-        // Same host rule as the Qt and Android clients, wording as Qt (cli/startstream.cpp)
-        *errorOut = @"Invalid moonlight:// link. Only moonlight://stream?host=…&app=… links are supported.\n\nThe host must be the PC's address, its UUID, or a name that starts with a letter or digit and contains only letters A-Z, digits, dots, hyphens and underscores. For a PC whose name has spaces or other characters, use its address or UUID.";
-        return NO;
-    }
     if (!isValidDeepLinkHost(host) || !isValidDeepLinkAppName(app)) {
         return NO;
     }
