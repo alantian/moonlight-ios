@@ -54,55 +54,67 @@ Settings and paired PCs are kept across refreshes and updates.
   (e.g. Sunshine's `max_stream_resolution`) by decoding at the host's size instead of showing a black screen. Warns
   "Severe packet loss detected" when unrecovered packet loss makes the picture shimmer (packet-loss warning from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt), same thresholds and wording as the Qt client). See
-  [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md).
+  [docs/pyrowave-tvos.md](docs/pyrowave-tvos.md). ([how to use](adds-doc.md#pyrowave))
 - **PyroWave link calibration** (host long-press → *Calibrate PyroWave Link*; from
   [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)'s UDP calibrator): measures loss-free UDP delivery
   at your PyroWave bitrate and the fastest loss-free frame pace, remembered per host and sent as the PyroWave pace
-  hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own.
+  hint. Offered only to hosts advertising the Vibeshine UDP probe; never runs on its own. ([how to use](adds-doc.md#pyrowave-link-calibration))
 - **[PyroWave user guide](https://github.com/alantian/moonlight-pyrowave/blob/vibe/docs/USER-GUIDE.md)**: settings, link calibration, overlay and troubleshooting, shared by the
   iOS/tvOS, PC and Android forks.
 - **Vibeshine canary client items:** an RTSP 400 during the handshake on a non-GFE host adds a hint that the
   host's video pacing limit may be below the requested bitrate/frame rate; with Vibeshine capture timing the
   stats overlay shows an end-to-end latency estimate (host capture → display submit, median / p95). Stock hosts
-  see the stock messages and overlay.
+  see the stock messages and overlay. ([how to use](adds-doc.md#statistics-overlay-additions))
 - **Vibeshine launch options** (Settings > *Vibeshine Host Options* on iPhone/iPad, the Settings app on
-  Apple TV), each sent only to hosts that support it:
+  Apple TV); the virtual display options are sent only to hosts that support them, the others are ignored by
+  hosts that do not know them:
   - *Use a Virtual Display on the Host* (Automatic / Always / Never) and *Host Display Scale*, sent only when the host
     reports virtual display support; app long-press offers *Launch in Virtual Display* / *Launch on Primary
-    Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)).
-  - *Client Name* reported to the host (defaults to the device name).
+    Display* (idea from [Artemis](https://github.com/ClassicOldSong/moonlight-android)). ([how to use](adds-doc.md#virtual-display-and-host-display-scale))
+  - *Client Name* reported to the host (iPhone/iPad setting; defaults to the device name). ([how to use](adds-doc.md#client-name))
   - *Request VRR from Host* (iPhone/iPad, default off; from
-    [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)).
+    [Nonary/moonlight-qt](https://github.com/Nonary/moonlight-qt)). ([how to use](adds-doc.md#request-vrr-from-the-host))
   - PlayStation-controller hint (`psmap`), host launch warnings shown as an in-stream toast (from
     Nonary/moonlight-qt), and box art refreshed when the host's cover art changes (`ArtVersion`).
 
 - **Vibeshine host controls**, each shown only when the host advertises it (stock hosts see no change):
   - *Sleep Host* in the PC's long-press menu (host power actions; needs the host admin to allow this device),
-    with a confirmation and a single request.
+    with a confirmation and a single request. ([how to use](adds-doc.md#sleep-host))
   - *Live bitrate changes*: on hosts that support it, the left-edge swipe (iPhone/iPad) or Play/Pause
-    (Apple TV) opens a small in-stream menu (bitrate up/down, presets, disconnect) instead of disconnecting
-    immediately; hardware keyboards can use Ctrl+Alt+Shift+Up/Down. The applied bitrate is shown as a toast.
+    (Apple TV) opens a small in-stream menu (bitrate up/down, presets, disconnect, and a resolution
+    or frame rate change by reconnecting, from [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)) instead of
+    disconnecting immediately; hardware keyboards can use Ctrl+Alt+Shift+Up/Down. The applied bitrate is shown as
+    a toast. ([how to use](adds-doc.md#in-stream-menu-and-live-bitrate-changes))
   - Host CPU/GPU load, encoder, temperature and VRAM plus the host's frame-limiter setting in the stats
-    overlay.
+    overlay. ([how to use](adds-doc.md#statistics-overlay-additions))
   - *Remote Monitor / Remote Input* tiles with clear labels after the regular apps; Disconnect and Terminate
-    run in the background and show the host's result.
+    run in the background and show the host's result. ([how to use](adds-doc.md#host-session-tiles))
   - Sleep, metrics and the session-tile idea from
     [ScaryFr92/penumbra-ios](https://github.com/ScaryFr92/penumbra-ios); the rest ported from our Android and
     PC forks.
 - Controller rumble intensity (0–200 %) and a "Haptic" rumble feel (default: rumble exactly as the host sends
   it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
-  in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*).
+  in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
+- **Reconnect Automatically** (on by default, any host): after a dropped connection the running game is resumed
+  (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and on iPhone/iPad
+  also after returning to Moonlight from the background (from
+  [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)). ([how to use](adds-doc.md#reconnect-automatically))
+- Native touch and Apple Pencil input (iPhone/iPad) on hosts that advertise pen and touch events: fingers as
+  tracked touch points in *Touchscreen* mode, the Pencil as a pen with pressure, tilt, hover, eraser and side
+  button (*Treat Pencil as Pen*, default on) — from
+  [benjweaver/moonlight-ios](https://github.com/benjweaver/moonlight-ios). Other hosts get the stock mouse
+  emulation. ([how to use](adds-doc.md#native-touch-and-apple-pencil))
 - `moonlight://stream?host=<name|uuid|address>&app=<app>` links (iPhone/iPad and Apple TV) start a stream on an
   already paired host after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
   contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
-  [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)).
+  [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)). ([how to use](adds-doc.md#moonlight-links))
 - Debug logging (off by default, same setting as our [PC](https://github.com/alantian/moonlight-qt) and
   [Android](https://github.com/alantian/moonlight-android) forks): a private debug log file, and on iPhone/iPad
   **Export logs (ZIP)** through the share sheet — system info, the newest debug logs and this run's system log,
   with host IP addresses, pairing data, session keys, the client unique id and tokens removed (the PC fork's
   redaction rules). Secrets are also kept out of the normal log. Apple TV: *Settings → Apps → Moonlight → Debug
-  logging*; it has no share sheet, so fetch the logs with Xcode (*Download Container*, `Library/Caches/Logs`).
+  logging*; it has no share sheet, so fetch the logs with Xcode (*Download Container*, `Library/Caches/Logs`). ([how to use](adds-doc.md#debug-logging-and-log-export))
 
 *In progress:* the remaining Vibeshine features (PyroWave bandwidth probe, newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
