@@ -341,8 +341,9 @@ moonlight://stream?host=<name, UUID or address>&app=<app name>
 
 For example `moonlight://stream?host=GamingPC&app=Desktop`. Write `host` and `app` in lower case. Write a space
 in an app name as `%20`. Upper and lower case do not matter in the PC and app names. A PC name may have up to
-64 characters, including spaces and accented or other letters, but no control characters and none of
-`/ \ ? # @`. It must match the name of a paired PC exactly (apart from upper/lower case). Encode spaces and
+64 characters, including spaces and accented or other letters, but no control or formatting characters
+(such as line breaks or invisible text-direction marks) and none of `/ \ ? # @`, and it can't be only
+spaces. It must match the name of a paired PC exactly (apart from upper/lower case). Encode spaces and
 other special characters with `%`, for example `host=Gaming%20PC`, or `host=B%C3%BCro` for "Büro".
 
 On iPhone and iPad, put the link in a Shortcut, a note, a web page or a home screen launcher. On Apple TV the
