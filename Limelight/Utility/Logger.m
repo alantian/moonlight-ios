@@ -410,11 +410,18 @@ void LogInitDebugMode(void) {
         [defaults registerDefaults:@{ PREF_DEBUG_LOGGING: @NO }];
         ApplyDebugMode([defaults boolForKey:PREF_DEBUG_LOGGING]);
 
-        // In-app settings and the tvOS Settings app both change it through NSUserDefaults
+        // In-app settings and the tvOS Settings app both change it through NSUserDefaults.
+        // Observed without a queue and re-dispatched: with queue:mainQueue the notification center
+        // makes the thread that wrote the default wait for the main thread, which deadlocks when
+        // that thread is a Core Data queue the main thread is waiting on (AppDelegate saveContext
+        // writes the tvOS database to NSUserDefaults inside performBlock while DataManager does
+        // performBlockAndWait on the main thread: tvOS hung at first launch).
         [[NSNotificationCenter defaultCenter] addObserverForName:NSUserDefaultsDidChangeNotification
-                                                          object:nil queue:[NSOperationQueue mainQueue]
+                                                          object:nil queue:nil
                                                       usingBlock:^(NSNotification* note) {
-            ApplyDebugMode([[NSUserDefaults standardUserDefaults] boolForKey:PREF_DEBUG_LOGGING]);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                ApplyDebugMode([[NSUserDefaults standardUserDefaults] boolForKey:PREF_DEBUG_LOGGING]);
+            });
         }];
         // The tvOS Settings app changes it while we are in the background
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillEnterForegroundNotification
