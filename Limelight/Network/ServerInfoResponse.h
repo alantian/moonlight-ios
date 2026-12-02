@@ -44,6 +44,9 @@
 // Vibeshine frame-limiter configuration (FrameLimiter* tags) as a short
 // read-only description, or nil if the host doesn't report it
 - (NSString*) frameLimiterDescription;
+// Vibeshine host hardware metrics (/api/hardware-metrics): HardwareMetricsVersion=1, which hosts
+// send only over paired HTTPS
+- (BOOL) hardwareMetricsSupported;
 
 @end
 

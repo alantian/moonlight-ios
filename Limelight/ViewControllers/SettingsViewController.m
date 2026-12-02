@@ -48,128 +48,20 @@ static NSString* bitrateFormat = @"Bitrate: %.1f Mbps";
 // Shown under the codec options. The low-bitrate hint is worded as on our Qt and Android clients.
 static NSString* const pyroWaveLowBitrateHint = @"PyroWave needs at least 200 Mbps; below that the picture loses detail.";
 static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
-// The slider's notches: fine steps at low bitrates, coarser above. Moonlight Qt and Android use
-// the same notches (bitrate-slider-fine-control), so every client offers the same values.
-static const int bitrateTable[] = {
-    500,
-    1000,
-    1500,
-    2000,
-    2500,
-    3000,
-    4000,
-    5000,
-    6000,
-    7000,
-    8000,
-    9000,
-    10000,
-    12000,
-    15000,
-    18000,
-    20000,
-    25000,
-    30000,
-    40000,
-    50000,
-    60000,
-    70000,
-    80000,
-    100000,
-    120000,
-    150000,
-    200000,
-    250000,
-    300000,
-    350000,
-    400000,
-    450000,
-    500000,
-    // No client-side cap (owner decision 10): up to 2000 Mbps, the most a Sunshine/Vibeshine
-    // host can encode (STOCK_BITRATE_MAX_KBPS). Same entries as the tvOS Bitrate list.
-    600000,
-    700000,
-    800000,
-    900000,
-    1000000,
-    1250000,
-    1500000,
-    1750000,
-    2000000,
-};
-
-// PyroWave (Vibeshine extension) is an intra-only codec that needs far more bandwidth
-// than H.264/HEVC/AV1. It uses the same bitrate setting; while it is chosen the slider
-// goes from 5 to 3000 Mbps (as Moonlight Qt's). The tvOS Settings.bundle list has the
-// same values above 500 Mbps.
-static const int pyroWaveBitrateTable[] = {
-    5000,
-    6000,
-    7000,
-    8000,
-    9000,
-    10000,
-    12000,
-    15000,
-    18000,
-    20000,
-    25000,
-    30000,
-    40000,
-    50000,
-    60000,
-    70000,
-    80000,
-    100000,
-    120000,
-    150000,
-    200000,
-    250000,
-    300000,
-    350000,
-    400000,
-    450000,
-    500000,
-    600000,
-    700000,
-    800000,
-    900000,
-    1000000,
-    1250000,
-    1500000,
-    1750000,
-    2000000,
-    2500000,
-    3000000,
-};
-
 const int RESOLUTION_TABLE_SIZE = 7;
 const int RESOLUTION_TABLE_CUSTOM_INDEX = RESOLUTION_TABLE_SIZE - 1;
 CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
 
 // The slider's table: the stock one, or the wider PyroWave one while PyroWave is chosen
 -(const int*)currentBitrateTable:(int*)count {
-    if ([self getChosenCodecPreference] == CODEC_PREF_PYROWAVE) {
-        *count = sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable);
-        return pyroWaveBitrateTable;
-    }
-    *count = sizeof(bitrateTable) / sizeof(*bitrateTable);
-    return bitrateTable;
+    return [TemporarySettings bitrateTableForPyroWave:[self getChosenCodecPreference] == CODEC_PREF_PYROWAVE count:count];
 }
 
 // Index of the notch nearest to bitrate (ties go to the lower one), as on Qt and Android
 -(int)getSliderValueForBitrate:(NSInteger)bitrate {
     int count;
     const int* table = [self currentBitrateTable:&count];
-    int best = 0;
-    
-    for (int i = 1; i < count; i++) {
-        if (labs(table[i] - bitrate) < labs(table[best] - bitrate)) {
-            best = i;
-        }
-    }
-    
-    return best;
+    return [TemporarySettings nearestBitrateIndex:bitrate inTable:table count:count];
 }
 
 // Range and notch for the current codec. A bitrate between notches (a default, a migrated
@@ -736,7 +628,7 @@ BOOL isCustomResolution(CGSize res) {
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
     [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
-    // Applied at once by Logger (it observes NSUserDefaults)
+    // Logger observes NSUserDefaults and applies it on the main queue right after this
     [defaults setBool:_debugLoggingSelector.selectedSegmentIndex == 1 forKey:PREF_DEBUG_LOGGING];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

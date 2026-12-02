@@ -92,12 +92,32 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 // raises it (to the 200 Mbps PyroWave needs), a chosen PyroWave bitrate replaces it.
 + (void) migrateLegacyPyroWaveBitrateWithCurrentBitrate:(NSInteger)currentBitrateKbps
                                                   store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store;
+// Same migration on the given defaults (unit tests use their own suite)
++ (void) migrateLegacyPyroWaveBitrateInDefaults:(NSUserDefaults*)defaults
+                                 currentBitrate:(NSInteger)currentBitrateKbps
+                                          store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store;
+// The Bitrate slider's notches (Kbps, ascending): the stock table (0.5-2000 Mbps) or, while
+// PyroWave is chosen, the PyroWave table (5-3000 Mbps). Same notches as Qt and Android.
++ (const int*) bitrateTableForPyroWave:(BOOL)pyroWave count:(int*)count;
+// Index of the notch nearest to bitrate (ties go to the lower one), as on Qt and Android
++ (int) nearestBitrateIndex:(NSInteger)bitrate inTable:(const int*)table count:(int)count;
 // Bitrate (Kbps) "Calibrate PyroWave Link" measures at: the bitrate setting while PyroWave is the
 // chosen codec, otherwise the 200 Mbps PyroWave needs (the setting is sized for another codec then)
 - (int) pyroWaveCalibrationBitrateKbps;
 #if TARGET_OS_TV
 // YES on the Apple TV HD, which can't stream 4K: a 4K resolution setting streams 1920x1080
 + (BOOL) tvStreamsAtMost1080p;
+// The Bitrate list's values (Kbps) from the Settings.bundle specifiers
++ (NSArray<NSNumber*>*) tvBitrateListFromPreferences:(NSArray*)preferences;
+// The codec-change bitrate rule of the tvOS Settings app (see TemporarySettings.m), reading and
+// writing its state (pyroWaveLastChosen, pyroWaveLastBitrate, bitrate) in defaults
++ (NSInteger) tvBitrateAfterCodecChange:(NSInteger)bitrate
+                         pyroWaveChosen:(BOOL)pyroWaveChosen
+                                  width:(NSInteger)width
+                                 height:(NSInteger)height
+                                    fps:(NSInteger)fps
+                            bitrateList:(NSArray<NSNumber*>*)bitrateList
+                               defaults:(NSUserDefaults*)defaults;
 #endif
 @property (nonatomic) BOOL pencilAsPen;
 

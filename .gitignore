@@ -4,3 +4,5 @@
 .DS_Store
 Build
 DerivedData
+# Fork: the shared Moonlight / Moonlight TV schemes carry the test targets (ios-xctest)
+!Moonlight.xcodeproj/xcshareddata/xcschemes/*.xcscheme

@@ -145,6 +145,10 @@
     return @"Off";
 }
 
+- (BOOL) hardwareMetricsSupported {
+    return [[self getStringTag:@"HardwareMetricsVersion"] intValue] == 1;
+}
+
 - (BOOL) isPyroWaveAdvertised {
     NSString *serverCodecModeString = [self getStringTag:@"ServerCodecModeSupport"];
     int serverCodecModeSupport = serverCodecModeString != nil ? [[serverCodecModeString trim] intValue] : 0;
