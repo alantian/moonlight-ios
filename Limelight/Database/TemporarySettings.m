@@ -311,11 +311,12 @@ static const int pyroWaveBitrateTable[] = {
         
         // Unset or 150 Mbps was the old default, not a choice: the bitrate becomes at least the
         // 200 Mbps PyroWave needs (the rule for choosing PyroWave), so those users don't get the
-        // low-bitrate warning on every launch and a higher main bitrate is kept. Any other
-        // value was chosen and replaces the main bitrate.
+        // low-bitrate warning on every launch and a higher main bitrate is kept. An unreadable
+        // value (0) counts as the old default too, as on our Android client. Any other value
+        // was chosen and replaces the main bitrate.
         id stored = [defaults objectForKey:legacyKey];
         NSInteger legacy = stored != nil ? [stored integerValue] : 150000;
-        if (legacy == 150000) {
+        if (legacy == 150000 || legacy <= 0) {
             legacy = MAX(currentBitrateKbps, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
         }
 #if TARGET_OS_TV
