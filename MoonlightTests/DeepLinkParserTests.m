@@ -172,11 +172,18 @@ static TemporaryHost* makeHost(NSString* uuid, NSString* name, NSString* address
     XCTAssertEqualObjects([DeepLinkParser pairedHosts:hosts matching:@"Office PC"], @[]);
 }
 
+- (void) testNamesMatchNormalized {
+    // Precomposed U+00FC in the link, "u" + U+0308 in the PC name (Qt and Android NFC-normalize)
+    TemporaryHost* a = makeHost(@"0123ABCD-0000-0000-0000-00000000000A", @"Bu\u0308ro", nil, YES);
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[a] matching:@"B\u00FCRO"], @[a]);
+}
+
 - (void) testUnpairedHostsAreNeverCandidates {
     TemporaryHost* unpaired = makeHost(@"0123ABCD-0000-0000-0000-00000000000D", @"Gaming PC", @"192.0.2.30", NO);
     TemporaryHost* noUuid = makeHost(@"", @"Gaming PC", @"192.0.2.31", YES);
-    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[unpaired, noUuid] matching:@"Gaming PC"], @[]);
-    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[unpaired, noUuid] matching:@"192.0.2.30"], @[]);
+    NSArray* hosts = @[unpaired, noUuid];
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:hosts matching:@"Gaming PC"], @[]);
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:hosts matching:@"192.0.2.30"], @[]);
 }
 
 - (void) testSameNameOnTwoPcsIsAmbiguous {
@@ -184,8 +191,11 @@ static TemporaryHost* makeHost(NSString* uuid, NSString* name, NSString* address
     TemporaryHost* b = makeHost(@"0123ABCD-0000-0000-0000-00000000000B", @"GAMING PC", nil, YES);
     // The same PC known twice (same UUID, other case) counts once
     TemporaryHost* a2 = makeHost(@"0123abcd-0000-0000-0000-00000000000a", @"Gaming PC", nil, YES);
-    XCTAssertEqual([DeepLinkParser pairedHosts:@[a, b] matching:@"Gaming PC"].count, (NSUInteger)2);
-    XCTAssertEqual([DeepLinkParser pairedHosts:@[a, a2] matching:@"Gaming PC"].count, (NSUInteger)1);
+    // (array literals outside the XCT macros: their commas would split the macro arguments)
+    NSArray* twoPcs = @[a, b];
+    NSArray* samePc = @[a, a2];
+    XCTAssertEqual([DeepLinkParser pairedHosts:twoPcs matching:@"Gaming PC"].count, (NSUInteger)2);
+    XCTAssertEqual([DeepLinkParser pairedHosts:samePc matching:@"Gaming PC"].count, (NSUInteger)1);
 }
 
 @end
