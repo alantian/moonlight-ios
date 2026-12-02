@@ -301,7 +301,7 @@
     }
     
     [self resolveVirtualDisplayOptions:serverInfoResp];
-    _config.hostMetricsSupported = [[serverInfoResp getStringTag:@"HardwareMetricsVersion"] intValue] == 1;
+    _config.hostMetricsSupported = [serverInfoResp hardwareMetricsSupported];
     _config.isNvidiaServerSoftware = [serverState containsString:@"MJOLNIR"];
     _config.frameLimiterDescription = [serverInfoResp frameLimiterDescription];
     

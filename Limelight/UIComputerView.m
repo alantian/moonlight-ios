@@ -106,6 +106,8 @@ static const int LABEL_DY = 20;
     
     [_hostLabel setText:@"Add Host Manually"];
     [_hostLabel sizeToFit];
+    // For UI tests (MoonlightUITests, MoonlightTVUITests)
+    self.accessibilityIdentifier = @"addHostButton";
     
     [_hostOverlay setImage:[UIImage imageNamed:@"AddOverlayIcon"]];
     

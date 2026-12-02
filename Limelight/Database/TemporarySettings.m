@@ -12,7 +12,123 @@
 
 #import <sys/utsname.h>
 
+// The Bitrate slider's notches (SettingsViewController): fine steps at low bitrates, coarser above. Moonlight Qt and Android use
+// the same notches (bitrate-slider-fine-control), so every client offers the same values.
+static const int bitrateTable[] = {
+    500,
+    1000,
+    1500,
+    2000,
+    2500,
+    3000,
+    4000,
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000,
+    12000,
+    15000,
+    18000,
+    20000,
+    25000,
+    30000,
+    40000,
+    50000,
+    60000,
+    70000,
+    80000,
+    100000,
+    120000,
+    150000,
+    200000,
+    250000,
+    300000,
+    350000,
+    400000,
+    450000,
+    500000,
+    // No client-side cap (owner decision 10): up to 2000 Mbps, the most a Sunshine/Vibeshine
+    // host can encode (STOCK_BITRATE_MAX_KBPS). Same entries as the tvOS Bitrate list.
+    600000,
+    700000,
+    800000,
+    900000,
+    1000000,
+    1250000,
+    1500000,
+    1750000,
+    2000000,
+};
+
+// PyroWave (Vibeshine extension) is an intra-only codec that needs far more bandwidth
+// than H.264/HEVC/AV1. It uses the same bitrate setting; while it is chosen the slider
+// goes from 5 to 3000 Mbps (as Moonlight Qt's). The tvOS Settings.bundle list has the
+// same values above 500 Mbps.
+static const int pyroWaveBitrateTable[] = {
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000,
+    12000,
+    15000,
+    18000,
+    20000,
+    25000,
+    30000,
+    40000,
+    50000,
+    60000,
+    70000,
+    80000,
+    100000,
+    120000,
+    150000,
+    200000,
+    250000,
+    300000,
+    350000,
+    400000,
+    450000,
+    500000,
+    600000,
+    700000,
+    800000,
+    900000,
+    1000000,
+    1250000,
+    1500000,
+    1750000,
+    2000000,
+    2500000,
+    3000000,
+};
+
 @implementation TemporarySettings
+
++ (const int*) bitrateTableForPyroWave:(BOOL)pyroWave count:(int*)count {
+    if (pyroWave) {
+        *count = sizeof(pyroWaveBitrateTable) / sizeof(*pyroWaveBitrateTable);
+        return pyroWaveBitrateTable;
+    }
+    *count = sizeof(bitrateTable) / sizeof(*bitrateTable);
+    return bitrateTable;
+}
+
++ (int) nearestBitrateIndex:(NSInteger)bitrate inTable:(const int*)table count:(int)count {
+    int best = 0;
+    
+    for (int i = 1; i < count; i++) {
+        if (labs(table[i] - bitrate) < labs(table[best] - bitrate)) {
+            best = i;
+        }
+    }
+    
+    return best;
+}
 
 - (id) initFromSettings:(Settings*)settings {
     self = [self init];
@@ -177,11 +293,18 @@
 
 + (void) migrateLegacyPyroWaveBitrateWithCurrentBitrate:(NSInteger)currentBitrateKbps
                                                   store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store {
+    [TemporarySettings migrateLegacyPyroWaveBitrateInDefaults:[NSUserDefaults standardUserDefaults]
+                                               currentBitrate:currentBitrateKbps
+                                                        store:store];
+}
+
++ (void) migrateLegacyPyroWaveBitrateInDefaults:(NSUserDefaults*)defaults
+                                 currentBitrate:(NSInteger)currentBitrateKbps
+                                          store:(void (NS_NOESCAPE ^)(NSInteger bitrateKbps))store {
     static NSString* const legacyKey = @"pyroWaveBitrate";
     static NSString* const doneKey = @"pyroWaveBitrateMerged";
     // Settings are read from several threads; only one of them migrates
     @synchronized ([TemporarySettings class]) {
-        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
         if ([defaults boolForKey:doneKey]) {
             return;
         }
@@ -226,7 +349,11 @@
 
 // A string, as the Settings app stores the Bitrate list's values
 + (void) storeTvBitrate:(NSInteger)bitrateKbps {
-    [[NSUserDefaults standardUserDefaults] setObject:[NSString stringWithFormat:@"%ld", (long)bitrateKbps] forKey:@"bitrate"];
+    [TemporarySettings storeTvBitrate:bitrateKbps inDefaults:[NSUserDefaults standardUserDefaults]];
+}
+
++ (void) storeTvBitrate:(NSInteger)bitrateKbps inDefaults:(NSUserDefaults*)defaults {
+    [defaults setObject:[NSString stringWithFormat:@"%ld", (long)bitrateKbps] forKey:@"bitrate"];
 }
 
 // The Bitrate list's values (Kbps) from the Settings.bundle specifiers
@@ -254,10 +381,25 @@
                                  height:(NSInteger)height
                                     fps:(NSInteger)fps
                             bitrateList:(NSArray<NSNumber*>*)bitrateList {
+    return [TemporarySettings tvBitrateAfterCodecChange:bitrate
+                                         pyroWaveChosen:pyroWaveChosen
+                                                  width:width
+                                                 height:height
+                                                    fps:fps
+                                            bitrateList:bitrateList
+                                               defaults:[NSUserDefaults standardUserDefaults]];
+}
+
++ (NSInteger) tvBitrateAfterCodecChange:(NSInteger)bitrate
+                         pyroWaveChosen:(BOOL)pyroWaveChosen
+                                  width:(NSInteger)width
+                                 height:(NSInteger)height
+                                    fps:(NSInteger)fps
+                            bitrateList:(NSArray<NSNumber*>*)bitrateList
+                               defaults:(NSUserDefaults*)defaults {
     static NSString* const lastChosenKey = @"pyroWaveLastChosen";
     static NSString* const lastBitrateKey = @"pyroWaveLastBitrate";
     @synchronized ([TemporarySettings class]) {
-        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
         NSInteger adjusted = bitrate;
         id lastChosen = [defaults objectForKey:lastChosenKey];
         id lastBitrate = [defaults objectForKey:lastBitrateKey];
@@ -294,7 +436,7 @@
             adjusted = MAX(adjusted, (NSInteger)PYROWAVE_BITRATE_MIN_KBPS);
         }
         if (adjusted != bitrate) {
-            [TemporarySettings storeTvBitrate:adjusted];
+            [TemporarySettings storeTvBitrate:adjusted inDefaults:defaults];
         }
         if (lastBitrate == nil || [lastBitrate integerValue] != adjusted) {
             [defaults setInteger:adjusted forKey:lastBitrateKey];
