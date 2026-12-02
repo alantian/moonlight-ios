@@ -99,6 +99,9 @@ jobs:
           test -n "$runtime" || { xcrun simctl list runtimes; echo "::error::no ${{ matrix.platform }} simulator runtime"; exit 1; }
           udid="$(xcrun simctl create "CI ${{ matrix.platform }}" "${{ matrix.device_type }}" "$runtime")"
           echo "simulator $udid: ${{ matrix.device_type }} on $runtime"
+          # Boot it now: a first boot inside xcodebuild test can outlast the runner's connection
+          # timeout ("The test runner hung before establishing connection")
+          xcrun simctl bootstatus "$udid" -b
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Test

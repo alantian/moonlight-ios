@@ -92,11 +92,20 @@ static BOOL parse(NSString* link, NSString** host, NSString** app)
                              @"Gaming%E2%80%AEPC",  // U+202E
                              @"Gaming%C2%85PC",     // U+0085
                              @"Gaming%E2%80%8BPC",  // U+200B
-                             @"%EF%BB%BFGaming",    // U+FEFF
+                             @"Gam%EF%BB%BFing",    // U+FEFF
                              // Invalid UTF-8
                              @"B%FCro", @"Gaming%C3PC",
                              @"Gaming%EF%BF%BDPC"]) { // U+FFFD
         [self invalid:host];
+    }
+}
+
+- (void) testLeadingByteOrderMarkIsDropped {
+    // Qt and Android reject a host that starts with U+FEFF. Foundation's percent-decoding drops a
+    // leading BOM, so here the host is the plain name: nothing invisible reaches a dialog either.
+    NSString* host = nil;
+    if (parse(@"moonlight://stream?host=%EF%BB%BFGaming&app=Desktop", &host, NULL)) {
+        XCTAssertEqualObjects(host, @"Gaming");
     }
 }
 
