@@ -37,7 +37,7 @@ static BOOL isValidDeepLinkPcName(NSString* host)
     dispatch_once(&once, ^{
         // controlCharacterSet is Cc + Cf (all planes); Zl and Zp are U+2028 and U+2029
         NSMutableCharacterSet* set = [NSCharacterSet.controlCharacterSet mutableCopy];
-        [set addCharactersInString:@"  /\\?#@"];
+        [set addCharactersInString:@"\u2028\u2029/\\?#@"];
         forbidden = [set copy];
     });
     return [host rangeOfCharacterFromSet:forbidden].location == NSNotFound;
@@ -51,7 +51,7 @@ static BOOL isValidDeepLinkHost(NSString* host)
         addressRe = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9\\[][A-Za-z0-9._:%\\-\\[\\]]*$" options:0 error:nil];
     });
     // U+FFFD: replacement for invalid UTF-8 (same check as Qt and Android)
-    if (host.length == 0 || host.length > 253 || [host rangeOfString:@"�"].location != NSNotFound) {
+    if (host.length == 0 || host.length > 253 || [host rangeOfString:@"\uFFFD"].location != NSNotFound) {
         return NO;
     }
     return isValidDeepLinkPcName(host) ||
@@ -67,7 +67,7 @@ static BOOL isValidDeepLinkAppName(NSString* app)
     }
     // Cc + Cf, plus U+2028/U+2029
     NSMutableCharacterSet* forbidden = [NSCharacterSet.controlCharacterSet mutableCopy];
-    [forbidden addCharactersInString:@"  "];
+    [forbidden addCharactersInString:@"\u2028\u2029"];
     return [app rangeOfCharacterFromSet:forbidden].location == NSNotFound;
 }
 

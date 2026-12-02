@@ -628,7 +628,7 @@ BOOL isCustomResolution(CGSize res) {
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
     [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
-    // Applied at once by Logger (it observes NSUserDefaults)
+    // Logger observes NSUserDefaults and applies it on the main queue right after this
     [defaults setBool:_debugLoggingSelector.selectedSegmentIndex == 1 forKey:PREF_DEBUG_LOGGING];
     
     NSString* clientName = [_clientNameField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

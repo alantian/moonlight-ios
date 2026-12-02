@@ -324,7 +324,7 @@ static const int pyroWaveBitrateTable[] = {
 #else
         BOOL pyroWaveChosen = [defaults boolForKey:@"preferPyroWave"];
 #endif
-        if (pyroWaveChosen && legacy > 0) {
+        if (pyroWaveChosen) {
             store(MAX(PYROWAVE_BITRATE_MIN_KBPS, MIN(PYROWAVE_BITRATE_MAX_KBPS, legacy)));
         }
         

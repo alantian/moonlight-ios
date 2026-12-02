@@ -62,8 +62,8 @@ static BOOL parse(NSString* link, NSString** host, NSString** app)
 
 - (void) testPcNamesWithSpacesAndNonAscii {
     [self valid:@"Gaming%20PC" decoded:@"Gaming PC"];
-    [self valid:@"B%C3%BCro" decoded:@"Büro"];
-    [self valid:@"%E5%AE%A2%E5%BB%B3" decoded:@"客廳"];
+    [self valid:@"B%C3%BCro" decoded:@"B\u00FCro"];
+    [self valid:@"%E5%AE%A2%E5%BB%B3" decoded:@"\u5BA2\u5EF3"];
     [self valid:@"Tom's%20PC%20(2)" decoded:@"Tom's PC (2)"];
     [self valid:@"-leading-dash" decoded:@"-leading-dash"];
     [self valid:repeat(@"a", 64) decoded:repeat(@"a", 64)];
@@ -141,15 +141,15 @@ static BOOL parse(NSString* link, NSString** host, NSString** app)
 - (void) testAppNames {
     XCTAssertTrue([DeepLinkParser isValidAppName:@"Desktop"]);
     XCTAssertTrue([DeepLinkParser isValidAppName:@"Steam Big Picture"]);
-    XCTAssertTrue([DeepLinkParser isValidAppName:@"ゲーム"]);
+    XCTAssertTrue([DeepLinkParser isValidAppName:@"\u30B2\u30FC\u30E0"]);
     XCTAssertTrue([DeepLinkParser isValidAppName:repeat(@"a", 256)]);
     XCTAssertFalse([DeepLinkParser isValidAppName:repeat(@"a", 257)]);
     XCTAssertFalse([DeepLinkParser isValidAppName:nil]);
     XCTAssertFalse([DeepLinkParser isValidAppName:@""]);
     XCTAssertFalse([DeepLinkParser isValidAppName:@"   "]);
     XCTAssertFalse([DeepLinkParser isValidAppName:@"Desk\ntop"]);
-    XCTAssertFalse([DeepLinkParser isValidAppName:@"Desk top"]);
-    XCTAssertFalse([DeepLinkParser isValidAppName:@"Desk‮top"]);
+    XCTAssertFalse([DeepLinkParser isValidAppName:@"Desk\u2028top"]);
+    XCTAssertFalse([DeepLinkParser isValidAppName:@"Desk\u202Etop"]);
 }
 
 #pragma mark - Paired-host matching

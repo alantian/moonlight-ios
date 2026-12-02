@@ -1,0 +1,114 @@
+# Fork-only workflow (alantian/moonlight-ios, ios-xctest): XCTest unit tests (MoonlightTests /
+# MoonlightTVTests) and XCUITest smoke tests (MoonlightUITests / MoonlightTVUITests) on a
+# simulator created from a pinned device type (falling back to the first available iPhone /
+# Apple TV type if the runner's Xcode lacks it) and the newest installed runtime. Simulator builds
+# are signed ad hoc ("Sign to Run Locally"): no certificate or team. The .xcresult is uploaded when
+# the tests fail. Upstream's ci.yml (simulator builds) is left untouched. The workspace's
+# tools/check-ios-ci.sh requires this workflow. Run locally: the workspace's docs/building.md.
+name: Test
+
+on:
+  push:
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.platform }})
+    runs-on: macos-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: Moonlight
+            platform: iOS
+            device_type: com.apple.CoreSimulator.SimDeviceType.iPhone-16
+            fallback_prefix: com.apple.CoreSimulator.SimDeviceType.iPhone-
+          - scheme: Moonlight TV
+            platform: tvOS
+            device_type: com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K
+            fallback_prefix: com.apple.CoreSimulator.SimDeviceType.Apple-TV-
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Download ${{ matrix.platform }} platform
+        # The simulator-runtime download is flaky on hosted runners; retry a few times
+        run: |
+          for attempt in 1 2 3 4; do
+            xcodebuild -downloadPlatform ${{ matrix.platform }} && exit 0
+            echo "downloadPlatform failed (attempt $attempt); retrying in $((attempt * 20)) s"
+            sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Create simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          runtime="$(xcrun simctl list runtimes --json | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r.get("platform") == sys.argv[1]]
+          rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          print(rs[-1]["identifier"] if rs else "")' "${{ matrix.platform }}")"
+          test -n "$runtime" || { xcrun simctl list runtimes; echo "::error::no ${{ matrix.platform }} simulator runtime"; exit 1; }
+          # The pinned device type, or the first available one of the same family if this Xcode lacks it
+          devtype="$(xcrun simctl list devicetypes --json | python3 -c '
+          import json, sys
+          ids = [t["identifier"] for t in json.load(sys.stdin)["devicetypes"]]
+          pinned, prefix = sys.argv[1], sys.argv[2]
+          print(pinned if pinned in ids else next((i for i in ids if i.startswith(prefix)), ""))' \
+            "${{ matrix.device_type }}" "${{ matrix.fallback_prefix }}")"
+          test -n "$devtype" || { xcrun simctl list devicetypes; echo "::error::no ${{ matrix.platform }} device type"; exit 1; }
+          [ "$devtype" = "${{ matrix.device_type }}" ] || echo "::warning::${{ matrix.device_type }} not available; using $devtype"
+          udid="$(xcrun simctl create "CI ${{ matrix.platform }}" "$devtype" "$runtime")"
+          echo "simulator $udid: $devtype on $runtime"
+          # Boot it now: a first boot inside xcodebuild test can outlast the runner's connection
+          # timeout ("The test runner hung before establishing connection")
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: |
+          xcodebuild test -project Moonlight.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/${{ matrix.platform }}-tests.xcresult"
+
+      - name: Test summary
+        if: always()
+        continue-on-error: true
+        run: |
+          r="$RUNNER_TEMP/${{ matrix.platform }}-tests.xcresult"
+          test -d "$r" || exit 0
+          xcrun xcresulttool get test-results summary --path "$r" --compact 2>/dev/null || true
+          xcrun xcresulttool get test-results tests --path "$r" --compact 2>/dev/null | python3 -c '
+          import json, sys
+          def walk(n, path):
+              kids = n.get("children") or []
+              if n.get("nodeType") == "Test Case":
+                  print(n.get("result", "?"), "/".join(path + [n.get("name", "")]))
+              for k in kids:
+                  walk(k, path + ([n["name"]] if n.get("nodeType") in ("Unit test bundle", "UI test bundle", "Test Suite") else []))
+          for t in json.load(sys.stdin).get("testNodes", []):
+              walk(t, [])' || true
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.platform }}-tests.xcresult
+          path: ${{ runner.temp }}/${{ matrix.platform }}-tests.xcresult
+          if-no-files-found: ignore
