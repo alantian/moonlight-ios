@@ -7,15 +7,25 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		17ED03425B7401DD741BD6E1 /* DeepLinkParserTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */; };
 		21868944FCF54D69CB9481C2 /* PyroWaveUdpProbe.mm in Sources */ = {isa = PBXBuildFile; fileRef = AFD775C81433617905BA72BB /* PyroWaveUdpProbe.mm */; };
+		2B4140CBC5D203D94B1C624F /* MoonlightTVUITests.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */; };
 		2D0CB101C591895CA13DFC4C /* PyroWaveLinkCalibrator.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8CD2DC02B41B9EC740B6199A /* PyroWaveLinkCalibrator.mm */; };
 		30C6271EC5EDDCF75F239A0C /* RumbleShaper.m in Sources */ = {isa = PBXBuildFile; fileRef = F095D66B930D03244D64D567 /* RumbleShaper.m */; };
 		427DB823D13C80F49AFDC825 /* PyroWaveCalibrationAlert.m in Sources */ = {isa = PBXBuildFile; fileRef = 44AB842CFEA759831827DCD2 /* PyroWaveCalibrationAlert.m */; };
+		49080F63A64392E6251B8B06 /* capability in Resources */ = {isa = PBXBuildFile; fileRef = 2731E43440465F471822021D /* capability */; };
 		509D3A174EC88BC287078875 /* RumbleShaper.m in Sources */ = {isa = PBXBuildFile; fileRef = F095D66B930D03244D64D567 /* RumbleShaper.m */; };
+		56105BD5D84C1F5DEDB7FF41 /* BitrateSettingsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */; };
 		5A5D9D0FCB8BEF9138255B36 /* DeepLinkParser.m in Sources */ = {isa = PBXBuildFile; fileRef = ADEEF6A404DCF99B2EC8ABA9 /* DeepLinkParser.m */; };
 		5FA0F6E4DEE67CCF9B4CA200 /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
+		6609CC62FAF8A6EA4B89324E /* CapabilityVectorsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */; };
 		693B3A9B218638CD00982F7B /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 693B3A9A218638CD00982F7B /* Settings.bundle */; };
+		6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */; };
+		79A41A8B080FA6A96EB791AA /* RumbleShaperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9328922FB06742529D8959 /* RumbleShaperTests.m */; };
 		7C2E9A4B1D3F5E6A8B9C0D1E /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
+		83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9328922FB06742529D8959 /* RumbleShaperTests.m */; };
+		83FFE28063E035397F5296B7 /* MoonlightUITests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0338BD54CDF5DD0F204AC1E3 /* MoonlightUITests.m */; };
+		84AAB4A73C2A237450A36E22 /* DeepLinkParserTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */; };
 		98181BE92791277400E43572 /* libSDL2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 98181BE82791275D00E43572 /* libSDL2.a */; };
 		98181BEB2791278F00E43572 /* libSDL2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 98181BEA2791278300E43572 /* libSDL2.a */; };
 		98181BED2791281100E43572 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 98181BEC2791281100E43572 /* CoreMotion.framework */; };
@@ -54,9 +64,11 @@
 		A7C1D2E3F405162738495003 /* HostRuntimeControl.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D2E3F405162738495002 /* HostRuntimeControl.m */; };
 		A7C1D2E3F405162738495004 /* HostRuntimeControl.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D2E3F405162738495002 /* HostRuntimeControl.m */; };
 		B2C3D4E5F60718293A4B5C6D /* PyroWaveMetalDecoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */; };
+		C1404BFE0286832E389C60EC /* CapabilityVectorsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */; };
 		C2F7BFA7DFC3A2DE8D95F721 /* PyroWaveLinkCalibrator.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8CD2DC02B41B9EC740B6199A /* PyroWaveLinkCalibrator.mm */; };
 		D1E6A0B0C0FFEE0100000001 /* DebugLogExport.m in Sources */ = {isa = PBXBuildFile; fileRef = D1E6A0B0C0FFEE0100000002 /* DebugLogExport.m */; };
 		DC1F5A07206436B20037755F /* ConnectionHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = DC1F5A06206436B20037755F /* ConnectionHelper.m */; };
+		E5E9A8A60C576265E5DA6731 /* capability in Resources */ = {isa = PBXBuildFile; fileRef = 2731E43440465F471822021D /* capability */; };
 		EFEC226D59246D66C16DE41E /* PyroWaveCalibrationAlert.m in Sources */ = {isa = PBXBuildFile; fileRef = 44AB842CFEA759831827DCD2 /* PyroWaveCalibrationAlert.m */; };
 		F74BEF9C2C1A705600224667 /* OpenSSL in Frameworks */ = {isa = PBXBuildFile; productRef = F74BEF9B2C1A705600224667 /* OpenSSL */; };
 		F74BEFA42C1A80E400224667 /* OpenSSL in Frameworks */ = {isa = PBXBuildFile; productRef = F74BEFA32C1A80E400224667 /* OpenSSL */; };
@@ -156,6 +168,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		4D6F8DECD3904682897D1D7A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FB290CE619B2C406004C83CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FB290CED19B2C406004C83CF;
+			remoteInfo = Moonlight;
+		};
 		98AB2E831CAD46840089BB98 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 98AB2E7F1CAD46830089BB98 /* moonlight-common.xcodeproj */;
@@ -169,6 +188,27 @@
 			proxyType = 1;
 			remoteGlobalIDString = FB290E2D19B37A4E004C83CF;
 			remoteInfo = "moonlight-common";
+		};
+		98FA976384CE40F897E39E4A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FB290CE619B2C406004C83CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FB1A67522132419700507771;
+			remoteInfo = "Moonlight TV";
+		};
+		A50106897C69143ED2AEC445 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FB290CE619B2C406004C83CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FB290CED19B2C406004C83CF;
+			remoteInfo = Moonlight;
+		};
+		EF39A8A8A8EA7FD021F2BFF1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FB290CE619B2C406004C83CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FB1A67522132419700507771;
+			remoteInfo = "Moonlight TV";
 		};
 		FB1A68142132509400507771 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -187,11 +227,19 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0338BD54CDF5DD0F204AC1E3 /* MoonlightUITests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MoonlightUITests.m; sourceTree = "<group>"; };
 		0A155B2BDD59595B0758D963 /* PyroWaveLinkCalibrator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveLinkCalibrator.h; sourceTree = "<group>"; };
+		0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = CapabilityVectorsTests.m; sourceTree = "<group>"; };
+		177484BEC45D9ABAA768BDFE /* MoonlightTVUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoonlightTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2731E43440465F471822021D /* capability */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; name = capability; path = "moonlight-common/moonlight-common-c/tests/vectors/capability"; sourceTree = SOURCE_ROOT; };
+		28160015FCB2B9736436BEC0 /* MoonlightUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoonlightUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2E72F9F2948A764E188EA578 /* PyroWaveCalibrationAlert.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveCalibrationAlert.h; sourceTree = "<group>"; };
 		44AB842CFEA759831827DCD2 /* PyroWaveCalibrationAlert.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PyroWaveCalibrationAlert.m; sourceTree = "<group>"; };
+		4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DeepLinkParserTests.m; sourceTree = "<group>"; };
 		566E9D2B2770B23A00EF7BFE /* Moonlight v1.7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Moonlight v1.7.xcdatamodel"; sourceTree = "<group>"; };
 		693B3A9A218638CD00982F7B /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
+		6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = BitrateSettingsTests.m; sourceTree = "<group>"; };
+		8B15B2D234A7B81AD72AC2B2 /* MoonlightTVTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoonlightTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8B4DFE2BE49974525C162E93 /* PyroWaveRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveRenderer.h; sourceTree = "<group>"; };
 		8CD2DC02B41B9EC740B6199A /* PyroWaveLinkCalibrator.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveLinkCalibrator.mm; sourceTree = "<group>"; };
 		9803CCAB254F9EAF00EE185E /* ConnectionCallbacks.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConnectionCallbacks.h; sourceTree = "<group>"; };
@@ -234,11 +282,14 @@
 		98D5856C1C0EA79600F6CC00 /* TemporaryHost.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TemporaryHost.m; path = Database/TemporaryHost.m; sourceTree = "<group>"; };
 		98D5856E1C0ED0E800F6CC00 /* TemporarySettings.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TemporarySettings.h; path = Database/TemporarySettings.h; sourceTree = "<group>"; };
 		98D5856F1C0ED0E800F6CC00 /* TemporarySettings.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TemporarySettings.m; path = Database/TemporarySettings.m; sourceTree = "<group>"; };
+		9B9328922FB06742529D8959 /* RumbleShaperTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RumbleShaperTests.m; sourceTree = "<group>"; };
+		A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MoonlightTVUITests.m; sourceTree = "<group>"; };
 		A7C1D2E3F405162738495001 /* HostRuntimeControl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HostRuntimeControl.h; sourceTree = "<group>"; };
 		A7C1D2E3F405162738495002 /* HostRuntimeControl.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = HostRuntimeControl.m; sourceTree = "<group>"; };
 		ADEEF6A404DCF99B2EC8ABA9 /* DeepLinkParser.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DeepLinkParser.m; sourceTree = "<group>"; };
 		AFD775C81433617905BA72BB /* PyroWaveUdpProbe.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveUdpProbe.mm; sourceTree = "<group>"; };
 		B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveRenderer.mm; sourceTree = "<group>"; };
+		B37426E3059DA92C447254E4 /* MoonlightTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoonlightTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PyroWaveMetalDecoder.mm; sourceTree = "<group>"; };
 		C917677BF5C0B60F051B31E5 /* DeepLinkParser.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DeepLinkParser.h; sourceTree = "<group>"; };
 		CA837E46CE6DB3089CFE186A /* PyroWaveUdpProbe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveUdpProbe.h; sourceTree = "<group>"; };
@@ -358,6 +409,27 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		4CEFCD12FA4F8C7F6DB45563 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		55443348DD4079B16FA7C80F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F43D289472931D22488899C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A67502132419700507771 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -397,9 +469,47 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FB2F9ABFB72EBFC72BACED41 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		286A3CE4EAE1B613A1531FE1 /* MoonlightTVUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */,
+			);
+			name = MoonlightTVUITests;
+			path = MoonlightTVUITests;
+			sourceTree = "<group>";
+		};
+		44BFF82D116FE3FBC3BE7B12 /* MoonlightTests */ = {
+			isa = PBXGroup;
+			children = (
+				4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */,
+				0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */,
+				6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */,
+				9B9328922FB06742529D8959 /* RumbleShaperTests.m */,
+				2731E43440465F471822021D /* capability */,
+			);
+			name = MoonlightTests;
+			path = MoonlightTests;
+			sourceTree = "<group>";
+		};
+		66CD41CD218B2F622A2F040E /* MoonlightUITests */ = {
+			isa = PBXGroup;
+			children = (
+				0338BD54CDF5DD0F204AC1E3 /* MoonlightUITests.m */,
+			);
+			name = MoonlightUITests;
+			path = MoonlightUITests;
+			sourceTree = "<group>";
+		};
 		9896219423D15C2900211983 /* X1Kit */ = {
 			isa = PBXGroup;
 			children = (
@@ -438,6 +548,9 @@
 				FB1A67542132419700507771 /* Moonlight TV */,
 				FB290CF019B2C406004C83CF /* Frameworks */,
 				FB290CEF19B2C406004C83CF /* Products */,
+				44BFF82D116FE3FBC3BE7B12 /* MoonlightTests */,
+				66CD41CD218B2F622A2F040E /* MoonlightUITests */,
+				286A3CE4EAE1B613A1531FE1 /* MoonlightTVUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -446,6 +559,10 @@
 			children = (
 				FB290CEE19B2C406004C83CF /* Moonlight.app */,
 				FB1A67532132419700507771 /* Moonlight TV.app */,
+				B37426E3059DA92C447254E4 /* MoonlightTests.xctest */,
+				8B15B2D234A7B81AD72AC2B2 /* MoonlightTVTests.xctest */,
+				28160015FCB2B9736436BEC0 /* MoonlightUITests.xctest */,
+				177484BEC45D9ABAA768BDFE /* MoonlightTVUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -741,6 +858,78 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		324B05721DBDC52BF3D36250 /* MoonlightTVUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5FC99749D90095AD8E3E138A /* Build configuration list for PBXNativeTarget "MoonlightTVUITests" */;
+			buildPhases = (
+				11C422B3451F4180529A4E41 /* Sources */,
+				F43D289472931D22488899C3 /* Frameworks */,
+				BF6193241C5942FE134DC731 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F6E958EB59D20FECC75046CF /* PBXTargetDependency */,
+			);
+			name = MoonlightTVUITests;
+			productName = MoonlightTVUITests;
+			productReference = 177484BEC45D9ABAA768BDFE /* MoonlightTVUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		811D1C13F360B2880745C6F5 /* MoonlightTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A37E81728601D6392AACE6C /* Build configuration list for PBXNativeTarget "MoonlightTests" */;
+			buildPhases = (
+				83E82743766AED5C9B9DF729 /* Sources */,
+				FB2F9ABFB72EBFC72BACED41 /* Frameworks */,
+				A2E6858003FBD294A5B5AD29 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				33C03A5896C1E68222BBD614 /* PBXTargetDependency */,
+			);
+			name = MoonlightTests;
+			productName = MoonlightTests;
+			productReference = B37426E3059DA92C447254E4 /* MoonlightTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D9257818075E7AC3C25DE47D /* MoonlightUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F1C8FB3AEB7898B9DE049B4 /* Build configuration list for PBXNativeTarget "MoonlightUITests" */;
+			buildPhases = (
+				D52A56498C4F5AC89B2AE99E /* Sources */,
+				55443348DD4079B16FA7C80F /* Frameworks */,
+				534649DC3AE475A4F162426E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8BB598EFBA2FA9CF16CA23B2 /* PBXTargetDependency */,
+			);
+			name = MoonlightUITests;
+			productName = MoonlightUITests;
+			productReference = 28160015FCB2B9736436BEC0 /* MoonlightUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		EBA28CCCA4FB15B84E54BCDC /* MoonlightTVTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A67D018A282480C1D9DD995 /* Build configuration list for PBXNativeTarget "MoonlightTVTests" */;
+			buildPhases = (
+				EE4BF6C103F8BABF853D7816 /* Sources */,
+				4CEFCD12FA4F8C7F6DB45563 /* Frameworks */,
+				BA3A1D920F2E0468CC6B30DF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0E577DF3596DA17F96F346E3 /* PBXTargetDependency */,
+			);
+			name = MoonlightTVTests;
+			productName = MoonlightTVTests;
+			productReference = 8B15B2D234A7B81AD72AC2B2 /* MoonlightTVTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		FB1A67522132419700507771 /* Moonlight TV */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = FB1A67682132419A00507771 /* Build configuration list for PBXNativeTarget "Moonlight TV" */;
@@ -835,6 +1024,10 @@
 			targets = (
 				FB290CED19B2C406004C83CF /* Moonlight */,
 				FB1A67522132419700507771 /* Moonlight TV */,
+				811D1C13F360B2880745C6F5 /* MoonlightTests */,
+				EBA28CCCA4FB15B84E54BCDC /* MoonlightTVTests */,
+				D9257818075E7AC3C25DE47D /* MoonlightUITests */,
+				324B05721DBDC52BF3D36250 /* MoonlightTVUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -857,6 +1050,36 @@
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
+		534649DC3AE475A4F162426E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A2E6858003FBD294A5B5AD29 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5E9A8A60C576265E5DA6731 /* capability in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA3A1D920F2E0468CC6B30DF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				49080F63A64392E6251B8B06 /* capability in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BF6193241C5942FE134DC731 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A67512132419700507771 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -926,6 +1149,44 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		11C422B3451F4180529A4E41 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2B4140CBC5D203D94B1C624F /* MoonlightTVUITests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		83E82743766AED5C9B9DF729 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				84AAB4A73C2A237450A36E22 /* DeepLinkParserTests.m in Sources */,
+				6609CC62FAF8A6EA4B89324E /* CapabilityVectorsTests.m in Sources */,
+				56105BD5D84C1F5DEDB7FF41 /* BitrateSettingsTests.m in Sources */,
+				79A41A8B080FA6A96EB791AA /* RumbleShaperTests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D52A56498C4F5AC89B2AE99E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				83FFE28063E035397F5296B7 /* MoonlightUITests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE4BF6C103F8BABF853D7816 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				17ED03425B7401DD741BD6E1 /* DeepLinkParserTests.m in Sources */,
+				C1404BFE0286832E389C60EC /* CapabilityVectorsTests.m in Sources */,
+				6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */,
+				83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1A674F2132419700507771 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1055,10 +1316,34 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0E577DF3596DA17F96F346E3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = "Moonlight TV";
+			target = FB1A67522132419700507771 /* Moonlight TV */;
+			targetProxy = EF39A8A8A8EA7FD021F2BFF1 /* PBXContainerItemProxy */;
+		};
+		33C03A5896C1E68222BBD614 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Moonlight;
+			target = FB290CED19B2C406004C83CF /* Moonlight */;
+			targetProxy = A50106897C69143ED2AEC445 /* PBXContainerItemProxy */;
+		};
+		8BB598EFBA2FA9CF16CA23B2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Moonlight;
+			target = FB290CED19B2C406004C83CF /* Moonlight */;
+			targetProxy = 4D6F8DECD3904682897D1D7A /* PBXContainerItemProxy */;
+		};
 		98AB2E861CAD468B0089BB98 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = "moonlight-common";
 			targetProxy = 98AB2E851CAD468B0089BB98 /* PBXContainerItemProxy */;
+		};
+		F6E958EB59D20FECC75046CF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = "Moonlight TV";
+			target = FB1A67522132419700507771 /* Moonlight TV */;
+			targetProxy = 98FA976384CE40F897E39E4A /* PBXContainerItemProxy */;
 		};
 		FB1A68172132509800507771 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1087,6 +1372,194 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		48F3A359C17BB0C2324671D5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(CONFIGURATION_TEMP_DIR)/Moonlight.build/DerivedSources/CoreDataGenerated/Limelight",
+					"$(CONFIGURATION_TEMP_DIR)/Moonlight.build/DerivedSources",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
+					"$(SDKROOT)/usr/include/libxml2",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Moonlight.app/Moonlight";
+			};
+			name = Debug;
+		};
+		4E84654D9BD68E37038C31BF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(CONFIGURATION_TEMP_DIR)/Moonlight.build/DerivedSources/CoreDataGenerated/Limelight",
+					"$(CONFIGURATION_TEMP_DIR)/Moonlight.build/DerivedSources",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
+					"$(SDKROOT)/usr/include/libxml2",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Moonlight.app/Moonlight";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		84299F5DDE9044B5ECDD0DC8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTVUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = "Moonlight TV";
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C7BC95A76BA9F07E16054B29 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"$(CONFIGURATION_TEMP_DIR)/Moonlight TV.build/DerivedSources/CoreDataGenerated/Limelight\"",
+					"\"$(CONFIGURATION_TEMP_DIR)/Moonlight TV.build/DerivedSources\"",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
+					"$(SDKROOT)/usr/include/libxml2",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTVTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Moonlight TV.app/Moonlight TV";
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C9C0807D84D008EECAAF7278 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"$(CONFIGURATION_TEMP_DIR)/Moonlight TV.build/DerivedSources/CoreDataGenerated/Limelight\"",
+					"\"$(CONFIGURATION_TEMP_DIR)/Moonlight TV.build/DerivedSources\"",
+					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
+					"$(SDKROOT)/usr/include/libxml2",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTVTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Moonlight TV.app/Moonlight TV";
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+			};
+			name = Debug;
+		};
+		DE490F92B78E47DC6DD2F87B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Moonlight;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EBFFE6146CED93A60EA2626D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightTVUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = "Moonlight TV";
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
+			};
+			name = Debug;
+		};
+		F59D6A191D630054AE05BACD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.MoonlightUITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Moonlight;
+			};
+			name = Debug;
+		};
 		FB1A67662132419A00507771 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1504,6 +1977,42 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0F1C8FB3AEB7898B9DE049B4 /* Build configuration list for PBXNativeTarget "MoonlightUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE490F92B78E47DC6DD2F87B /* Release */,
+				F59D6A191D630054AE05BACD /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2A37E81728601D6392AACE6C /* Build configuration list for PBXNativeTarget "MoonlightTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E84654D9BD68E37038C31BF /* Release */,
+				48F3A359C17BB0C2324671D5 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A67D018A282480C1D9DD995 /* Build configuration list for PBXNativeTarget "MoonlightTVTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C7BC95A76BA9F07E16054B29 /* Release */,
+				C9C0807D84D008EECAAF7278 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5FC99749D90095AD8E3E138A /* Build configuration list for PBXNativeTarget "MoonlightTVUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				84299F5DDE9044B5ECDD0DC8 /* Release */,
+				EBFFE6146CED93A60EA2626D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		FB1A67682132419A00507771 /* Build configuration list for PBXNativeTarget "Moonlight TV" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
