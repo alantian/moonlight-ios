@@ -424,10 +424,10 @@ static BOOL s_streamActive = NO;
         [self->_hostRuntime pollHardwareMetricsIfDue];
         NSString* hostText = [self->_hostRuntime hostStatsText];
 #if TARGET_OS_TV
-        // 120 Hz HDMI Output: the mode the HDMI output is in, before the host lines
+        // 120 Hz HDMI Output: the mode the HDMI output is in, after the other fork lines
         NSString* hdmiText = self->_hdmi120Hz != nil ? [self->_hdmi120Hz currentModeDescription] : nil;
         if (overlayText != nil && hdmiText != nil) {
-            hostText = hostText != nil ? [NSString stringWithFormat:@"%@\n%@", hdmiText, hostText] : hdmiText;
+            hostText = hostText != nil ? [NSString stringWithFormat:@"%@\n%@", hostText, hdmiText] : hdmiText;
         }
 #endif
         if (overlayText != nil && hostText != nil) {
@@ -1099,8 +1099,10 @@ static BOOL isTransportFailure(int errorCode)
     }
     [_streamView setStreamAspectRatio:(float)width / (float)height];
 #if TARGET_OS_TV
-    // Switches to (or back from) a 120 Hz mode for the new settings
-    [self update120HzOutputHdr:NO];
+    if (_settings.tv120HzOutput) {
+        // Switches to (or back from) a 120 Hz mode for the new settings before reconnecting
+        [self updatePreferredDisplayMode:YES];
+    }
 #endif
     [self beginReconnect:@"Applying new stream settings."];
 }
@@ -1500,19 +1502,16 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
 #if TARGET_OS_TV
-    if (_hdmi120Hz.switched) {
-        // 120 Hz HDMI Output owns the display mode: the stock display criteria would ask
-        // tvOS for another mode
-        if (streamActive) {
-            [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
-        }
-        else {
-            [_hdmi120Hz restore];
-        }
-        if (_hdmi120Hz.switched) {
-            return;
-        }
+    // 120 Hz HDMI Output (opt-in; does nothing when off or not possible)
+    if (streamActive) {
+        [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
     }
+    else {
+        [_hdmi120Hz restore];
+    }
+    // While it has switched the HDMI output, it owns the display mode: stock display criteria
+    // would ask tvOS for another mode, so none are set
+    BOOL hdmi120HzActive = _hdmi120Hz.switched;
     if (@available(tvOS 11.2, *)) {
         // Under the UIScene lifecycle the window belongs to the scene, not the app
         // delegate (whose -window is nil), so get it from our own view. If our view
@@ -1530,7 +1529,7 @@ static BOOL isTransportFailure(int errorCode)
         AVDisplayManager* displayManager = [window avDisplayManager];
         
         // This logic comes from Kodi and MrMC
-        if (streamActive) {
+        if (streamActive && !hdmi120HzActive) {
             int dynamicRange;
             
             if (LiGetCurrentHostDisplayHdrMode()) {
