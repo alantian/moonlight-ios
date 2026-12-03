@@ -173,6 +173,7 @@ static const int pyroWaveBitrateTable[] = {
     self.swapABXYButtons = [[NSUserDefaults standardUserDefaults] boolForKey:@"swapABXYButtons"];
     self.btMouseSupport = [[NSUserDefaults standardUserDefaults] boolForKey:@"btMouseSupport"];
     self.statsOverlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"statsOverlay"];
+    self.tv120HzOutput = [[NSUserDefaults standardUserDefaults] boolForKey:PREF_TV_120HZ_OUTPUT];
     self.pencilAsPen = YES;
     
     NSInteger _screenSize = [[NSUserDefaults standardUserDefaults] integerForKey:@"streamResolution"];

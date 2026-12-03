@@ -16,6 +16,9 @@
 #import "UIComputerView.h"
 #import "UIAppView.h"
 #import "DataManager.h"
+#if TARGET_OS_TV
+#import "TvHdmiModeSwitcher.h"
+#endif
 #import "TemporarySettings.h"
 #import "WakeOnLanManager.h"
 #import "AppListResponse.h"
@@ -747,9 +750,22 @@ static NSMutableSet* hostList;
     TemporarySettings* streamSettings = [dataMan getSettings];
     
     _streamConfig.frameRate = [streamSettings.framerate intValue];
+#if TARGET_OS_TV
+    // 120 Hz HDMI Output (opt-in): the stream switches the HDMI output to a 120 Hz mode of
+    // this size (StreamFrameViewController), so 120 FPS isn't clamped to the current mode's
+    // rate. Without such a mode (or the private API) the stock clamp below applies.
+    BOOL tv120HzOutput = streamSettings.tv120HzOutput && _streamConfig.frameRate == 120 &&
+                         [TvHdmiModeSwitcher hdmiOffers120HzForWidth:[streamSettings.width intValue]
+                                                              height:[streamSettings.height intValue]];
+    if (tv120HzOutput) {
+        Log(LOG_I, @"120 Hz HDMI output available: not clamping 120 FPS");
+    }
+#else
+    BOOL tv120HzOutput = NO;
+#endif
     if (@available(iOS 10.3, *)) {
         // Don't stream more FPS than the display can show
-        if (_streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
+        if (!tv120HzOutput && _streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
             _streamConfig.frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
             Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
         }
