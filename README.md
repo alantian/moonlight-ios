@@ -131,6 +131,12 @@ Settings and paired PCs are kept across refreshes and updates.
   with host IP addresses, pairing data, session keys, the client unique id and tokens removed (the PC fork's
   redaction rules). Secrets are also kept out of the normal log. Apple TV: *Settings → Apps → Moonlight → Debug
   logging*; it has no share sheet, so fetch the logs with Xcode (*Download Container*, `Library/Caches/Logs`). ([how to use](adds-doc.md#debug-logging-and-log-export))
+- **120 Hz HDMI output on Apple TV** (experimental, off by default; from
+  [lajoerkk/moonlight-120hz](https://github.com/lajoerkk/moonlight-120hz)): for 1080p/1440p streams at 120 FPS,
+  switches the Apple TV's HDMI output to a 120 Hz mode of that size (SDR, or HDR10 when the host sends HDR) and
+  back afterwards, instead of limiting the stream to the display's 60 Hz. Uses a private tvOS interface
+  (`CADisplay`), looked up at runtime: without it, or when the TV has no such mode, the stock frame rate limit
+  applies. Any host. ([how to use](adds-doc.md#120-hz-hdmi-output-apple-tv))
 
 *In progress:* the remaining Vibeshine features (newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.

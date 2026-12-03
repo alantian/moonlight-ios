@@ -23,6 +23,7 @@ needs.
 - [Rumble feel and rumble intensity](#rumble-feel-and-rumble-intensity)
 - [moonlight:// links](#moonlight-links)
 - [Debug logging and log export](#debug-logging-and-log-export)
+- [120 Hz HDMI output (Apple TV)](#120-hz-hdmi-output-apple-tv)
 
 ## Where the settings are
 
@@ -33,8 +34,8 @@ intensity**, **Vibeshine Host Options** (which includes **Reconnect Automaticall
 **Settings** again to close the panel.
 
 **Apple TV.** Moonlight's settings are in the Apple TV Settings app: **Settings → Apps → Moonlight**. The
-**Settings** button on Moonlight's main screen takes you there. This fork adds the **Rumble**, **Vibeshine Host
-Options** and **Debug logging** groups and several items in **Video Options**.
+**Settings** button on Moonlight's main screen takes you there. This fork adds the **Rumble**, **120 Hz Output
+(Experimental)**, **Vibeshine Host Options** and **Debug logging** groups and several items in **Video Options**.
 
 Long-press menus: on iPhone and iPad, touch and hold a PC or an app. On Apple TV, highlight it and press and hold
 the centre of the clickpad.
@@ -266,6 +267,8 @@ the data:
 - **Host CPU usage: N%** and **Host GPU (name): N% load, N% encoder, N °C, VRAM N MB (N%)** — Vibeshine hosts
   that report hardware metrics.
 - **Host frame limiter: ...** — Vibeshine hosts that report their frame limiter setting.
+- **HDMI output: 2560x1440 @ 120.00 Hz SDR** — Apple TV streams that use
+  [120 Hz HDMI Output](#120-hz-hdmi-output-apple-tv): the mode the HDMI output is in.
 
 On other hosts the overlay shows the stock lines plus the bitrate.
 
@@ -398,3 +401,37 @@ button confirms the export, for example "Exported 2 log file(s) and system infor
    `Library/Caches/Logs`. The Console app on the Mac also shows the live log.
 
 Turn debug logging off again when you are done.
+
+## 120 Hz HDMI output (Apple TV)
+
+**Apple TV only, experimental, off by default. Any host** (the host only sees a 120 FPS request).
+
+tvOS normally runs the HDMI output at 60 Hz, so Moonlight limits a 120 FPS stream to 60 FPS. With this setting,
+Moonlight switches the Apple TV's HDMI output to a 120 Hz mode of the stream's size for the stream and back to
+your usual mode afterwards. It works only for **1080p** and **1440p** streams (Apple TV has no 4K 120 Hz output),
+and only when the TV offers that mode to the Apple TV (an HDMI 2.1 or 1440p120-capable TV or monitor).
+
+1. **Settings → Apps → Moonlight → Basic Configuration → Stream Resolution**: **1080p** or **1440p**.
+2. **Frame Rate**: **120 FPS**.
+3. **120 Hz Output (Experimental) → 120 Hz HDMI Output**: on.
+4. Start a stream. The TV switches to 120 Hz before the stream starts (the screen may go black for a moment)
+   and back when you end the stream or leave Moonlight with the TV/Home button. With **Reconnect
+   Automatically**, coming back within 60 seconds switches to 120 Hz again.
+
+**How to tell it works:** turn on **Troubleshooting → Statistics Overlay**. It shows a line like **HDMI output:
+2560x1440 @ 120.00 Hz SDR** and an incoming frame rate near 120 FPS. Many TVs also show the input's refresh rate
+in their info banner. If the host switches to HDR during the stream, Moonlight uses a 120 Hz **HDR10** mode when
+the TV offers one and stays in the SDR mode otherwise.
+
+**When the TV offers no such mode**, or the resolution is 4K or 720p, nothing is switched and 120 FPS is limited
+as before (usually to 60 FPS). The in-stream menu's **Frame Rate** list offers 120 FPS only when it can be
+used.
+
+**Private API:** tvOS has no public way to choose an HDMI mode. This setting uses a private tvOS interface
+(`CADisplay`), which is fine for this sideloaded build but would not be allowed in the App Store. Moonlight looks it
+up while running and checks every part first: if a tvOS update removes or changes it, the setting simply does
+nothing. If Moonlight crashes or is force-quit during a stream, the TV can stay at 120 Hz: set your usual format
+again in **Settings → Video and Audio → Format**.
+
+Ported from [lajoerkk/moonlight-120hz](https://github.com/lajoerkk/moonlight-120hz), which reports good results at
+1440p SDR on an Apple TV 4K (3rd generation) and unstable HDR at 120 Hz; prefer SDR.
