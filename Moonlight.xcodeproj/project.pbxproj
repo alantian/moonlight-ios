@@ -61,6 +61,8 @@
 		98D585701C0ED0E800F6CC00 /* TemporarySettings.m in Sources */ = {isa = PBXBuildFile; fileRef = 98D5856F1C0ED0E800F6CC00 /* TemporarySettings.m */; };
 		9D28D3F50E26410E7AAEA7E5 /* DeepLinkParser.m in Sources */ = {isa = PBXBuildFile; fileRef = ADEEF6A404DCF99B2EC8ABA9 /* DeepLinkParser.m */; };
 		A1B2C3D4E5F60718293A4B5C /* PyroWaveMetalDecoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */; };
+		7E1A120A0000000000000003 /* TvHdmiModeSwitcher.m in Sources */ = {isa = PBXBuildFile; fileRef = 7E1A120A0000000000000002 /* TvHdmiModeSwitcher.m */; };
+		7E1A120A0000000000000005 /* TvHdmiModeSwitcherTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 7E1A120A0000000000000004 /* TvHdmiModeSwitcherTests.m */; };
 		A7C1D2E3F405162738495003 /* HostRuntimeControl.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D2E3F405162738495002 /* HostRuntimeControl.m */; };
 		A7C1D2E3F405162738495004 /* HostRuntimeControl.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1D2E3F405162738495002 /* HostRuntimeControl.m */; };
 		B2C3D4E5F60718293A4B5C6D /* PyroWaveMetalDecoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7E /* PyroWaveMetalDecoder.mm */; };
@@ -284,6 +286,9 @@
 		98D5856F1C0ED0E800F6CC00 /* TemporarySettings.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TemporarySettings.m; path = Database/TemporarySettings.m; sourceTree = "<group>"; };
 		9B9328922FB06742529D8959 /* RumbleShaperTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RumbleShaperTests.m; sourceTree = "<group>"; };
 		A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MoonlightTVUITests.m; sourceTree = "<group>"; };
+		7E1A120A0000000000000001 /* TvHdmiModeSwitcher.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TvHdmiModeSwitcher.h; sourceTree = "<group>"; };
+		7E1A120A0000000000000002 /* TvHdmiModeSwitcher.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TvHdmiModeSwitcher.m; sourceTree = "<group>"; };
+		7E1A120A0000000000000004 /* TvHdmiModeSwitcherTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = TvHdmiModeSwitcherTests.m; sourceTree = "<group>"; };
 		A7C1D2E3F405162738495001 /* HostRuntimeControl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HostRuntimeControl.h; sourceTree = "<group>"; };
 		A7C1D2E3F405162738495002 /* HostRuntimeControl.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = HostRuntimeControl.m; sourceTree = "<group>"; };
 		ADEEF6A404DCF99B2EC8ABA9 /* DeepLinkParser.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DeepLinkParser.m; sourceTree = "<group>"; };
@@ -495,6 +500,7 @@
 				0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */,
 				6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */,
 				9B9328922FB06742529D8959 /* RumbleShaperTests.m */,
+				7E1A120A0000000000000004 /* TvHdmiModeSwitcherTests.m */,
 				2731E43440465F471822021D /* capability */,
 			);
 			name = MoonlightTests;
@@ -704,6 +710,8 @@
 				FB89461B19F646E200339C8A /* StreamManager.m */,
 				A7C1D2E3F405162738495001 /* HostRuntimeControl.h */,
 				A7C1D2E3F405162738495002 /* HostRuntimeControl.m */,
+				7E1A120A0000000000000001 /* TvHdmiModeSwitcher.h */,
+				7E1A120A0000000000000002 /* TvHdmiModeSwitcher.m */,
 				FB89461C19F646E200339C8A /* VideoDecoderRenderer.h */,
 				FB89461D19F646E200339C8A /* VideoDecoderRenderer.m */,
 				8B4DFE2BE49974525C162E93 /* PyroWaveRenderer.h */,
@@ -1184,6 +1192,7 @@
 				C1404BFE0286832E389C60EC /* CapabilityVectorsTests.m in Sources */,
 				6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */,
 				83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */,
+				7E1A120A0000000000000005 /* TvHdmiModeSwitcherTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1240,6 +1249,7 @@
 				FB1A67A5213245BD00507771 /* StreamConfiguration.m in Sources */,
 				FB1A67A7213245BD00507771 /* StreamManager.m in Sources */,
 				A7C1D2E3F405162738495004 /* HostRuntimeControl.m in Sources */,
+				7E1A120A0000000000000003 /* TvHdmiModeSwitcher.m in Sources */,
 				FB1A67A9213245BD00507771 /* VideoDecoderRenderer.m in Sources */,
 				5FA0F6E4DEE67CCF9B4CA200 /* PyroWaveRenderer.mm in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* PyroWaveMetalDecoder.mm in Sources */,

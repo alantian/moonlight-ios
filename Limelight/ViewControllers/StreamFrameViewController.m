@@ -23,6 +23,7 @@
 #include <time.h>
 
 #if TARGET_OS_TV
+#import "TvHdmiModeSwitcher.h"
 #import <AVFoundation/AVDisplayCriteria.h>
 #import <AVKit/AVDisplayManager.h>
 #import <AVKit/UIWindow.h>
@@ -142,6 +143,9 @@ static const CFTimeInterval kBackgroundResumeSeconds = 60;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+#else
+    // 120 Hz HDMI Output (opt-in); nil until a stream wants it
+    TvHdmiModeSwitcher *_hdmi120Hz;
 #endif
 }
 
@@ -256,6 +260,9 @@ static BOOL s_streamActive = NO;
     
     _initialVideoFormats = self.streamConfig.supportedVideoFormats;
     _initialBitrate = self.streamConfig.bitRate;
+#if TARGET_OS_TV
+    [self update120HzOutputHdr:NO];
+#endif
     [self startStream];
     
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -370,6 +377,9 @@ static BOOL s_streamActive = NO;
     // Only cleanup when we're being destroyed
     if (parent == nil) {
         s_streamActive = NO;
+#if TARGET_OS_TV
+        [_hdmi120Hz restore];
+#endif
         [_controllerSupport cleanup];
         [UIApplication sharedApplication].idleTimerDisabled = NO;
         [_streamMan stopStream];
@@ -413,6 +423,13 @@ static BOOL s_streamActive = NO;
         // Vibeshine host lines (hardware metrics, frame limiter) while the overlay is shown
         [self->_hostRuntime pollHardwareMetricsIfDue];
         NSString* hostText = [self->_hostRuntime hostStatsText];
+#if TARGET_OS_TV
+        // 120 Hz HDMI Output: the mode the HDMI output is in, before the host lines
+        NSString* hdmiText = self->_hdmi120Hz != nil ? [self->_hdmi120Hz currentModeDescription] : nil;
+        if (overlayText != nil && hdmiText != nil) {
+            hostText = hostText != nil ? [NSString stringWithFormat:@"%@\n%@", hdmiText, hostText] : hdmiText;
+        }
+#endif
         if (overlayText != nil && hostText != nil) {
             [self updateOverlayText:[NSString stringWithFormat:@"%@\n%@", overlayText, hostText]];
         }
@@ -610,6 +627,9 @@ static BOOL s_streamActive = NO;
         Log(LOG_I, @"Active again: reconnecting to the host");
         _reconnectWhenActive = NO;
         _reconnecting = NO;
+#if TARGET_OS_TV
+        [self update120HzOutputHdr:NO];
+#endif
         [self beginReconnect:nil];
     }
 }
@@ -617,6 +637,10 @@ static BOOL s_streamActive = NO;
 // This fires when the home button is pressed
 - (void)applicationDidEnterBackground:(UIApplication *)application {
     _backgroundTimeNs = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+#if TARGET_OS_TV
+    // Leave the Apple TV home screen in the user's display mode
+    [_hdmi120Hz restore];
+#endif
     
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
@@ -1037,6 +1061,11 @@ static BOOL isTransportFailure(int errorCode)
                                                                            self.streamConfig.frameRate]
                                                            preferredStyle:UIAlertControllerStyleActionSheet];
     NSInteger maxFps = MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
+#if TARGET_OS_TV
+    if ([self tv120HzOutputAllowedForWidth:self.streamConfig.width height:self.streamConfig.height frameRate:120]) {
+        maxFps = 120;
+    }
+#endif
     for (NSNumber* fps in @[@30, @60, @90, @120]) {
         if (fps.integerValue > maxFps && fps.intValue != self.streamConfig.frameRate) {
             continue;
@@ -1069,6 +1098,10 @@ static BOOL isTransportFailure(int errorCode)
         _initialBitrate = [TemporarySettings defaultBitrateForWidth:width height:height fps:frameRate];
     }
     [_streamView setStreamAspectRatio:(float)width / (float)height];
+#if TARGET_OS_TV
+    // Switches to (or back from) a 120 Hz mode for the new settings
+    [self update120HzOutputHdr:NO];
+#endif
     [self beginReconnect:@"Applying new stream settings."];
 }
 
@@ -1434,8 +1467,52 @@ static BOOL isTransportFailure(int errorCode)
     [self updateOverlayText:lines.count ? [lines componentsJoinedByString:@"\n"] : nil];
 }
 
+#if TARGET_OS_TV
+#pragma mark - 120 Hz HDMI output
+
+// The opt-in setting is on, the stream is 1080p/1440p at 120 FPS and the HDMI output offers a
+// 120 Hz mode of that size
+- (BOOL)tv120HzOutputAllowedForWidth:(int)width height:(int)height frameRate:(int)frameRate {
+    return _settings.tv120HzOutput && frameRate == 120 &&
+           [TvHdmiModeSwitcher hdmiOffers120HzForWidth:width height:height];
+}
+
+// Switches the HDMI output to the 120 Hz mode the stream wants (HDR10 or SDR), or back to the
+// mode from before when the stream no longer wants one
+- (void)update120HzOutputHdr:(BOOL)hdr {
+    StreamConfiguration* config = self.streamConfig;
+    if (!_closing && _settings.tv120HzOutput && config.frameRate == 120 &&
+        [TvHdmiModeSwitcher isSupportedStreamWidth:config.width height:config.height]) {
+        if (_hdmi120Hz == nil) {
+            _hdmi120Hz = [[TvHdmiModeSwitcher alloc] init];
+        }
+        if ([_hdmi120Hz switchTo120HzForWidth:config.width height:config.height hdr:hdr]) {
+            return;
+        }
+        if (hdr && _hdmi120Hz.switched) {
+            // No HDR10 120 Hz mode: stay in the SDR one
+            return;
+        }
+    }
+    [_hdmi120Hz restore];
+}
+#endif
+
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
 #if TARGET_OS_TV
+    if (_hdmi120Hz.switched) {
+        // 120 Hz HDMI Output owns the display mode: the stock display criteria would ask
+        // tvOS for another mode
+        if (streamActive) {
+            [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
+        }
+        else {
+            [_hdmi120Hz restore];
+        }
+        if (_hdmi120Hz.switched) {
+            return;
+        }
+    }
     if (@available(tvOS 11.2, *)) {
         // Under the UIScene lifecycle the window belongs to the scene, not the app
         // delegate (whose -window is nil), so get it from our own view. If our view

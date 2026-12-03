@@ -51,11 +51,13 @@
 			<array>
 				<string>30</string>
 				<string>60</string>
+				<string>120</string>
 			</array>
 			<key>Titles</key>
 			<array>
 				<string>30 FPS</string>
 				<string>60 FPS</string>
+				<string>120 FPS</string>
 			</array>
 		</dict>
 		<dict>
@@ -421,6 +423,24 @@
 			<string>Request HDR Video</string>
 			<key>Key</key>
 			<string>enableHdr</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>120 Hz Output (Experimental)</string>
+			<key>FooterText</key>
+			<string>For 120 FPS streams at 1080p or 1440p: switches the Apple TV's HDMI output to a 120 Hz mode of the same size when the TV offers one, and back to the previous mode when the stream ends. Without this, or when the TV has no such mode, 120 FPS is limited to what the current display mode shows (usually 60). Uses a private tvOS interface that a tvOS update may remove; it then does nothing. If Moonlight quits during a stream, the TV may stay at 120 Hz: set the format again in Settings &gt; Video and Audio.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>120 Hz HDMI Output</string>
+			<key>Key</key>
+			<string>tv120HzOutput</string>
 			<key>DefaultValue</key>
 			<false/>
 		</dict>

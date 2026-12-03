@@ -21,6 +21,9 @@
 #define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
+// Apple TV only (Settings.bundle "120 Hz HDMI Output"): switch the HDMI output to a 120 Hz mode
+// for 1080p/1440p 120 FPS streams (TvHdmiModeSwitcher, private API)
+#define PREF_TV_120HZ_OUTPUT            @"tv120HzOutput"        // BOOL, tvOS only, default NO
 
 // One video bitrate setting for every codec, with no client-side cap beyond what hosts can
 // encode (same ranges as our Qt and Android clients): H.264/HEVC/AV1 up to 2000 Mbps, because
@@ -74,6 +77,8 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) BOOL clientVrrRequested;
 // Reconnect (/resume) after a dropped connection or after returning from the background
 @property (nonatomic) BOOL autoReconnect;
+// Apple TV 120 Hz HDMI output (PREF_TV_120HZ_OUTPUT); always NO on iPhone/iPad
+@property (nonatomic) BOOL tv120HzOutput;
 // Rumble feel (RUMBLE_FEEL_ORIGINAL = stock, or RUMBLE_FEEL_HAPTIC) and controller rumble
 // intensity (percent, 0-200; 100 = stock), NSUserDefaults keys shared with our Android client
 @property (nonatomic, retain) NSString * rumbleFeel;
