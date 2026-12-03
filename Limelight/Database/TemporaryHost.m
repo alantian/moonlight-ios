@@ -88,6 +88,13 @@
            (currentGame.length == 0 || [currentGame isEqualToString:@"0"]);
 }
 
+- (NSString*) hostPlatformDisplayName {
+    NSDictionary<NSString*, NSString*>* names = @{ @"windows": @"Windows", @"linux": @"Linux",
+                                                    @"macos": @"macOS", @"freebsd": @"FreeBSD" };
+    NSString* platform = self.hostPlatform;
+    return platform != nil ? names[platform] : nil;
+}
+
 - (NSComparisonResult)compareName:(TemporaryHost *)other {
     return [self.name caseInsensitiveCompare:other.name];
 }

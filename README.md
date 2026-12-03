@@ -93,6 +93,9 @@ Settings and paired PCs are kept across refreshes and updates.
     a toast. ([how to use](adds-doc.md#in-stream-menu-and-live-bitrate-changes))
   - Host CPU/GPU load, encoder, temperature and VRAM plus the host's frame-limiter setting in the stats
     overlay. ([how to use](adds-doc.md#statistics-overlay-additions))
+  - Host OS (Windows / Linux / macOS / FreeBSD) under the host's status in the PC's long-press menu, on hosts
+    that report it (Vibeshine `HostPlatform`, canary builds, from Nonary/vibeshine c6c5acf4b; same as the PC and
+    Android details).
   - *Remote Monitor / Remote Input* tiles with clear labels after the regular apps; Disconnect and Terminate
     run in the background and show the host's result. ([how to use](adds-doc.md#host-session-tiles))
   - Sleep, metrics and the session-tile idea from
