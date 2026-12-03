@@ -47,8 +47,10 @@ Settings and paired PCs are kept across refreshes and updates.
 - **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV, iPhone and iPad — Apple TV
   support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) and extended to
   iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
-  the in-app settings), using the one *Bitrate* setting, which goes up to 3000 Mbps while PyroWave is chosen (choosing PyroWave raises it
-  to at least 200 Mbps, leaving it resets the default; Settings and stream start warn below 200 Mbps), and an optional
+  the in-app settings), using the one *Bitrate* setting, which goes up to 3000 Mbps while PyroWave is chosen (for PyroWave it is the total wire budget: picture +
+  FEC, headers, audio, control; choosing PyroWave raises it to at least the PyroWave default for the stream mode, the
+  author's image recommendation as wire rate from the shared moonlight-pyrowave core, e.g. 285 Mbps at 1080p60 as our Qt
+  client, never below 200 Mbps; leaving it resets the default; Settings and stream start warn below 200 Mbps), and an optional
   "hold last good frame". Used only when the host unambiguously advertises PyroWave; otherwise a normal codec at the
   stock default bitrate is used, so stock Sunshine/GFE hosts are unaffected. Decoded on the GPU through Vulkan (statically linked
   MoltenVK); the codec, framing parser and link policy come from the shared

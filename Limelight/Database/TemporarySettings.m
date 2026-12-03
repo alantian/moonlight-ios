@@ -9,6 +9,7 @@
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
 #import "RumbleShaper.h"
+#import "PyroWaveLinkCalibrator.h"
 
 #import <sys/utsname.h>
 
@@ -370,9 +371,9 @@ static const int pyroWaveBitrateTable[] = {
     return list;
 }
 
-// One rule on all our clients: choosing PyroWave raises the bitrate to at least the 200 Mbps it
-// needs; leaving PyroWave sets the stock default for the stream mode (the PyroWave value would be
-// far too high). The rule applies only if the bitrate is the one seen last time (the user didn't
+// One rule on all our clients: choosing PyroWave raises the bitrate to at least the PyroWave
+// default for the stream mode (never below the 200 Mbps it needs); leaving PyroWave sets the stock
+// default for the stream mode (the PyroWave value would be far too high). The rule applies only if the bitrate is the one seen last time (the user didn't
 // also pick a bitrate in the same Settings visit; that bitrate is kept). While PyroWave stays
 // chosen, a value below its 5 Mbps minimum becomes 5 Mbps.
 // Returns the bitrate to use and stores it when it changed.
@@ -408,7 +409,24 @@ static const int pyroWaveBitrateTable[] = {
         BOOL bitrateUnchanged = lastBitrate == nil || [lastBitrate integerValue] == bitrate;
         if (lastChosen != nil && [lastChosen boolValue] != pyroWaveChosen && bitrateUnchanged) {
             if (pyroWaveChosen) {
-                adjusted = MAX(bitrate, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
+                // At least the PyroWave default for the stream mode: the list entry at or above it
+                // (the highest entry if there is none)
+                NSInteger pyroWaveDefault = [TemporarySettings defaultPyroWaveBitrateForWidth:width height:height fps:fps
+                                                                                       yuv444:[defaults boolForKey:@"enableYUV444"]
+                                                                                          hdr:[defaults boolForKey:@"enableHdr"]];
+                NSInteger entry = 0;
+                NSInteger highest = 0;
+                for (NSNumber* listEntry in bitrateList) {
+                    NSInteger value = [listEntry integerValue];
+                    if (value >= pyroWaveDefault && (entry == 0 || value < entry)) {
+                        entry = value;
+                    }
+                    highest = MAX(highest, value);
+                }
+                if (entry == 0) {
+                    entry = highest > 0 ? highest : pyroWaveDefault;
+                }
+                adjusted = MAX(bitrate, entry);
             }
             else {
                 // The list entry at or below the stock default (the lowest entry if there is none)
@@ -446,6 +464,12 @@ static const int pyroWaveBitrateTable[] = {
     }
 }
 #endif
+
++ (NSInteger) defaultPyroWaveBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps
+                                      yuv444:(BOOL)yuv444 hdr:(BOOL)hdr {
+    return MAX((NSInteger)PyroWaveDefaultWireKbps((int)width, (int)height, (int)fps, yuv444, hdr),
+               (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
+}
 
 + (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps {
     // This logic is shamelessly stolen from Moonlight Qt:

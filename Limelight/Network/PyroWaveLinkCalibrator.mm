@@ -10,11 +10,19 @@
 
 #import <Network/Network.h>
 
+#include "pyrowavecalibrationpolicy.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+
+int PyroWaveDefaultWireKbps(int width, int height, int fps, BOOL yuv444, BOOL hdr)
+{
+    if (width <= 0 || height <= 0 || fps <= 0) return 0;
+    return PyroWaveCalibration::defaultWireKbps(width, height, fps, yuv444, hdr);
+}
 
 static NSString* const kCalibrationsKey = @"pyroWaveLinkCalibrations";
 static std::atomic<bool> calibrationRunning { false };

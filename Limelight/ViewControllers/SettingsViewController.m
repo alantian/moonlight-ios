@@ -348,12 +348,17 @@ BOOL isCustomResolution(CGSize res) {
 
 - (void) codecChanged {
     // PyroWave's useful bitrates are an order of magnitude above the other codecs'. One rule
-    // on all our clients: choosing PyroWave raises the bitrate to at least the 200 Mbps it
-    // needs; leaving PyroWave sets the stock default for the chosen resolution and frame rate.
+    // on all our clients: choosing PyroWave raises the bitrate to at least the PyroWave default
+    // for the stream mode (the author's image recommendation as a total wire budget, never below
+    // the 200 Mbps it needs); leaving PyroWave sets the stock default for the chosen resolution
+    // and frame rate.
     BOOL pyroWave = [self getChosenCodecPreference] == CODEC_PREF_PYROWAVE;
     if (pyroWave && !_pyroWaveWasChosen) {
-        // At least what PyroWave needs
-        _bitrate = MAX(_bitrate, (NSInteger)PYROWAVE_BITRATE_WARN_KBPS);
+        _bitrate = MAX(_bitrate, [TemporarySettings defaultPyroWaveBitrateForWidth:[self getChosenStreamWidth]
+                                                                             height:[self getChosenStreamHeight]
+                                                                                fps:[self getChosenFrameRate]
+                                                                             yuv444:_yuv444Selector.selectedSegmentIndex == 1
+                                                                                hdr:[self.hdrSelector selectedSegmentIndex] == 1]);
     }
     else if (!pyroWave && _pyroWaveWasChosen) {
         // Back to the stock default; the PyroWave value would be far too high

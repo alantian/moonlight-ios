@@ -141,6 +141,17 @@ static int indexOf(NSArray<NSNumber*>* list, int value)
 
 #pragma mark - Host display scale (Android OwnerSettingsMigrationTest)
 
+// The PyroWave default: the shared core's wire budget (Vibeshine canary docs/pyrowave-protocol.md
+// "Rate control" table, same values as Moonlight Qt and Android), never below 200 Mbps
+- (void) testPyroWaveDefaultBitrate {
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:1920 height:1080 fps:60 yuv444:NO hdr:NO], 285000);
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:2560 height:1440 fps:60 yuv444:NO hdr:NO], 360000);
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:3840 height:2160 fps:60 yuv444:NO hdr:NO], 365000);
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:3840 height:2160 fps:120 yuv444:YES hdr:YES], 910000);
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:1280 height:720 fps:30 yuv444:NO hdr:NO], PYROWAVE_BITRATE_WARN_KBPS);
+    XCTAssertEqual([TemporarySettings defaultPyroWaveBitrateForWidth:0 height:0 fps:60 yuv444:NO hdr:NO], PYROWAVE_BITRATE_WARN_KBPS);
+}
+
 - (void) testHostDisplayScale {
     // 0 / unset means 100% on iOS (the stored default)
     XCTAssertEqual([TemporarySettings normalizedVirtualDisplayScale:0], 100);
@@ -331,12 +342,29 @@ static int indexOf(NSArray<NSNumber*>* list, int value)
 
 - (void) testTvChoosingPyroWaveRaisesTheBitrate {
     [self tvFlip:20000 pyroWave:NO width:1920 height:1080];
-    XCTAssertEqual([self tvFlip:20000 pyroWave:YES width:1920 height:1080], 200000);
+    // 1080p60 PyroWave default 285 Mbps: the list entry at or above it
+    XCTAssertEqual([self tvFlip:20000 pyroWave:YES width:1920 height:1080], 300000);
     // Stored as the Settings app stores the list's values
-    XCTAssertEqualObjects([_defaults objectForKey:@"bitrate"], @"200000");
-    XCTAssertEqual([_defaults integerForKey:@"pyroWaveLastBitrate"], 200000);
+    XCTAssertEqualObjects([_defaults objectForKey:@"bitrate"], @"300000");
+    XCTAssertEqual([_defaults integerForKey:@"pyroWaveLastBitrate"], 300000);
     // Read again without a change: stays
-    XCTAssertEqual([self tvFlip:200000 pyroWave:YES width:1920 height:1080], 200000);
+    XCTAssertEqual([self tvFlip:300000 pyroWave:YES width:1920 height:1080], 300000);
+
+    // 4K60 PyroWave default 365 Mbps -> 400 Mbps
+    [_defaults removePersistentDomainForName:_suiteName];
+    [self tvFlip:20000 pyroWave:NO width:3840 height:2160];
+    XCTAssertEqual([self tvFlip:20000 pyroWave:YES width:3840 height:2160], 400000);
+}
+
+- (void) testTvChoosingPyroWaveFollowsYuv444AndHdr {
+    [_defaults setBool:YES forKey:@"enableYUV444"];
+    [_defaults setBool:YES forKey:@"enableHdr"];
+    [self tvFlip:20000 pyroWave:NO width:1920 height:1080];
+    NSInteger expected = [TemporarySettings defaultPyroWaveBitrateForWidth:1920 height:1080 fps:60 yuv444:YES hdr:YES];
+    XCTAssertGreaterThan(expected, 285000);
+    NSInteger adjusted = [self tvFlip:20000 pyroWave:YES width:1920 height:1080];
+    XCTAssertGreaterThanOrEqual(adjusted, expected);
+    XCTAssertLessThan(adjusted, expected + 100000);
 }
 
 - (void) testTvChoosingPyroWaveKeepsAHigherBitrate {
