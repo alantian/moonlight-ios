@@ -1502,16 +1502,7 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
 #if TARGET_OS_TV
-    // 120 Hz HDMI Output (opt-in; does nothing when off or not possible)
-    if (streamActive) {
-        [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
-    }
-    else {
-        [_hdmi120Hz restore];
-    }
-    // While it has switched the HDMI output, it owns the display mode: stock display criteria
-    // would ask tvOS for another mode, so none are set
-    BOOL hdmi120HzActive = _hdmi120Hz.switched;
+    AVDisplayManager* displayManager = nil;
     if (@available(tvOS 11.2, *)) {
         // Under the UIScene lifecycle the window belongs to the scene, not the app
         // delegate (whose -window is nil), so get it from our own view. If our view
@@ -1526,8 +1517,30 @@ static BOOL isTransportFailure(int errorCode)
                 }
             }
         }
-        AVDisplayManager* displayManager = [window avDisplayManager];
-        
+        displayManager = [window avDisplayManager];
+    }
+    
+    // 120 Hz HDMI Output (opt-in; does nothing when off or not possible)
+    if (streamActive) {
+        if (@available(tvOS 11.2, *)) {
+            // Drop display criteria from an earlier non-120 Hz mode (in-stream frame rate
+            // change) before switching, so tvOS doesn't apply them over the 120 Hz mode
+            if (!_closing && displayManager.preferredDisplayCriteria != nil &&
+                [self tv120HzOutputAllowedForWidth:self.streamConfig.width
+                                            height:self.streamConfig.height
+                                         frameRate:self.streamConfig.frameRate]) {
+                displayManager.preferredDisplayCriteria = nil;
+            }
+        }
+        [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
+    }
+    else {
+        [_hdmi120Hz restore];
+    }
+    // While it has switched the HDMI output, it owns the display mode: stock display criteria
+    // would ask tvOS for another mode, so none are set (and an unset one isn't set again)
+    BOOL hdmi120HzActive = _hdmi120Hz.switched;
+    if (@available(tvOS 11.2, *)) {
         // This logic comes from Kodi and MrMC
         if (streamActive && !hdmi120HzActive) {
             int dynamicRange;
@@ -1543,7 +1556,7 @@ static BOOL isTransportFailure(int errorCode)
                                                                               videoDynamicRange:dynamicRange];
             displayManager.preferredDisplayCriteria = displayCriteria;
         }
-        else {
+        else if (!hdmi120HzActive || displayManager.preferredDisplayCriteria != nil) {
             // Switch back to the default display mode
             displayManager.preferredDisplayCriteria = nil;
         }
