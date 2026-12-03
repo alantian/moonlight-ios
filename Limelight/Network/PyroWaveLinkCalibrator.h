@@ -7,6 +7,18 @@
 
 @class TemporaryHost;
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+// The PyroWave default for a stream mode, as Moonlight Qt's automatic PyroWave bitrate: the codec
+// author's image recommendation converted to the total wire budget (critical FEC, packet headers,
+// audio and control) with the built-in transport defaults, from the shared moonlight-pyrowave core
+// (PyroWaveCalibration::defaultWireKbps). 1080p60 4:2:0 SDR: 285000. 0 for an invalid mode.
+int PyroWaveDefaultWireKbps(int width, int height, int fps, BOOL yuv444, BOOL hdr);
+#ifdef __cplusplus
+}
+#endif
+
 @interface PyroWaveLinkCalibrator : NSObject
 
 // Calibrated frame pace for this host in Mbps, or 0 when it was never calibrated.

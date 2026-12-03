@@ -83,6 +83,12 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 + (NSString*) defaultClientName;
 // Stock default bitrate (Kbps) for a stream mode, as Moonlight Qt computes it (capped at 100 Mbps)
 + (int) defaultBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps;
+// The PyroWave default for the stream mode (Kbps): the codec author's image recommendation as a
+// total wire budget (shared moonlight-pyrowave core, as Moonlight Qt; 1080p60 285 Mbps, 1440p60
+// 360, 4K60 365), never below PYROWAVE_BITRATE_WARN_KBPS. Choosing PyroWave raises the bitrate to
+// at least this.
++ (NSInteger) defaultPyroWaveBitrateForWidth:(NSInteger)width height:(NSInteger)height fps:(NSInteger)fps
+                                      yuv444:(BOOL)yuv444 hdr:(BOOL)hdr;
 // Stored host display scale -> 50-300 in 25 steps (0 / unset = 100)
 + (int) normalizedVirtualDisplayScale:(NSInteger)scale;
 // One-time migration of the old separate "pyroWaveBitrate" setting. store receives the bitrate
