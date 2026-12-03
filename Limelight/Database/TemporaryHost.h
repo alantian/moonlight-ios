@@ -36,6 +36,9 @@
 @property (atomic)                   BOOL pyroWaveAdvertised;
 // ...plus PyroWaveUdpProbeVersion=1 and PyroWaveWireBudgetVersion=1 (as Moonlight Qt)
 @property (atomic)                   BOOL pyroWaveCalibrationSupported;
+// Vibeshine HostPlatform: "windows", "linux", "macos" or "freebsd"; nil means unknown (stock Sunshine,
+// GFE, Vibeshine master, unrecognised values). In memory only, informational.
+@property (atomic, nullable, retain) NSString *hostPlatform;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -48,6 +51,9 @@ NS_ASSUME_NONNULL_BEGIN
 // Online, paired, idle (no stream running) and advertising PyroWave plus the calibration protocol,
 // as Nonary moonlight-qt NvComputer::canCalibratePyroWave()
 - (BOOL) canCalibratePyroWave;
+
+// Display name of hostPlatform ("Windows", "Linux", "macOS", "FreeBSD"), or nil if unknown
+- (nullable NSString*) hostPlatformDisplayName;
 
 - (NSComparisonResult)compareName:(TemporaryHost *)other;
 

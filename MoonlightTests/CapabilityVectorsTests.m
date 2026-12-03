@@ -118,6 +118,7 @@ static NSString* flag(BOOL value)
         check(failures, entry, expect, @"sleep", flag(host.canSleep));
         check(failures, entry, expect, @"hardware_metrics", flag([response hardwareMetricsSupported]));
         check(failures, entry, expect, @"frame_limiter", [response frameLimiterDescription] ?: @"");
+        check(failures, entry, expect, @"host_platform", host.hostPlatform ?: @"");
         // populateHost: and the pre-launch check (StreamManager) use the same PyroWave rule
         XCTAssertEqual([response isPyroWaveAdvertised], host.pyroWaveAdvertised, @"%@", entry);
     }

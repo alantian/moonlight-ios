@@ -479,6 +479,12 @@ static NSMutableSet* hostList;
             break;
     }
     
+    // Vibeshine canary hosts report their OS (same "Host OS" wording as the Qt and Android details)
+    NSString* hostOs = [host hostPlatformDisplayName];
+    if (message != nil && hostOs != nil) {
+        message = [NSString stringWithFormat:@"%@\nHost OS: %@", message, hostOs];
+    }
+
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
     if (host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Wake PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){

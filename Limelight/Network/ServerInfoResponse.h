@@ -26,6 +26,8 @@
 #define TAG_VIRTUAL_DISPLAY_CAPABLE @"VirtualDisplayCapable"
 #define TAG_VIRTUAL_DISPLAY_DRIVER_READY @"VirtualDisplayDriverReady"
 #define TAG_VIRTUAL_DISPLAY_HDR_CAPABLE @"VirtualDisplayHDRCapable"
+// Vibeshine canary: the host's OS (windows / linux / macos / freebsd)
+#define TAG_HOST_PLATFORM @"HostPlatform"
 
 @interface ServerInfoResponse : HttpResponse <Response>
 
@@ -39,6 +41,9 @@
 // moonlight-common-c additionally requires the PyroWave RTSP DESCRIBE markers
 // (LiIsHostPyroWaveCapable()) before negotiating it.
 - (BOOL) isPyroWaveAdvertised;
+// Canonical lowercase HostPlatform value ("windows", "linux", "macos", "freebsd"), or nil if
+// absent, empty or unrecognised. Compared case-insensitively, whitespace trimmed (rule HP-1).
++ (NSString*) parseHostPlatform:(NSString*)value;
 // Vibeshine/Apollo boolean extension tags ("true"/"1"); NO if absent (stock hosts)
 - (BOOL) getFlagTag:(NSString*)tag;
 // Vibeshine frame-limiter configuration (FrameLimiter* tags) as a short

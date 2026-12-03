@@ -24,6 +24,14 @@
     return value != nil && ([value caseInsensitiveCompare:@"true"] == NSOrderedSame || [value isEqualToString:@"1"]);
 }
 
++ (NSString*) parseHostPlatform:(NSString*)value {
+    NSString* platform = [[value trim] lowercaseString];
+    if (platform != nil && [@[@"windows", @"linux", @"macos", @"freebsd"] containsObject:platform]) {
+        return platform;
+    }
+    return nil;
+}
+
 - (void) populateHost:(TemporaryHost*)host {
     host.name = [[self getStringTag:TAG_HOSTNAME] trim];
     host.uuid = [[self getStringTag:TAG_UNIQUE_ID] trim];
@@ -111,6 +119,9 @@
     host.virtualDisplayCapable = [self getFlagTag:TAG_VIRTUAL_DISPLAY_CAPABLE];
     host.virtualDisplayDriverReady = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_DRIVER_READY];
     host.virtualDisplayHdrCapable = host.virtualDisplayCapable && [self getFlagTag:TAG_VIRTUAL_DISPLAY_HDR_CAPABLE];
+
+    // Vibeshine canary: the host's OS (rule HP-1). Absent on stock hosts -> unknown (nil).
+    host.hostPlatform = [ServerInfoResponse parseHostPlatform:[self getStringTag:TAG_HOST_PLATFORM]];
 
     // Host extension: paired-client sleep, only offered when advertised, supported and allowed
     host.canSleep = [[[self getStringTag:@"PowerActionVersion"] trim] intValue] == 1 &&
