@@ -61,6 +61,8 @@ static SDL_AudioDeviceID audioDevice;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
 static void* audioBuffer;
 static int audioFrameSize;
+static BOOL usesIPadAudioBuffer, primingIPadAudio;
+static Uint32 lastIPadAudioTick, iPadPrimeMs;
 
 static VideoDecoderRenderer* renderer;
 
@@ -439,7 +441,14 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     }
     
     // Start playback
-    SDL_PauseAudioDevice(audioDevice, 0);
+    usesIPadAudioBuffer = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    primingIPadAudio = usesIPadAudioBuffer;
+    lastIPadAudioTick = 0;
+    iPadPrimeMs = 20;
+    // SDL opens the device paused. On iPad, collect a few packets before playback.
+    if (!primingIPadAudio) {
+        SDL_PauseAudioDevice(audioDevice, 0);
+    }
     
     // Disable lowering volume of other audio streams (SDL sets AVAudioSessionCategoryOptionDuckOthers by default)
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
@@ -467,19 +476,54 @@ void ArCleanup(void)
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+static void QueueIPadAudio(int samples, Uint32 now)
+{
+    Uint32 bytesPerSample = (Uint32)sizeof(short) * audioConfig.channelCount;
+    Uint32 bytes = (Uint32)samples * bytesPerSample;
+    Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
+
+    Uint32 gapMs = now - lastIPadAudioTick;
+    lastIPadAudioTick = now;
+
+    if (!primingIPadAudio && queued == 0 && gapMs >= 30) {
+        // Reserve 60 ms beyond the observed gap for variation between Wi-Fi bursts.
+        iPadPrimeMs = MAX(iPadPrimeMs, MIN(gapMs, 120u) + 60u);
+        primingIPadAudio = YES;
+        SDL_PauseAudioDevice(audioDevice, 1);
+        Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadPrimeMs);
+    }
+
+    Uint32 bytesPerSecond = audioConfig.sampleRate * bytesPerSample;
+    if (queued + bytes > bytesPerSecond * 220u / 1000u) {
+        return;
+    }
+    if (SDL_QueueAudio(audioDevice, audioBuffer, bytes) < 0) {
+        Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
+        return;
+    }
+    if (primingIPadAudio && queued + bytes >= bytesPerSecond * iPadPrimeMs / 1000u) {
+        primingIPadAudio = NO;
+        SDL_PauseAudioDevice(audioDevice, 0);
+    }
+}
+
 void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
 {
     int decodeLen;
     
     // Don't queue if there's already more than 30 ms of audio data waiting
     // in Moonlight's audio queue.
-    if (LiGetPendingAudioDuration() > 30) {
+    if (!usesIPadAudioBuffer && LiGetPendingAudioDuration() > 30) {
         return;
     }
     
     decodeLen = opus_multistream_decode(opusDecoder, (unsigned char *)sampleData, sampleLength,
                                         (short*)audioBuffer, audioConfig.samplesPerFrame, 0);
     if (decodeLen > 0) {
+        if (usesIPadAudioBuffer) {
+            QueueIPadAudio(decodeLen, (Uint32)LiGetMillis());
+            return;
+        }
         // Provide backpressure on the queue to ensure too many frames don't build up
         // in SDL's audio queue.
         while (SDL_GetQueuedAudioSize(audioDevice) / audioFrameSize > 10) {
