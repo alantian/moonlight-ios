@@ -62,7 +62,7 @@ static SDL_AudioDeviceID audioDevice;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
 static void* audioBuffer;
 static int audioFrameSize;
-static BOOL usesIPadAudioBuffer;
+static BOOL usesIPadAudioBuffer, isIPadIdiom;
 static AJB_STATE iPadAudioBuffer;
 
 static VideoDecoderRenderer* renderer;
@@ -442,7 +442,7 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     }
     
     // Start playback
-    usesIPadAudioBuffer = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    usesIPadAudioBuffer = isIPadIdiom;
     AjbInit(&iPadAudioBuffer, opusConfig->sampleRate * (Uint32)sizeof(short) * opusConfig->channelCount);
     // SDL opens the device paused. On iPad, collect a few packets before playback.
     if (!usesIPadAudioBuffer) {
@@ -678,6 +678,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     if (videoStatsLock == nil) {
         videoStatsLock = [[NSLock alloc] init];
     }
+    
+    // UIKit is main-thread only; ArInit() runs on the connection thread
+    isIPadIdiom = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
     
     NSString *rawAddress = [Utils addressPortStringToAddress:config.host];
     strncpy(_hostString,
