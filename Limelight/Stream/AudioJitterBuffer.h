@@ -11,6 +11,8 @@
 //  previous one, playback pauses and refills to min(gap, AJB_MAX_COUNTED_GAP_MS) +
 //  AJB_GAP_HEADROOM_MS (so at most 180 ms). The refill target only grows within a stream.
 //  Packets that would take the queue above AJB_MAX_QUEUED_MS are dropped.
+//  After the output was stopped while packets kept arriving (audio session interruption),
+//  a backlog above target + AJB_STALE_MARGIN_MS is stale: the caller clears it and refills.
 //
 
 #pragma once
@@ -23,6 +25,7 @@
 #define AJB_MAX_COUNTED_GAP_MS 120u
 #define AJB_GAP_HEADROOM_MS    60u
 #define AJB_MAX_QUEUED_MS      220u
+#define AJB_STALE_MARGIN_MS    20u
 
 typedef struct {
     uint32_t bytesPerSecond;
@@ -75,4 +78,17 @@ static inline bool AjbShouldResume(AJB_STATE* s, uint32_t queuedBytes)
         return true;
     }
     return false;
+}
+
+// True if the queue holds clearly more than the refill target while playing, i.e. audio
+// piled up while the output was not consuming it (e.g. during an audio session interruption).
+static inline bool AjbIsBacklogStale(const AJB_STATE* s, uint32_t queuedBytes)
+{
+    return !s->priming && queuedBytes > s->bytesPerSecond * (s->primeMs + AJB_STALE_MARGIN_MS) / 1000u;
+}
+
+// The caller cleared the queue and paused playback: refill to the current target.
+static inline void AjbRestartPriming(AJB_STATE* s)
+{
+    s->priming = true;
 }

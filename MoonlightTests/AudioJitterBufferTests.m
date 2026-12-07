@@ -118,4 +118,30 @@ static void startPlaying(AJB_STATE* s, uint32_t bps, uint32_t now) {
     XCTAssertLessThan(msBytes(kSurround71Bps, 180) + 2 * 3840u, msBytes(kSurround71Bps, 220));
 }
 
+// Audio queued while the output was stopped (interruption) is dropped once playback can resume
+- (void) testStaleBacklogAfterInterruption {
+    AJB_STATE s;
+    uint32_t gap;
+    startPlaying(&s, kStereoBps, 1000);
+    XCTAssertFalse(AjbIsBacklogStale(&s, msBytes(kStereoBps, 40)));  // target 20 + 20 margin
+    XCTAssertTrue(AjbIsBacklogStale(&s, msBytes(kStereoBps, 40) + 1));
+    XCTAssertTrue(AjbIsBacklogStale(&s, msBytes(kStereoBps, 220)));  // queue full at the cap
+
+    // At the largest target a full queue is still stale
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 2000, &gap));
+    XCTAssertEqual(s.primeMs, 180u);
+    XCTAssertFalse(AjbIsBacklogStale(&s, msBytes(kStereoBps, 220)));  // still refilling
+    AjbShouldResume(&s, msBytes(kStereoBps, 180));
+    XCTAssertFalse(AjbIsBacklogStale(&s, msBytes(kStereoBps, 200)));
+    XCTAssertTrue(AjbIsBacklogStale(&s, msBytes(kStereoBps, 215)));
+
+    // After clearing, refill to the same target; the target does not change
+    AjbRestartPriming(&s);
+    XCTAssertTrue(s.priming);
+    XCTAssertFalse(AjbShouldStartRefill(&s, 0, 2005, &gap));
+    XCTAssertFalse(AjbShouldResume(&s, msBytes(kStereoBps, 175)));
+    XCTAssertTrue(AjbShouldResume(&s, msBytes(kStereoBps, 180)));
+    XCTAssertEqual(s.primeMs, 180u);
+}
+
 @end

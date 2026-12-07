@@ -10,6 +10,8 @@
 #import "Utils.h"
 #import "AudioJitterBuffer.h"
 
+#include <stdatomic.h>
+
 #import <VideoToolbox/VideoToolbox.h>
 #import <Network/Network.h>
 
@@ -64,6 +66,8 @@ static void* audioBuffer;
 static int audioFrameSize;
 static BOOL usesIPadAudioBuffer, isIPadIdiom;
 static AJB_STATE iPadAudioBuffer;
+static atomic_bool iPadAudioCheckBacklog;
+static id iPadAudioInterruptionObserver, iPadAudioActiveObserver;
 
 static VideoDecoderRenderer* renderer;
 
@@ -448,6 +452,30 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     if (!usesIPadAudioBuffer) {
         SDL_PauseAudioDevice(audioDevice, 0);
     }
+    else {
+        // SDL stops consuming audio during an audio session interruption (call, Siri, ...),
+        // but packets keep being queued, up to the 220 ms cap. Unlike the stock path there is
+        // no backpressure to discard that backlog, so check for it when audio can play again.
+        atomic_store(&iPadAudioCheckBacklog, false);
+        iPadAudioInterruptionObserver =
+            [[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification
+                                                              object:nil
+                                                               queue:nil
+                                                          usingBlock:^(NSNotification* note) {
+            NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+            if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
+                atomic_store(&iPadAudioCheckBacklog, true);
+            }
+        }];
+        // The interruption-ended notification is not always delivered
+        iPadAudioActiveObserver =
+            [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                              object:nil
+                                                               queue:nil
+                                                          usingBlock:^(NSNotification* note) {
+            atomic_store(&iPadAudioCheckBacklog, true);
+        }];
+    }
     
     // Disable lowering volume of other audio streams (SDL sets AVAudioSessionCategoryOptionDuckOthers by default)
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
@@ -457,6 +485,15 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
 
 void ArCleanup(void)
 {
+    if (iPadAudioInterruptionObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:iPadAudioInterruptionObserver];
+        iPadAudioInterruptionObserver = nil;
+    }
+    if (iPadAudioActiveObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:iPadAudioActiveObserver];
+        iPadAudioActiveObserver = nil;
+    }
+    
     if (opusDecoder != NULL) {
         opus_multistream_decoder_destroy(opusDecoder);
         opusDecoder = NULL;
@@ -480,6 +517,15 @@ static void QueueIPadAudio(int samples, Uint32 now)
     Uint32 bytes = (Uint32)samples * (Uint32)sizeof(short) * audioConfig.channelCount;
     Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
     Uint32 gapMs;
+
+    if (atomic_exchange(&iPadAudioCheckBacklog, false) && AjbIsBacklogStale(&iPadAudioBuffer, queued)) {
+        Log(LOG_I, @"iPad audio: dropping %u ms of audio queued while output was stopped",
+            (unsigned)((Uint64)queued * 1000 / iPadAudioBuffer.bytesPerSecond));
+        SDL_PauseAudioDevice(audioDevice, 1);
+        SDL_ClearQueuedAudio(audioDevice);
+        AjbRestartPriming(&iPadAudioBuffer);
+        queued = 0;
+    }
 
     if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
         SDL_PauseAudioDevice(audioDevice, 1);
