@@ -147,7 +147,8 @@ Settings and paired PCs are kept across refreshes and updates.
   Wi-Fi delivers audio packets in bursts after gaps of ~100 ms. Playback starts after 20 ms of audio is buffered;
   when the buffer runs dry and the next packet is 30 ms or more late, playback pauses and refills to the gap plus
   60 ms (at most 180 ms; the buffer only grows during a stream), and at most 220 ms of audio is queued. This trades
-  extra audio delay after such a gap for fewer dropouts. Any host.
+  extra audio delay after such a gap for fewer dropouts. Audio that piled up during a call or Siri interruption is
+  dropped when playback resumes. Any host.
 
 *In progress:* the remaining Vibeshine features (newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
