@@ -8,6 +8,7 @@
 
 #import "Connection.h"
 #import "Utils.h"
+#import "AudioJitterBuffer.h"
 
 #import <VideoToolbox/VideoToolbox.h>
 #import <Network/Network.h>
@@ -61,8 +62,8 @@ static SDL_AudioDeviceID audioDevice;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
 static void* audioBuffer;
 static int audioFrameSize;
-static BOOL usesIPadAudioBuffer, primingIPadAudio;
-static Uint32 lastIPadAudioTick, iPadPrimeMs;
+static BOOL usesIPadAudioBuffer;
+static AJB_STATE iPadAudioBuffer;
 
 static VideoDecoderRenderer* renderer;
 
@@ -442,11 +443,9 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     
     // Start playback
     usesIPadAudioBuffer = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-    primingIPadAudio = usesIPadAudioBuffer;
-    lastIPadAudioTick = 0;
-    iPadPrimeMs = 20;
+    AjbInit(&iPadAudioBuffer, opusConfig->sampleRate * (Uint32)sizeof(short) * opusConfig->channelCount);
     // SDL opens the device paused. On iPad, collect a few packets before playback.
-    if (!primingIPadAudio) {
+    if (!usesIPadAudioBuffer) {
         SDL_PauseAudioDevice(audioDevice, 0);
     }
     
@@ -478,31 +477,23 @@ void ArCleanup(void)
 
 static void QueueIPadAudio(int samples, Uint32 now)
 {
-    Uint32 bytesPerSample = (Uint32)sizeof(short) * audioConfig.channelCount;
-    Uint32 bytes = (Uint32)samples * bytesPerSample;
+    Uint32 bytes = (Uint32)samples * (Uint32)sizeof(short) * audioConfig.channelCount;
     Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
+    Uint32 gapMs;
 
-    Uint32 gapMs = now - lastIPadAudioTick;
-    lastIPadAudioTick = now;
-
-    if (!primingIPadAudio && queued == 0 && gapMs >= 30) {
-        // Reserve 60 ms beyond the observed gap for variation between Wi-Fi bursts.
-        iPadPrimeMs = MAX(iPadPrimeMs, MIN(gapMs, 120u) + 60u);
-        primingIPadAudio = YES;
+    if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
         SDL_PauseAudioDevice(audioDevice, 1);
-        Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadPrimeMs);
+        Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadAudioBuffer.primeMs);
     }
 
-    Uint32 bytesPerSecond = audioConfig.sampleRate * bytesPerSample;
-    if (queued + bytes > bytesPerSecond * 220u / 1000u) {
+    if (!AjbShouldQueue(&iPadAudioBuffer, queued, bytes)) {
         return;
     }
     if (SDL_QueueAudio(audioDevice, audioBuffer, bytes) < 0) {
         Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
         return;
     }
-    if (primingIPadAudio && queued + bytes >= bytesPerSecond * iPadPrimeMs / 1000u) {
-        primingIPadAudio = NO;
+    if (AjbShouldResume(&iPadAudioBuffer, queued + bytes)) {
         SDL_PauseAudioDevice(audioDevice, 0);
     }
 }

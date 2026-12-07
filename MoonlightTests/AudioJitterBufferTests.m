@@ -1,0 +1,121 @@
+//
+//  AudioJitterBufferTests.m
+//  MoonlightTests
+//
+//  iPad audio jitter buffer (PR alantian/moonlight-ios#1): initial priming, refill target
+//  after a delivery gap (grow-only, capped), queue cap, tick wraparound.
+//
+
+#import <XCTest/XCTest.h>
+
+#import "AudioJitterBuffer.h"
+
+// 48 kHz, 16-bit
+static const uint32_t kStereoBps = 48000 * 2 * 2;   // 192000 B/s, 5 ms packet = 960 B
+static const uint32_t kSurround71Bps = 48000 * 2 * 8; // 768000 B/s
+
+static uint32_t msBytes(uint32_t bps, uint32_t ms) { return bps * ms / 1000u; }
+
+@interface AudioJitterBufferTests : XCTestCase
+@end
+
+@implementation AudioJitterBufferTests
+
+- (void) testConstants {
+    XCTAssertEqual(AJB_INITIAL_PRIME_MS, 20u);
+    XCTAssertEqual(AJB_REFILL_MIN_GAP_MS, 30u);
+    XCTAssertEqual(AJB_MAX_COUNTED_GAP_MS + AJB_GAP_HEADROOM_MS, 180u);
+    XCTAssertEqual(AJB_MAX_QUEUED_MS, 220u);
+}
+
+// Playback starts after 20 ms is queued; a huge first "gap" while priming changes nothing
+- (void) testInitialPriming {
+    AJB_STATE s;
+    AjbInit(&s, kStereoBps);
+    uint32_t gap, queued = 0, now = 123456789;
+    for (int i = 0; i < 3; i++, now += 5) {
+        XCTAssertFalse(AjbShouldStartRefill(&s, queued, now, &gap));
+        XCTAssertTrue(AjbShouldQueue(&s, queued, 960));
+        queued += 960;
+        XCTAssertFalse(AjbShouldResume(&s, queued));
+    }
+    XCTAssertFalse(AjbShouldStartRefill(&s, queued, now, &gap));
+    queued += 960;
+    XCTAssertTrue(AjbShouldResume(&s, queued)); // 20 ms
+    XCTAssertFalse(s.priming);
+    XCTAssertEqual(s.primeMs, 20u);
+}
+
+static void startPlaying(AJB_STATE* s, uint32_t bps, uint32_t now) {
+    uint32_t gap;
+    AjbInit(s, bps);
+    AjbShouldStartRefill(s, 0, now, &gap);
+    AjbShouldResume(s, msBytes(bps, 20));
+}
+
+// The author's measurements: 91 ms gap -> 151 ms target, 165 ms gap -> 180 ms
+- (void) testRefillTargetFromGap {
+    AJB_STATE s;
+    uint32_t gap;
+    startPlaying(&s, kStereoBps, 1000);
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 1091, &gap));
+    XCTAssertEqual(gap, 91u);
+    XCTAssertEqual(s.primeMs, 151u);
+    XCTAssertTrue(s.priming);
+    XCTAssertFalse(AjbShouldResume(&s, msBytes(kStereoBps, 150)));
+    XCTAssertTrue(AjbShouldResume(&s, msBytes(kStereoBps, 151)));
+
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 1091 + 165, &gap));
+    XCTAssertEqual(s.primeMs, 180u);
+    AjbShouldResume(&s, msBytes(kStereoBps, 180));
+
+    // Never shrinks within a stream; a later, longer gap stays capped at 180
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 2000, &gap));
+    XCTAssertEqual(s.primeMs, 180u);
+    AjbShouldResume(&s, msBytes(kStereoBps, 180));
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 2040, &gap));
+    XCTAssertEqual(s.primeMs, 180u);
+
+    // A new stream starts again at 20 ms
+    AjbInit(&s, kStereoBps);
+    XCTAssertEqual(s.primeMs, 20u);
+}
+
+- (void) testNoRefillUnlessEmptyAndLate {
+    AJB_STATE s;
+    uint32_t gap;
+    startPlaying(&s, kStereoBps, 1000);
+    XCTAssertFalse(AjbShouldStartRefill(&s, 0, 1029, &gap));   // empty but on time
+    XCTAssertFalse(AjbShouldStartRefill(&s, 960, 1129, &gap)); // late but audio left
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 1159, &gap));    // empty and 30 ms late
+    XCTAssertEqual(s.primeMs, 90u);
+    // Already refilling: another late packet does not raise the target
+    XCTAssertFalse(AjbShouldStartRefill(&s, 0, 1259, &gap));
+    XCTAssertEqual(s.primeMs, 90u);
+}
+
+- (void) testTickWraparound {
+    AJB_STATE s;
+    uint32_t gap;
+    startPlaying(&s, kStereoBps, 0xFFFFFFF0u);
+    XCTAssertTrue(AjbShouldStartRefill(&s, 0, 0x20u, &gap));
+    XCTAssertEqual(gap, 0x30u);
+    XCTAssertEqual(s.primeMs, 0x30u + 60u);
+}
+
+- (void) testQueueCap {
+    AJB_STATE s;
+    AjbInit(&s, kStereoBps);
+    XCTAssertTrue(AjbShouldQueue(&s, msBytes(kStereoBps, 215), 960));
+    XCTAssertFalse(AjbShouldQueue(&s, msBytes(kStereoBps, 215) + 1, 960));
+
+    // 7.1: no overflow in the byte maths (768000 B/s * 220)
+    AjbInit(&s, kSurround71Bps);
+    XCTAssertEqual(msBytes(kSurround71Bps, 220), 168960u);
+    XCTAssertTrue(AjbShouldQueue(&s, 168960u - 3840u, 3840u));
+    XCTAssertFalse(AjbShouldQueue(&s, 168960u - 3839u, 3840u));
+    // The largest refill target (180 ms) stays below the cap, so a refill always completes
+    XCTAssertLessThan(msBytes(kSurround71Bps, 180) + 2 * 3840u, msBytes(kSurround71Bps, 220));
+}
+
+@end

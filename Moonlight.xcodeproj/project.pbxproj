@@ -22,6 +22,8 @@
 		693B3A9B218638CD00982F7B /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 693B3A9A218638CD00982F7B /* Settings.bundle */; };
 		6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */; };
 		79A41A8B080FA6A96EB791AA /* RumbleShaperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9328922FB06742529D8959 /* RumbleShaperTests.m */; };
+		A1B0AD1000000000000000A3 /* AudioJitterBufferTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */; };
+		A1B0AD1000000000000000A4 /* AudioJitterBufferTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */; };
 		7C2E9A4B1D3F5E6A8B9C0D1E /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
 		83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9328922FB06742529D8959 /* RumbleShaperTests.m */; };
 		83FFE28063E035397F5296B7 /* MoonlightUITests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0338BD54CDF5DD0F204AC1E3 /* MoonlightUITests.m */; };
@@ -284,6 +286,8 @@
 		98D5856C1C0EA79600F6CC00 /* TemporaryHost.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TemporaryHost.m; path = Database/TemporaryHost.m; sourceTree = "<group>"; };
 		98D5856E1C0ED0E800F6CC00 /* TemporarySettings.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TemporarySettings.h; path = Database/TemporarySettings.h; sourceTree = "<group>"; };
 		98D5856F1C0ED0E800F6CC00 /* TemporarySettings.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TemporarySettings.m; path = Database/TemporarySettings.m; sourceTree = "<group>"; };
+		A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AudioJitterBufferTests.m; sourceTree = "<group>"; };
+		A1B0AD1000000000000000A1 /* AudioJitterBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioJitterBuffer.h; sourceTree = "<group>"; };
 		9B9328922FB06742529D8959 /* RumbleShaperTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RumbleShaperTests.m; sourceTree = "<group>"; };
 		A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MoonlightTVUITests.m; sourceTree = "<group>"; };
 		7E1A120A0000000000000001 /* TvHdmiModeSwitcher.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TvHdmiModeSwitcher.h; sourceTree = "<group>"; };
@@ -501,6 +505,7 @@
 				6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */,
 				9B9328922FB06742529D8959 /* RumbleShaperTests.m */,
 				7E1A120A0000000000000004 /* TvHdmiModeSwitcherTests.m */,
+				A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */,
 				2731E43440465F471822021D /* capability */,
 			);
 			name = MoonlightTests;
@@ -704,6 +709,7 @@
 			children = (
 				FB89461619F646E200339C8A /* Connection.h */,
 				FB89461719F646E200339C8A /* Connection.m */,
+				A1B0AD1000000000000000A1 /* AudioJitterBuffer.h */,
 				FB89461819F646E200339C8A /* StreamConfiguration.h */,
 				FB89461919F646E200339C8A /* StreamConfiguration.m */,
 				FB89461A19F646E200339C8A /* StreamManager.h */,
@@ -1173,6 +1179,7 @@
 				6609CC62FAF8A6EA4B89324E /* CapabilityVectorsTests.m in Sources */,
 				56105BD5D84C1F5DEDB7FF41 /* BitrateSettingsTests.m in Sources */,
 				79A41A8B080FA6A96EB791AA /* RumbleShaperTests.m in Sources */,
+				A1B0AD1000000000000000A3 /* AudioJitterBufferTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1192,6 +1199,7 @@
 				C1404BFE0286832E389C60EC /* CapabilityVectorsTests.m in Sources */,
 				6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */,
 				83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */,
+				A1B0AD1000000000000000A4 /* AudioJitterBufferTests.m in Sources */,
 				7E1A120A0000000000000005 /* TvHdmiModeSwitcherTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
