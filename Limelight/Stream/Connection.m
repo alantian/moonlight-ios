@@ -8,6 +8,9 @@
 
 #import "Connection.h"
 #import "Utils.h"
+#import "AudioJitterBuffer.h"
+
+#include <stdatomic.h>
 
 #import <VideoToolbox/VideoToolbox.h>
 #import <Network/Network.h>
@@ -61,6 +64,10 @@ static SDL_AudioDeviceID audioDevice;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
 static void* audioBuffer;
 static int audioFrameSize;
+static BOOL usesIPadAudioBuffer, isIPadIdiom;
+static AJB_STATE iPadAudioBuffer;
+static atomic_bool iPadAudioCheckBacklog;
+static id iPadAudioInterruptionObserver, iPadAudioActiveObserver;
 
 static VideoDecoderRenderer* renderer;
 
@@ -439,7 +446,36 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     }
     
     // Start playback
-    SDL_PauseAudioDevice(audioDevice, 0);
+    usesIPadAudioBuffer = isIPadIdiom;
+    AjbInit(&iPadAudioBuffer, opusConfig->sampleRate * (Uint32)sizeof(short) * opusConfig->channelCount);
+    // SDL opens the device paused. On iPad, collect a few packets before playback.
+    if (!usesIPadAudioBuffer) {
+        SDL_PauseAudioDevice(audioDevice, 0);
+    }
+    else {
+        // SDL stops consuming audio during an audio session interruption (call, Siri, ...),
+        // but packets keep being queued, up to the 220 ms cap. Unlike the stock path there is
+        // no backpressure to discard that backlog, so check for it when audio can play again.
+        atomic_store(&iPadAudioCheckBacklog, false);
+        iPadAudioInterruptionObserver =
+            [[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification
+                                                              object:nil
+                                                               queue:nil
+                                                          usingBlock:^(NSNotification* note) {
+            NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+            if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
+                atomic_store(&iPadAudioCheckBacklog, true);
+            }
+        }];
+        // The interruption-ended notification is not always delivered
+        iPadAudioActiveObserver =
+            [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                              object:nil
+                                                               queue:nil
+                                                          usingBlock:^(NSNotification* note) {
+            atomic_store(&iPadAudioCheckBacklog, true);
+        }];
+    }
     
     // Disable lowering volume of other audio streams (SDL sets AVAudioSessionCategoryOptionDuckOthers by default)
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
@@ -449,6 +485,15 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
 
 void ArCleanup(void)
 {
+    if (iPadAudioInterruptionObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:iPadAudioInterruptionObserver];
+        iPadAudioInterruptionObserver = nil;
+    }
+    if (iPadAudioActiveObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:iPadAudioActiveObserver];
+        iPadAudioActiveObserver = nil;
+    }
+    
     if (opusDecoder != NULL) {
         opus_multistream_decoder_destroy(opusDecoder);
         opusDecoder = NULL;
@@ -467,19 +512,55 @@ void ArCleanup(void)
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+static void QueueIPadAudio(int samples, Uint32 now)
+{
+    Uint32 bytes = (Uint32)samples * (Uint32)sizeof(short) * audioConfig.channelCount;
+    Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
+    Uint32 gapMs;
+
+    if (atomic_exchange(&iPadAudioCheckBacklog, false) && AjbIsBacklogStale(&iPadAudioBuffer, queued)) {
+        Log(LOG_I, @"iPad audio: dropping %u ms of audio queued while output was stopped",
+            (unsigned)((Uint64)queued * 1000 / iPadAudioBuffer.bytesPerSecond));
+        SDL_PauseAudioDevice(audioDevice, 1);
+        SDL_ClearQueuedAudio(audioDevice);
+        AjbRestartPriming(&iPadAudioBuffer);
+        queued = 0;
+    }
+
+    if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
+        SDL_PauseAudioDevice(audioDevice, 1);
+        Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadAudioBuffer.primeMs);
+    }
+
+    if (!AjbShouldQueue(&iPadAudioBuffer, queued, bytes)) {
+        return;
+    }
+    if (SDL_QueueAudio(audioDevice, audioBuffer, bytes) < 0) {
+        Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
+        return;
+    }
+    if (AjbShouldResume(&iPadAudioBuffer, queued + bytes)) {
+        SDL_PauseAudioDevice(audioDevice, 0);
+    }
+}
+
 void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
 {
     int decodeLen;
     
     // Don't queue if there's already more than 30 ms of audio data waiting
     // in Moonlight's audio queue.
-    if (LiGetPendingAudioDuration() > 30) {
+    if (!usesIPadAudioBuffer && LiGetPendingAudioDuration() > 30) {
         return;
     }
     
     decodeLen = opus_multistream_decode(opusDecoder, (unsigned char *)sampleData, sampleLength,
                                         (short*)audioBuffer, audioConfig.samplesPerFrame, 0);
     if (decodeLen > 0) {
+        if (usesIPadAudioBuffer) {
+            QueueIPadAudio(decodeLen, (Uint32)LiGetMillis());
+            return;
+        }
         // Provide backpressure on the queue to ensure too many frames don't build up
         // in SDL's audio queue.
         while (SDL_GetQueuedAudioSize(audioDevice) / audioFrameSize > 10) {
@@ -643,6 +724,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     if (videoStatsLock == nil) {
         videoStatsLock = [[NSLock alloc] init];
     }
+    
+    // UIKit is main-thread only; ArInit() runs on the connection thread
+    isIPadIdiom = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
     
     NSString *rawAddress = [Utils addressPortStringToAddress:config.host];
     strncpy(_hostString,
