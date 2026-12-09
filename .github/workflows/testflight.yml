@@ -1,0 +1,135 @@
+# Fork-only workflow (alantian/moonlight-ios): signed "Moonlight Vibe" builds (bundle ID
+# io.github.alantian.moonlight) for iPhone/iPad and Apple TV, uploaded to TestFlight (internal
+# testers only). Runs for vibe tags (v<upstream>-vibe.<n>) and by hand; never for pushes or PRs.
+# The unsigned AltStore IPAs (ipa.yml) are unaffected: signing, bundle ID and display name are
+# overridden at build time by fastlane/Fastfile, not in the project. Same runner / Xcode / Release
+# archive as ipa.yml — keep the two in sync.
+#
+# Secrets (Settings -> Secrets and variables -> Actions; names are fixed):
+#   MATCH_GIT_PRIVATE_KEY  SSH private key of a read-only deploy key on the match repo (Matchfile)
+#   MATCH_PASSWORD         passphrase of the match repo's encryption
+#   APPLE_TEAM_ID          Apple team (must equal fastlane/Appfile)
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key; ASC_KEY_P8 = the raw text of
+#                          AuthKey_<id>.p8 (BEGIN/END lines included, not base64). Not needed with upload=false.
+# Build number (CFBundleVersion) = <run_number>.<run_attempt> of this workflow; version = the
+# project's MARKETING_VERSION (checked against the tag on tag builds).
+name: TestFlight
+
+on:
+  push:
+    tags: ['v*-vibe.*']
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build
+        type: choice
+        options: [both, ios, tvos]
+        default: both
+      upload:
+        description: Upload to TestFlight (off = build and sign only; ASC_* secrets not needed)
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false # never cancel a run that may be uploading
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE_GEMFILE: ${{ github.workspace }}/fastlane/Gemfile
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_HIDE_CHANGELOG: '1'
+  FASTLANE_OPT_OUT_USAGE: 'YES'
+  FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '180'
+  FASTLANE_XCODEBUILD_SETTINGS_RETRIES: '4'
+
+jobs:
+  testflight:
+    name: TestFlight (${{ matrix.platform }})
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platforms == 'ios' && '["ios"]' || inputs.platforms == 'tvos' && '["tvos"]' || '["ios","tvos"]') }}
+    env:
+      # tag builds always upload (inputs are null there; null == false would be true)
+      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload && 'false' || 'true' }}
+    steps:
+      - name: Check secrets
+        env:
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          need="MATCH_GIT_PRIVATE_KEY MATCH_PASSWORD APPLE_TEAM_ID"
+          [ "$UPLOAD" = true ] && need="$need ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8"
+          missing=""
+          for n in $need; do [ -n "$(printenv "$n")" ] || missing="$missing $n"; done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see the header of .github/workflows/testflight.yml)"
+            exit 1
+          fi
+          echo "All required secrets are set (upload=$UPLOAD)."
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Ruby + fastlane (Gemfile.lock)
+        # third-party action pinned by commit: ruby/setup-ruby v1.349.0
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: fastlane
+          bundler-cache: true
+
+      - name: Load the match deploy key into ssh-agent
+        env:
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          # github.com host keys, pinned (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+          cat >> ~/.ssh/known_hosts <<'EOF'
+          github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+          github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+          github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+          EOF
+          sock="$RUNNER_TEMP/ssh-agent.sock"
+          eval "$(ssh-agent -s -a "$sock")" >/dev/null
+          printf '%s\n' "$MATCH_GIT_PRIVATE_KEY" | tr -d '\r' | ssh-add - >/dev/null 2>&1 || true
+          ssh-add -l >/dev/null || { echo "::error::MATCH_GIT_PRIVATE_KEY could not be loaded into ssh-agent"; exit 1; }
+          echo "SSH_AUTH_SOCK=$sock" >> "$GITHUB_ENV"
+          echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+
+      - name: Build, sign and upload (fastlane beta)
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VIBE_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          PLATFORM: ${{ matrix.platform }}
+          GIT_SSH_COMMAND: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes
+        run: bundle exec fastlane ios beta "platforms:$PLATFORM" "upload:$UPLOAD"
+
+      - name: Upload signed IPA (run artifact, not a release)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: MoonlightVibe-${{ matrix.platform }}-${{ github.run_number }}.${{ github.run_attempt }}
+          path: |
+            build/testflight/*.ipa
+            build/testflight/*.dSYM.zip
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop ssh-agent
+        if: ${{ always() }}
+        run: '[ -z "${SSH_AGENT_PID:-}" ] || ssh-agent -k >/dev/null || true'

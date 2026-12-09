@@ -1,0 +1,165 @@
+# Fork-only (alantian/moonlight-ios): signed "Moonlight Vibe" builds for TestFlight.
+#
+#   BUNDLE_GEMFILE=fastlane/Gemfile bundle exec fastlane beta [platforms:ios,tvos] [upload:false] [build_number:N]
+#
+# Run by .github/workflows/testflight.yml. Signing is applied at build time only (xcodebuild build
+# settings + a temporary Info.plist display-name patch that is restored afterwards): the project
+# file keeps upstream's team / bundle ID and automatic signing, so the unsigned AltStore IPAs
+# (.github/workflows/ipa.yml) and the diff against upstream are unchanged.
+#
+# Environment:
+#   MATCH_PASSWORD     decrypts the match repo (Matchfile); the repo itself is reached over SSH
+#                      through ssh-agent (the deploy key is never passed to fastlane)
+#   APPLE_TEAM_ID      must equal the Appfile team
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (only for the upload);
+#                      ASC_KEY_P8 = the raw contents of the AuthKey_<id>.p8 file, BEGIN/END lines included
+#   VIBE_BUILD_NUMBER  CFBundleVersion of this upload (CI: "<run_number>.<run_attempt>"); or build_number:
+require "xcodeproj"
+
+default_platform(:ios)
+
+ROOT = File.expand_path("..", __dir__)
+PROJECT = File.join(ROOT, "Moonlight.xcodeproj")
+BUNDLE_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+APPFILE_TEAM = CredentialsManager::AppfileConfig.try_fetch_value(:team_id)
+DISPLAY_NAME = "Moonlight Vibe"
+SIGN_IDENTITY = "Apple Distribution"
+
+TARGETS = {
+  "ios" => { scheme: "Moonlight", sdk: "iphoneos", destination: "generic/platform=iOS",
+             plist: "Limelight/Limelight-Info.plist", ipa: "MoonlightVibe-iOS", upload_platform: "ios" },
+  "tvos" => { scheme: "Moonlight TV", sdk: "appletvos", destination: "generic/platform=tvOS",
+              plist: "Moonlight TV/Info.plist", ipa: "MoonlightVibe-tvOS", upload_platform: "appletvos" }
+}.freeze
+
+def need_env(*names)
+  missing = names.select { |n| ENV[n].to_s.strip.empty? }
+  UI.user_error!("Missing required environment (GitHub secrets): #{missing.join(', ')}") unless missing.empty?
+end
+
+# MARKETING_VERSION of the app targets' Release configuration (upstream's version, e.g. 9.0.2).
+def marketing_version
+  project = Xcodeproj::Project.open(PROJECT)
+  versions = TARGETS.values.map do |t|
+    target = project.targets.find { |x| x.name == t[:scheme] } || UI.user_error!("no target #{t[:scheme]}")
+    target.build_configurations.find { |c| c.name == "Release" }.build_settings["MARKETING_VERSION"]
+  end.uniq
+  UI.user_error!("app targets disagree on MARKETING_VERSION: #{versions.inspect}") unless versions.size == 1 && versions[0]
+  versions[0]
+end
+
+# Sets CFBundleDisplayName in the checked-out Info.plist for the duration of the block, then restores
+# the file byte for byte (iOS has ${PRODUCT_NAME}, tvOS a literal "Moonlight"; PRODUCT_NAME itself
+# must not change: it names the .app, the executable and the module).
+def with_display_name(plist_rel, name)
+  path = File.join(ROOT, plist_rel)
+  original = File.binread(path)
+  pattern = %r{(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)}
+  UI.user_error!("#{plist_rel}: expected exactly one CFBundleDisplayName") unless original.scan(pattern).size == 1
+  File.binwrite(path, original.sub(pattern) { "#{Regexp.last_match(1)}#{name}#{Regexp.last_match(2)}" })
+  yield
+ensure
+  File.binwrite(path, original) if original
+end
+
+platform :ios do
+  desc "Build signed iOS + tvOS App Store IPAs (match, readonly) and upload them to TestFlight"
+  desc "Options: platforms:ios,tvos (default both)  upload:false (build + sign only)  build_number:<n[.n[.n]]>"
+  lane :beta do |options|
+    # The deploy key is loaded into ssh-agent by the workflow; match would also read this variable
+    # (its git_private_key option) and put the key on a command line, so make sure it can't.
+    ENV.delete("MATCH_GIT_PRIVATE_KEY")
+
+    platforms = options.fetch(:platforms, "ios,tvos").to_s.split(",").map(&:strip).reject(&:empty?)
+    bad = platforms - TARGETS.keys
+    UI.user_error!("unknown platforms #{bad.inspect} (use ios, tvos)") unless bad.empty? && !platforms.empty?
+    upload = options[:upload].to_s != "false"
+
+    need_env("MATCH_PASSWORD", "APPLE_TEAM_ID")
+    team = ENV["APPLE_TEAM_ID"].strip
+    UI.user_error!("APPLE_TEAM_ID does not match the team in fastlane/Appfile") unless team == APPFILE_TEAM
+
+    build_number = (options[:build_number] || ENV["VIBE_BUILD_NUMBER"]).to_s.strip
+    unless build_number =~ /\A\d+(\.\d+){0,2}\z/
+      UI.user_error!("build number #{build_number.inspect} missing or invalid (VIBE_BUILD_NUMBER or build_number:, e.g. 42 or 42.1)")
+    end
+    version = marketing_version
+    if ENV["GITHUB_REF_TYPE"] == "tag"
+      tag = ENV["GITHUB_REF_NAME"].to_s
+      m = tag.match(/\Av(.+)-vibe\.(\d+)\z/)
+      UI.user_error!("tag #{tag} is not v<upstream>-vibe.<n>") unless m
+      UI.user_error!("tag #{tag} does not match MARKETING_VERSION #{version}") unless m[1] == version
+    end
+    UI.important("Moonlight Vibe #{version} (#{build_number}) for #{platforms.join(' + ')}, #{BUNDLE_ID}, team #{team}, upload=#{upload}")
+
+    if upload
+      need_env("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8")
+      unless ENV["ASC_KEY_P8"].include?("-----BEGIN PRIVATE KEY-----")
+        UI.user_error!("ASC_KEY_P8 must hold the raw contents of the .p8 file, including the -----BEGIN PRIVATE KEY----- line (not base64)")
+      end
+      app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"].strip, issuer_id: ENV["ASC_ISSUER_ID"].strip,
+                                key_content: ENV["ASC_KEY_P8"], is_key_content_base64: false,
+                                in_house: false, duration: 1200)
+    end
+
+    setup_ci # temporary keychain + match readonly on CI (no-op on a developer machine)
+
+    out_dir = File.join(ROOT, "build", "testflight")
+    platforms.each do |platform|
+      t = TARGETS[platform]
+      match(type: "appstore", readonly: true, platform: platform, app_identifier: [BUNDLE_ID], team_id: team)
+      profile = ENV[Match::Utils.environment_variable_name_profile_name(app_identifier: BUNDLE_ID, type: "appstore", platform: platform)]
+      UI.user_error!("match did not provide an App Store profile for #{BUNDLE_ID} (#{platform})") if profile.to_s.empty?
+
+      ipa = with_display_name(t[:plist], DISPLAY_NAME) do
+        build_app(
+          project: PROJECT, scheme: t[:scheme], configuration: "Release",
+          sdk: t[:sdk], destination: t[:destination],
+          output_directory: out_dir, output_name: "#{t[:ipa]}.ipa",
+          clean: true, include_bitcode: false, include_symbols: true,
+          skip_profile_detection: true,
+          export_method: "app-store",
+          export_team_id: team,
+          export_options: {
+            signingStyle: "manual",
+            teamID: team,
+            signingCertificate: SIGN_IDENTITY,
+            provisioningProfiles: { BUNDLE_ID => profile },
+            manageAppVersionAndBuildNumber: false,
+            uploadSymbols: true
+          },
+          # Build-time overrides (same Release archive as ipa.yml, but signed). The profile is applied
+          # only to targets whose wrapper is .app: static-library dependencies (moonlight-common) have no
+          # WRAPPER_EXTENSION, so for them $(VIBE_PROFILE_) is empty and xcodebuild doesn't fail with
+          # "does not support provisioning profiles".
+          xcargs: {
+            "PRODUCT_BUNDLE_IDENTIFIER" => BUNDLE_ID,
+            "DEVELOPMENT_TEAM" => team,
+            "CODE_SIGN_STYLE" => "Manual",
+            "CODE_SIGN_IDENTITY" => SIGN_IDENTITY,
+            "CODE_SIGN_IDENTITY[sdk=iphoneos*]" => SIGN_IDENTITY,
+            "CODE_SIGN_IDENTITY[sdk=appletvos*]" => SIGN_IDENTITY,
+            "PROVISIONING_PROFILE_SPECIFIER" => "$(VIBE_PROFILE_$(WRAPPER_EXTENSION))",
+            "VIBE_PROFILE_app" => profile,
+            "CURRENT_PROJECT_VERSION" => build_number
+          }
+        )
+      end
+
+      expected = { "CFBundleIdentifier" => BUNDLE_ID, "CFBundleDisplayName" => DISPLAY_NAME,
+                   "CFBundleShortVersionString" => version, "CFBundleVersion" => build_number }
+      expected.each do |key, want|
+        got = get_ipa_info_plist_value(ipa: ipa, key: key).to_s
+        UI.user_error!("#{File.basename(ipa)}: #{key} is #{got.inspect}, expected #{want.inspect}") unless got == want
+      end
+      UI.success("#{File.basename(ipa)}: signed for #{BUNDLE_ID} with '#{profile}'")
+
+      next unless upload
+      # Internal testers only: no external distribution, no beta review submission. Processing is not
+      # awaited (the run would sit for up to an hour); App Store Connect emails when the build is ready.
+      upload_to_testflight(ipa: ipa, app_platform: t[:upload_platform], app_identifier: BUNDLE_ID,
+                           skip_waiting_for_build_processing: true, distribute_external: false,
+                           skip_submission: true)
+    end
+  end
+end
