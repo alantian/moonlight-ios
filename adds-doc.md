@@ -32,7 +32,9 @@ needs.
 [README](README.md#install)), this fork is published on Apple's TestFlight as **Moonlight Vibe**. It is the same
 code as the release IPAs, signed by Apple, so there is no sideloading tool and no 7-day refresh.
 
-1. Ask the fork's owner to add you as a tester; the invite goes to the email address of your Apple ID.
+1. Ask the fork's owner to add you as a tester. Builds go to TestFlight *internal* testing only (no public link,
+   no Apple beta review), so you are added as a user of the Apple developer team in App Store Connect (at most
+   100 people) and then to the testers; the invite goes to the email address of your Apple ID.
 2. Install Apple's **TestFlight** app from the App Store (iPhone/iPad), and on the Apple TV from its App Store,
    signed in with the same Apple ID.
 3. Open the invite email on the iPhone or iPad and tap **View in TestFlight** (or redeem the code in TestFlight),
