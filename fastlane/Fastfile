@@ -67,7 +67,7 @@ platform :ios do
   desc "Options: platforms:ios,tvos (default both)  upload:false (build + sign only)  build_number:<n[.n[.n]]>"
   lane :beta do |options|
     # The deploy key is loaded into ssh-agent by the workflow; match would also read this variable
-    # (its git_private_key option) and put the key on a command line, so make sure it can't.
+    # (its git_private_key option) and start a second ssh-agent with it, so keep it out of fastlane.
     ENV.delete("MATCH_GIT_PRIVATE_KEY")
 
     platforms = options.fetch(:platforms, "ios,tvos").to_s.split(",").map(&:strip).reject(&:empty?)
@@ -104,12 +104,20 @@ platform :ios do
 
     setup_ci # temporary keychain + match readonly on CI (no-op on a developer machine)
 
-    out_dir = File.join(ROOT, "build", "testflight")
-    platforms.each do |platform|
-      t = TARGETS[platform]
+    # All signing material first, then drop the secrets from the environment: xcodebuild and the
+    # project's build scripts inherit ENV and need none of them (the API key is in the lane context).
+    profiles = platforms.to_h do |platform|
       match(type: "appstore", readonly: true, platform: platform, app_identifier: [BUNDLE_ID], team_id: team)
       profile = ENV[Match::Utils.environment_variable_name_profile_name(app_identifier: BUNDLE_ID, type: "appstore", platform: platform)]
       UI.user_error!("match did not provide an App Store profile for #{BUNDLE_ID} (#{platform})") if profile.to_s.empty?
+      [platform, profile]
+    end
+    %w[MATCH_PASSWORD ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID SSH_AUTH_SOCK SSH_AGENT_PID].each { |n| ENV.delete(n) }
+
+    out_dir = File.join(ROOT, "build", "testflight")
+    platforms.each do |platform|
+      t = TARGETS[platform]
+      profile = profiles[platform]
 
       ipa = with_display_name(t[:plist], DISPLAY_NAME) do
         build_app(

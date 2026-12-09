@@ -81,6 +81,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+          persist-credentials: false # nothing later needs the token; keep it out of .git/config
 
       - name: Set up Ruby + fastlane (Gemfile.lock)
         # third-party action pinned by commit: ruby/setup-ruby v1.349.0
