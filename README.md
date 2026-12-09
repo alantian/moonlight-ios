@@ -13,6 +13,10 @@ upstream behaviour; a few optional launch parameters are always sent and ignored
 [CI](https://github.com/alantian/moonlight-ios/actions/workflows/ipa.yml?query=branch%3Avibe) (development builds
 under *Artifacts*; GitHub login required).
 
+**TestFlight (invite only):** the same app is also built signed as **Moonlight Vibe** for iPhone, iPad and Apple TV
+and published to TestFlight for the owner's invited testers — no sideloading, no 7-day refresh
+([how to install](adds-doc.md#install-from-testflight)). Without an invite, use the IPAs below.
+
 ## Install
 
 The IPAs are **unsigned** (this fork has no paid Apple developer account). A sideloading tool signs them with
@@ -44,6 +48,10 @@ Settings and paired PCs are kept across refreshes and updates.
 ## What this fork adds over upstream
 
 - Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
+- Signed **Moonlight Vibe** builds (bundle ID `io.github.alantian.moonlight`) for iPhone/iPad and Apple TV, uploaded to
+  TestFlight for invited testers by [testflight.yml](.github/workflows/testflight.yml) on every release tag (fastlane
+  match, read-only; signing is applied at build time, so the project file and the unsigned IPAs stay as upstream).
+  ([how to use](adds-doc.md#install-from-testflight))
 - **PyroWave** (Vibeshine's low-latency intra-only wavelet codec) on Apple TV, iPhone and iPad — Apple TV
   support from [aixile/moonlight-ios](https://github.com/aixile/moonlight-ios) and extended to
   iPhone/iPad here. Opt-in: *Preferred Codec → PyroWave* (Apple TV: *Settings → Apps → Moonlight*; iPhone/iPad:
@@ -157,7 +165,9 @@ Settings and paired PCs are kept across refreshes and updates.
 
 - **Builds:** each `v<upstream>-vibe.<n>` tag (e.g. `v9.0.2-vibe.1`) is published automatically as a
   [GitHub Release](https://github.com/alantian/moonlight-ios/releases) with the CI-built IPAs. Upstream's own CI
-  (simulator builds) still runs unchanged.
+  (simulator builds) still runs unchanged. The same tags also build signed *Moonlight Vibe* IPAs and upload them to
+  TestFlight ([testflight.yml](.github/workflows/testflight.yml), `fastlane/`; signing setup:
+  [docs/building.md in the workspace](https://github.com/alantian/moonlight-workspace/blob/master/docs/building.md#ios-signed-testflight-builds)).
 - **Branches:** `vibe` = this fork (default). `master` = exact mirror of upstream (only fast-forwarded,
   e.g. via GitHub's "Sync fork"). Upstream is merged into `vibe` (never rebased), so history stays intact.
 - **Provenance:** features from other repos are cherry-picked with `-x` keeping their original authors;
