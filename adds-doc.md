@@ -7,6 +7,7 @@ open, a link to build. Features that work on their own (fixes, automatic fallbac
 Every feature here leaves stock Sunshine and GeForce Experience hosts alone. Each section says which host it
 needs.
 
+- [Install from TestFlight](#install-from-testflight)
 - [Where the settings are](#where-the-settings-are)
 - [PyroWave](#pyrowave)
 - [PyroWave link calibration](#pyrowave-link-calibration)
@@ -25,7 +26,27 @@ needs.
 - [Debug logging and log export](#debug-logging-and-log-export)
 - [120 Hz HDMI output (Apple TV)](#120-hz-hdmi-output-apple-tv)
 
-## Where the settings are
+## Install from TestFlight
+
+**iPhone, iPad and Apple TV. Invite only.** Besides the unsigned IPAs you sideload yourself (see the
+[README](README.md#install)), this fork is published on Apple's TestFlight as **Moonlight Vibe**. It is the same
+code as the release IPAs, signed by Apple, so there is no sideloading tool and no 7-day refresh.
+
+1. Ask the fork's owner to add you as a tester. Builds go to TestFlight *internal* testing only (no public link,
+   no Apple beta review), so you are added as a user of the Apple developer team in App Store Connect (at most
+   100 people) and then to the testers; the invite goes to the email address of your Apple ID.
+2. Install Apple's **TestFlight** app from the App Store (iPhone/iPad), and on the Apple TV from its App Store,
+   signed in with the same Apple ID.
+3. Open the invite email on the iPhone or iPad and tap **View in TestFlight** (or redeem the code in TestFlight),
+   then **Install** *Moonlight Vibe*. On Apple TV open TestFlight: the app is listed there after you accepted the
+   invite.
+4. New builds (one per release) show up in TestFlight; turn on **Automatic Updates** there or tap **Update**.
+   A TestFlight build stops launching 90 days after it was uploaded, so keep updating.
+
+**What to expect:** *Moonlight Vibe* is a separate app from a sideloaded Moonlight and from the official Moonlight:
+they can be installed side by side, and each has its own settings and paired PCs, so pair your PC again in
+*Moonlight Vibe*. Everything else on this page works the same in both.
+
 
 **iPhone and iPad.** Tap **Settings** in the top-left corner of Moonlight's main screen. The settings panel
 slides in from the left. Scroll down: the stock settings come first, then the settings this fork adds, in this

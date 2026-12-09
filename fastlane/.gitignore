@@ -1,0 +1,6 @@
+# fastlane run output (generated)
+report.xml
+README.md
+test_output/
+.bundle/
+vendor/

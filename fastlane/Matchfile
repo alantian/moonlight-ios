@@ -1,0 +1,11 @@
+# Fork-only (alantian/moonlight-ios): code signing material for the TestFlight builds.
+# The certificates and App Store profiles live, encrypted with MATCH_PASSWORD, in a separate
+# private repo maintained by the Apple team member. CI only ever reads it (readonly): it never
+# creates, renews or revokes certificates/profiles. Access over SSH with a read-only deploy key
+# (secret MATCH_GIT_PRIVATE_KEY, loaded into ssh-agent by the workflow, never passed to fastlane).
+git_url("git@github.com:jerryli27/apl_cred.git")
+git_branch("main")
+storage_mode("git")
+type("appstore")
+readonly(true)
+app_identifier(["io.github.alantian.moonlight"])

@@ -1,0 +1,5 @@
+# Fork-only (alantian/moonlight-ios): signed TestFlight builds ("Moonlight Vibe").
+# Not secret: the App ID and the team it belongs to. Upstream's team / bundle ID in the project
+# file stay untouched; the Fastfile overrides them at build time only.
+app_identifier("io.github.alantian.moonlight") # one App ID for iOS/iPadOS and tvOS
+team_id("654S6DYXS8")                          # CI: APPLE_TEAM_ID must match this

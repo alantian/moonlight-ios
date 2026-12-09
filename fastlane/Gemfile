@@ -1,0 +1,5 @@
+# Fork-only (alantian/moonlight-ios): fastlane for the signed TestFlight builds
+# (.github/workflows/testflight.yml). Use with BUNDLE_GEMFILE=fastlane/Gemfile from the repo root.
+source "https://rubygems.org"
+
+gem "fastlane", "2.242.0"
