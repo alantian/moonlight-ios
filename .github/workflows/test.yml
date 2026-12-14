@@ -1,10 +1,13 @@
 # Fork-only workflow (alantian/moonlight-ios, ios-xctest): XCTest unit tests (MoonlightTests /
 # MoonlightTVTests) and XCUITest smoke tests (MoonlightUITests / MoonlightTVUITests) on a
-# simulator created from a pinned device type (falling back to the first available iPhone /
-# Apple TV type if the runner's Xcode lacks it) and the newest installed runtime. Simulator builds
+# simulator created from a pinned device type (falling back to an iPhone / Apple TV type the
+# runtime supports) and the newest installed runtime. Simulator builds
 # are signed ad hoc ("Sign to Run Locally"): no certificate or team. The .xcresult is uploaded when
 # the tests fail. Upstream's ci.yml (simulator builds) is left untouched. The workspace's
 # tools/check-ios-ci.sh requires this workflow. Run locally: the workspace's docs/building.md.
+# Xcode: the `xcode-27` runner image (standard hosted runner, "macOS 27"; not `xcode-27-xlarge`) with
+# Xcode pinned below, not the image default. App Store Connect requires the iOS 27 SDK for uploads from
+# April 2027 (ITMS-90725). Upstream's ci.yml stays on macos-latest / Xcode 26.x (untouched upstream file).
 name: Test
 
 on:
@@ -21,10 +24,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  XCODE_VERSION: '27.2' # keep testflight.yml, ipa.yml and test.yml on the same Xcode
+
 jobs:
   test:
     name: Test (${{ matrix.platform }})
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -32,10 +38,12 @@ jobs:
         include:
           - scheme: Moonlight
             platform: iOS
-            device_type: com.apple.CoreSimulator.SimDeviceType.iPhone-16
+            sim_sdk: iphonesimulator
+            device_type: com.apple.CoreSimulator.SimDeviceType.iPhone-17
             fallback_prefix: com.apple.CoreSimulator.SimDeviceType.iPhone-
           - scheme: Moonlight TV
             platform: tvOS
+            sim_sdk: appletvsimulator
             device_type: com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K
             fallback_prefix: com.apple.CoreSimulator.SimDeviceType.Apple-TV-
 
@@ -45,9 +53,23 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Download ${{ matrix.platform }} platform
-        # The simulator-runtime download is flaky on hosted runners; retry a few times
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|appletvos|simulator' || true
+
+      - name: Download ${{ matrix.platform }} platform
+        # The xcode-27 image preinstalls the simulator runtimes of its Xcodes; download only when the
+        # selected SDK's runtime is missing. The download is flaky on hosted runners; retry a few times.
+        run: |
+          sdkver="$(xcrun --sdk ${{ matrix.sim_sdk }} --show-sdk-version)"
+          if xcrun simctl list runtimes --json | python3 -c '
+          import json, sys
+          sys.exit(0 if any(r.get("isAvailable") and r.get("platform") == sys.argv[1] and r["version"] == sys.argv[2]
+                            for r in json.load(sys.stdin)["runtimes"]) else 1)' "${{ matrix.platform }}" "$sdkver"; then
+            echo "${{ matrix.platform }} $sdkver simulator runtime already installed"; exit 0
+          fi
           for attempt in 1 2 3 4; do
             xcodebuild -downloadPlatform ${{ matrix.platform }} && exit 0
             echo "downloadPlatform failed (attempt $attempt); retrying in $((attempt * 20)) s"
@@ -65,13 +87,16 @@ jobs:
           rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
           print(rs[-1]["identifier"] if rs else "")' "${{ matrix.platform }}")"
           test -n "$runtime" || { xcrun simctl list runtimes; echo "::error::no ${{ matrix.platform }} simulator runtime"; exit 1; }
-          # The pinned device type, or the first available one of the same family if this Xcode lacks it
-          devtype="$(xcrun simctl list devicetypes --json | python3 -c '
+          # The pinned device type if the runtime supports it, else the last one of the same family
+          # that the runtime lists as supported
+          devtype="$(xcrun simctl list runtimes --json | python3 -c '
           import json, sys
-          ids = [t["identifier"] for t in json.load(sys.stdin)["devicetypes"]]
-          pinned, prefix = sys.argv[1], sys.argv[2]
-          print(pinned if pinned in ids else next((i for i in ids if i.startswith(prefix)), ""))' \
-            "${{ matrix.device_type }}" "${{ matrix.fallback_prefix }}")"
+          rt, pinned, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
+          r = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == rt)
+          ids = [t["identifier"] for t in r.get("supportedDeviceTypes", [])]
+          fam = [i for i in ids if i.startswith(prefix)]
+          print(pinned if pinned in ids else (fam[-1] if fam else ""))' \
+            "$runtime" "${{ matrix.device_type }}" "${{ matrix.fallback_prefix }}")"
           test -n "$devtype" || { xcrun simctl list devicetypes; echo "::error::no ${{ matrix.platform }} device type"; exit 1; }
           [ "$devtype" = "${{ matrix.device_type }}" ] || echo "::warning::${{ matrix.device_type }} not available; using $devtype"
           udid="$(xcrun simctl create "CI ${{ matrix.platform }}" "$devtype" "$runtime")"

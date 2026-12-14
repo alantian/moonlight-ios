@@ -4,6 +4,9 @@
 # AltStore / Sideloadly, which re-sign with your own Apple ID. Upstream's ci.yml (simulator
 # builds) is left untouched. Keep the xcodebuild flags in sync with the workspace's
 # tools/build-ios.sh.
+# Xcode: the `xcode-27` runner image (standard hosted runner, "macOS 27"; not `xcode-27-xlarge`) with
+# Xcode pinned below, not the image default. App Store Connect requires the iOS 27 SDK for uploads from
+# April 2027 (ITMS-90725). Upstream's ci.yml stays on macos-latest / Xcode 26.x (untouched upstream file).
 name: IPA
 
 on:
@@ -19,10 +22,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  XCODE_VERSION: '27.2' # keep testflight.yml, ipa.yml and test.yml on the same Xcode
+
 jobs:
   ipa:
     name: IPA (${{ matrix.platform }})
-    runs-on: macos-latest
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +46,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|appletvos|simulator' || true
 
       # No `xcodebuild -downloadPlatform` here (unlike upstream's simulator CI): it fetches simulator
       # runtimes, which device archives don't need (the iphoneos/appletvos SDKs ship with Xcode), and
@@ -60,6 +72,10 @@ jobs:
         run: |
           app="$(find "$RUNNER_TEMP/app.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)"
           test -n "$app"
+          # SDK / Xcode the app was built with (App Store Connect needs the iOS 27 SDK from April 2027)
+          for k in DTSDKName DTPlatformVersion DTXcode DTXcodeBuild MinimumOSVersion; do
+            echo "$k = $(/usr/libexec/PlistBuddy -c "Print :$k" "$app/Info.plist" 2>/dev/null)"
+          done
           mkdir -p "$RUNNER_TEMP/pkg/Payload" dist
           cp -R "$app" "$RUNNER_TEMP/pkg/Payload/"
           (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/dist/${{ matrix.ipa }}" Payload)
