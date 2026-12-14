@@ -24,6 +24,7 @@ BUNDLE_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
 APPFILE_TEAM = CredentialsManager::AppfileConfig.try_fetch_value(:team_id)
 DISPLAY_NAME = "Moonlight Vibe"
 SIGN_IDENTITY = "Apple Distribution"
+MIN_SDK_MAJOR = 27 # iOS/tvOS SDK major App Store Connect requires (ITMS-90725, from April 2027)
 
 TARGETS = {
   "ios" => { scheme: "Moonlight", sdk: "iphoneos", destination: "generic/platform=iOS",
@@ -160,6 +161,13 @@ platform :ios do
       expected.each do |key, want|
         got = get_ipa_info_plist_value(ipa: ipa, key: key).to_s
         UI.user_error!("#{File.basename(ipa)}: #{key} is #{got.inspect}, expected #{want.inspect}") unless got == want
+      end
+      # ITMS-90725: from April 2027 App Store Connect only accepts builds made with the iOS/tvOS 27 SDK
+      # (Xcode 27+); testflight.yml pins the Xcode. Fail here rather than after an upload.
+      built = %w[DTSDKName DTPlatformVersion DTXcode MinimumOSVersion].to_h { |k| [k, get_ipa_info_plist_value(ipa: ipa, key: k).to_s] }
+      UI.message("#{File.basename(ipa)}: #{built.map { |k, v| "#{k}=#{v}" }.join(' ')}")
+      if built["DTPlatformVersion"].to_i < MIN_SDK_MAJOR
+        UI.user_error!("#{File.basename(ipa)}: built with SDK #{built['DTSDKName'].inspect}, need #{MIN_SDK_MAJOR}+ (select Xcode #{MIN_SDK_MAJOR}+)")
       end
       UI.success("#{File.basename(ipa)}: signed for #{BUNDLE_ID} with '#{profile}'")
 
