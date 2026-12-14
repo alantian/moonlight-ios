@@ -1861,7 +1861,7 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(DT_TOOLCHAIN_DIR)/usr/include",
+					"$(TOOLCHAIN_DIR)/usr/include",
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
 					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
@@ -1933,7 +1933,7 @@
 				GCC_PREFIX_HEADER = "Limelight/Limelight-Prefix.pch";
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(DT_TOOLCHAIN_DIR)/usr/include",
+					"$(TOOLCHAIN_DIR)/usr/include",
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/codec/src",
 					"$(PROJECT_DIR)/ThirdParty/moonlight-pyrowave/core",
