@@ -45,9 +45,9 @@ GitHub releases so it installs updates and refreshes the app by itself.
 
 Settings and paired PCs are kept across refreshes and updates.
 
-**Requirements:** iOS / iPadOS 18 or later, Apple TV with tvOS 18 or later — the same minimum as upstream Moonlight
-since it moved to Xcode 27 (moonlight-stream/moonlight-ios@d31febf). Releases up to `v9.0.2-vibe.14` still installed
-on iOS/tvOS 15 and later.
+**Requirements:** iOS / iPadOS 17 or later, Apple TV with tvOS 17 or later — the same minimum as upstream Moonlight,
+which builds with Xcode 27's recommended deployment target since moonlight-stream/moonlight-ios@d31febf. Releases up to
+`v9.0.2-vibe.14` still installed on iOS/tvOS 15 and 16.
 
 ## What this fork adds over upstream
 

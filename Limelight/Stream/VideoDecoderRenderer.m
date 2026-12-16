@@ -190,6 +190,7 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 }
 
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
+
 - (CADisplayLink*)createDisplayLink
 {
     if (@available(iOS 27.0, tvOS 27.0, *)) {

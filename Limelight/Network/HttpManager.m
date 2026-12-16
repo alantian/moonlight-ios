@@ -282,6 +282,8 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
         // Default NSURLSession behaviour for every other request
         completionHandler(request);
     }
+}
+
 - (NSData*) executeRawRequestWithPath:(NSString*)path
                                 query:(NSString*)query
                              useHttps:(BOOL)useHttps

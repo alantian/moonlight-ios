@@ -679,8 +679,10 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
 }
 
 - (void)pencilDidSqueeze {
-    if (UIPencilInteraction.preferredSqueezeAction == UIPencilPreferredActionIgnore) {
-        return;
+    if (@available(iOS 17.5, *)) {
+        if (UIPencilInteraction.preferredSqueezeAction == UIPencilPreferredActionIgnore) {
+            return;
+        }
     }
     
     if (![self isNativePenActive] || (activePenTouch == nil && !penHovering)) {
@@ -694,14 +696,19 @@ static const NSUInteger PEN_MAX_COALESCED_SAMPLES = 4;
                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, LI_ROT_UNKNOWN, LI_TILT_UNKNOWN);
 }
 
-- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveTap:(UIPencilInteractionTap*)tap {
+- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveTap:(UIPencilInteractionTap*)tap API_AVAILABLE(ios(17.5)) {
     [self pencilDidTap];
 }
 
-- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveSqueeze:(UIPencilInteractionSqueeze*)squeeze {
+- (void)pencilInteraction:(UIPencilInteraction*)interaction didReceiveSqueeze:(UIPencilInteractionSqueeze*)squeeze API_AVAILABLE(ios(17.5)) {
     if (squeeze.phase == UIPencilInteractionPhaseEnded) {
         [self pencilDidSqueeze];
     }
+}
+
+- (void)pencilInteractionDidTap:(UIPencilInteraction*)interaction {
+    // Only called before iOS 17.5, which prefers didReceiveTap: when it exists
+    [self pencilDidTap];
 }
 
 - (void)sendStylusHoverEvent:(UIHoverGestureRecognizer*)gesture {

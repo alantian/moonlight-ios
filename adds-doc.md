@@ -344,7 +344,8 @@ These settings are on iPhone and iPad only.
   adds an eraser, a side button and the **Treat Pencil as Pen** switch. Leave the switch on **Yes** (the
   default).
   - A double tap on the Pencil switches between pen and eraser. This needs a Pencil with the double-tap gesture.
-  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro.
+  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro and
+    iPadOS 17.5 or later.
   - Both gestures follow your Apple Pencil preferences in the iPadOS Settings app, so a gesture set to "Off"
     there is ignored.
   - Set **Treat Pencil as Pen** to **No** to make the Pencil behave like a finger.
