@@ -95,7 +95,8 @@ Settings and paired PCs are kept across refreshes and updates.
 
 - **Vibeshine host controls**, each shown only when the host advertises it (stock hosts see no change):
   - *Sleep Host* in the PC's long-press menu (host power actions; needs the host admin to allow this device),
-    with a confirmation and a single request. ([how to use](adds-doc.md#sleep-host))
+    with a confirmation and a single request; *Quit App and Sleep Host* while an app is still running (idea from
+    [craigmdennis/moonlight-tvos](https://github.com/craigmdennis/moonlight-tvos)). ([how to use](adds-doc.md#sleep-host))
   - *Live bitrate changes*: on hosts that support it, the left-edge swipe (iPhone/iPad) or Play/Pause
     (Apple TV) opens a small in-stream menu (bitrate up/down, presets, disconnect, and a resolution
     or frame rate change by reconnecting, from [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)) instead of

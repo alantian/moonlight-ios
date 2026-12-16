@@ -206,10 +206,15 @@ is best on devices with a ProMotion display. Other hosts ignore the request.
 You can put the host PC to sleep from Moonlight. This needs a Vibeshine host with power actions, and the host
 administrator must allow this device to use them in the host's paired device settings.
 
-1. End every game and stream on the host, including Remote Monitor and Remote Input sessions.
+1. End every stream on the host, including Remote Monitor and Remote Input sessions (a running game can be quit
+   in step 2, see below).
 2. Long-press the PC and choose **Sleep Host**. The entry appears only when the host reports that sleep is
    supported and allowed for this device.
 3. Confirm with **Sleep** in the "Put (PC name) to sleep?" dialog.
+
+If an app is still running on the host (for example the game you just streamed, kept open for Resume), the entry is
+called **Quit App and Sleep Host** instead. Confirm with **Quit and Sleep**: Moonlight quits that app first (unsaved
+progress in it is lost) and asks the host to sleep only if quitting worked; otherwise it shows **Quitting App Failed**.
 
 Moonlight shows **Sleep Requested** when the host accepts. If the host is busy or this device is not allowed, it
 shows **Sleep Failed** with the reason. **Sleep Result Unknown** means the answer was lost: check the PC before
