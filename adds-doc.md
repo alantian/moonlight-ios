@@ -331,6 +331,10 @@ host answers. Moonlight tries up to 5 times within about a minute. To give up ea
 iPad) or press **Play/Pause** (Apple TV). After the last failed attempt Moonlight shows **Connection Lost**. If
 the host ended the stream itself, for example because the game quit, Moonlight does not reconnect.
 
+If the connection drops because the game exited on the host (for example you quit it from inside the game),
+Moonlight asks the host whether a game is still running. If none is, the stream ends like a normal game exit,
+without reconnecting and without an error message.
+
 ## Native touch and Apple Pencil
 
 On hosts that accept touch and pen input (for example Sunshine or Vibeshine on Windows), Moonlight can send

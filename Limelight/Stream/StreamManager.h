@@ -28,6 +28,11 @@
 // to be shown once the stream has started. Safe to call from any thread.
 - (NSArray<NSString*>*) getLaunchWarnings;
 
+// Asked after the control stream dropped with -1 (no termination message). YES if the host
+// answers an authenticated /serverinfo (PairStatus 1) with no running game: the game exited
+// on the host. Blocking network I/O (up to two requests, 1 s apart): never on the main thread.
+- (BOOL) hostHasNoRunningGame;
+
 // Host-provided text made safe to show as plain text (nil if overlong)
 + (NSString*) sanitizeClientWarningMessage:(NSString*)raw;
 
