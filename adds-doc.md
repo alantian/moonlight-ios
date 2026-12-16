@@ -244,7 +244,8 @@ is set on the host.
 On a host that supports live bitrate changes (Vibeshine), the gesture that normally disconnects opens a menu
 instead:
 
-- **iPhone and iPad:** swipe in from the left edge of the screen.
+- **iPhone and iPad:** swipe in from the left edge of the screen. As with ending a stream, the swipe must be
+  deliberate: drag at least a few centimetres to the right and let go (a tap or short drag at the edge is ignored).
 - **Apple TV:** press **Play/Pause** on the remote.
 
 On every other host these gestures disconnect at once, as in stock Moonlight. On Apple TV, a double press of the
@@ -343,8 +344,7 @@ These settings are on iPhone and iPad only.
   adds an eraser, a side button and the **Treat Pencil as Pen** switch. Leave the switch on **Yes** (the
   default).
   - A double tap on the Pencil switches between pen and eraser. This needs a Pencil with the double-tap gesture.
-  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro and
-    iPadOS 17.5 or later.
+  - A squeeze acts as the pen's side button for one stroke: squeeze, then draw. This needs an Apple Pencil Pro.
   - Both gestures follow your Apple Pencil preferences in the iPadOS Settings app, so a gesture set to "Off"
     there is ignored.
   - Set **Treat Pencil as Pen** to **No** to make the Pencil behave like a finger.
