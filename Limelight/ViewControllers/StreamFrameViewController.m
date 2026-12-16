@@ -1191,12 +1191,21 @@ static BOOL isTransportFailure(int errorCode)
     }
 }
 
-- (void)connectionTerminated:(int)errorCode {
-    Log(LOG_I, @"Connection terminated: %d", errorCode);
+- (void)connectionTerminated:(int)reportedErrorCode {
+    Log(LOG_I, @"Connection terminated: %d", reportedErrorCode);
     
     // The stream this callback belongs to: a reconnect or quality change may replace
     // _streamMan while the port test below runs
     StreamManager* streamMan = _streamMan;
+    
+    // A -1 (control stream dropped without a termination message) can also be a game that
+    // exited on the host (see StreamManager hostHasNoRunningGame). If the host runs no game
+    // any more, end the stream like a normal game exit: no reconnect, no error. Asked before
+    // the reconnect decision; this callback isn't on the main thread.
+    int errorCode = reportedErrorCode;
+    if (errorCode == -1 && !_closing && [streamMan hostHasNoRunningGame]) {
+        errorCode = ML_ERROR_GRACEFUL_TERMINATION;
+    }
     
     // Only a stream that was really up (video shown) reconnects, so a host that
     // can't start the stream doesn't loop
