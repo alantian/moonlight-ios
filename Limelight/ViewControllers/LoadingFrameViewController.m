@@ -18,8 +18,26 @@
     self.loadingSpinner.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2);
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    // keep the loading spinner centered if our size changes
+    self.loadingSpinner.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2);
+}
+
 - (UIViewController*) activeViewController {
-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
+    UIWindow *window = self.view.window;
+    if (window == nil) {
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                UIWindowScene *windowScene = (UIWindowScene*)scene;
+                window = windowScene.keyWindow ?: windowScene.windows.firstObject;
+                if (window != nil) {
+                    break;
+                }
+            }
+        }
+    }
+    UIViewController *topController = window.rootViewController;
     
     while (topController.presentedViewController) {
         topController = topController.presentedViewController;

@@ -47,19 +47,15 @@ static UIImage* noImage;
     [_appImage setImage:noImage];
     [self addSubview:_appImage];
     
-    // Use UIContextMenuInteraction on iOS 13.0+ and a standard UILongPressGestureRecognizer
-    // for tvOS devices and iOS prior to 13.0.
+    // Use UIContextMenuInteraction on iOS and a standard UILongPressGestureRecognizer
+    // on tvOS.
 #if !TARGET_OS_TV
-    if (@available(iOS 13.0, *)) {
-        UIContextMenuInteraction* rightClickInteraction = [[UIContextMenuInteraction alloc] initWithDelegate:self];
-        [self addInteraction:rightClickInteraction];
-    }
-    else
+    UIContextMenuInteraction* rightClickInteraction = [[UIContextMenuInteraction alloc] initWithDelegate:self];
+    [self addInteraction:rightClickInteraction];
+#else
+    UILongPressGestureRecognizer* longPressRecognizer = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(appLongClicked:)];
+    [self addGestureRecognizer:longPressRecognizer];
 #endif
-    {
-        UILongPressGestureRecognizer* longPressRecognizer = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(appLongClicked:)];
-        [self addGestureRecognizer:longPressRecognizer];
-    }
     
     [self addTarget:self action:@selector(appClicked:) forControlEvents:UIControlEventPrimaryActionTriggered];
     
@@ -73,11 +69,18 @@ static UIImage* noImage;
     // but we want it unrasterized for tvOS where it must be scaled.
     self.layer.shouldRasterize = YES;
     self.layer.rasterizationScale = [UIScreen mainScreen].scale;
-    
-    if (@available(iOS 13.4.1, *)) {
-        // Allow the button style to change when moused over
-        self.pointerInteractionEnabled = YES;
-    }
+    self.layer.cornerRadius = 12.0;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.clipsToBounds = YES;
+    self.layer.borderWidth = 1.0;
+    self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    self.focusEffect = [UIFocusHaloEffect effectWithRoundedRect:self.bounds
+                                                  cornerRadius:self.layer.cornerRadius
+                                                         curve:kCACornerCurveContinuous];
+    [self registerForTraitChanges:@[[UITraitDisplayScale class]] withAction:@selector(updateRasterizationScale)];
+
+    // Allow the button style to change when moused over
+    self.pointerInteractionEnabled = YES;
 #endif
     
     [self updateAppImage];
@@ -91,6 +94,25 @@ static UIImage* noImage;
         [self updateLoop];
     }
 }
+
+#if !TARGET_OS_TV
+- (void)updateRasterizationScale {
+    CGFloat scale = (self.window.windowScene.screen ?: self.window.screen).scale;
+    if (scale <= 0) {
+        scale = self.traitCollection.displayScale;
+    }
+    if (scale > 0) {
+        self.layer.rasterizationScale = scale;
+    }
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window != nil) {
+        [self updateRasterizationScale];
+    }
+}
+#endif
 
 - (void) appClicked:(UIView *)view {
     [_callback appClicked:_app view:view];
@@ -237,10 +259,12 @@ static UIImage* noImage;
         [self updateAppImage];
     }
     
+#if !TARGET_OS_TV
     // Show no shadow for hidden apps. Because we adjust the opacity of the
     // cells for hidden apps, it makes them look bad when the shadow draws
     // through the app tile.
-    self.superview.layer.shadowOpacity = _app.hidden ? 0.0f : 0.5f;
+    self.superview.layer.shadowOpacity = _app.hidden ? 0.0f : 0.45f;
+#endif
     
     // Update opacity if neccessary
     [self setAlpha:_app.hidden ? 0.4 : 1.0];

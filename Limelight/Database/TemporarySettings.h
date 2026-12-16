@@ -40,6 +40,12 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
     VirtualDisplayModeNever = 2,  // virtualDisplay=0
 };
 
+typedef NS_ENUM(int32_t, ResolutionMode) {
+    RESOLUTION_MODE_FIXED = 0,
+    RESOLUTION_MODE_SAFE_AREA = 1,
+    RESOLUTION_MODE_FULL = 2,
+};
+
 @interface TemporarySettings : NSObject
 
 @property (nonatomic, retain) Settings * parent;
@@ -48,9 +54,9 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic, retain) NSNumber * framerate;
 @property (nonatomic, retain) NSNumber * height;
 @property (nonatomic, retain) NSNumber * width;
+@property (nonatomic) ResolutionMode resolutionMode;
 @property (nonatomic, retain) NSNumber * audioConfig;
 @property (nonatomic, retain) NSNumber * onscreenControls;
-@property (nonatomic, retain) NSString * uniqueId;
 @property (nonatomic) enum {
     CODEC_PREF_AUTO,
     CODEC_PREF_H264,
@@ -68,7 +74,6 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
 @property (nonatomic) BOOL playAudioOnPC;
 @property (nonatomic) BOOL optimizeGames;
 @property (nonatomic) BOOL enableHdr;
-@property (nonatomic) BOOL btMouseSupport;
 @property (nonatomic) BOOL absoluteTouchMode;
 @property (nonatomic) BOOL statsOverlay;
 @property (nonatomic) VirtualDisplayMode virtualDisplayMode;
@@ -131,6 +136,11 @@ typedef NS_ENUM(NSInteger, VirtualDisplayMode) {
                                defaults:(NSUserDefaults*)defaults;
 #endif
 @property (nonatomic) BOOL pencilAsPen;
+@property (nonatomic) enum {
+    VIDEO_SCALING_FIT,
+    VIDEO_SCALING_FILL,
+    VIDEO_SCALING_STRETCH,
+} videoScalingMode;
 
 - (id) initFromSettings:(Settings*)settings;
 

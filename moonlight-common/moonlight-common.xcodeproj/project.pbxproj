@@ -39,11 +39,14 @@
 		98AB2E551CAD427A0089BB98 /* peer.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E131CAD422B0089BB98 /* peer.c */; };
 		98AB2E561CAD427A0089BB98 /* protocol.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E151CAD422B0089BB98 /* protocol.c */; };
 		98AB2E571CAD427A0089BB98 /* unix.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E171CAD422B0089BB98 /* unix.c */; };
-		98AB2E581CAD427A0089BB98 /* win32.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E181CAD422B0089BB98 /* win32.c */; };
 		98B8C2B6262BC1220027F659 /* PlatformCrypto.c in Sources */ = {isa = PBXBuildFile; fileRef = 98B8C2B5262BC1220027F659 /* PlatformCrypto.c */; };
 		98B8C2B7262BC1220027F659 /* PlatformCrypto.c in Sources */ = {isa = PBXBuildFile; fileRef = 98B8C2B5262BC1220027F659 /* PlatformCrypto.c */; };
 		98C1FC13218404040023FDDF /* SimpleStun.c in Sources */ = {isa = PBXBuildFile; fileRef = 98C1FC11218404030023FDDF /* SimpleStun.c */; };
 		98C1FC142184124C0023FDDF /* SimpleStun.c in Sources */ = {isa = PBXBuildFile; fileRef = 98C1FC11218404030023FDDF /* SimpleStun.c */; };
+		A10000112F00000100000001 /* Pairing.c in Sources */ = {isa = PBXBuildFile; fileRef = A10000102F00000100000001 /* Pairing.c */; };
+		A10000122F00000100000001 /* Pairing.c in Sources */ = {isa = PBXBuildFile; fileRef = A10000102F00000100000001 /* Pairing.c */; };
+		A10000142F00000100000001 /* VideoFormats.c in Sources */ = {isa = PBXBuildFile; fileRef = A10000132F00000100000001 /* VideoFormats.c */; };
+		A10000152F00000100000001 /* VideoFormats.c in Sources */ = {isa = PBXBuildFile; fileRef = A10000132F00000100000001 /* VideoFormats.c */; };
 		98F145352667D847004018E3 /* RtpAudioQueue.c in Sources */ = {isa = PBXBuildFile; fileRef = 98F145332667D847004018E3 /* RtpAudioQueue.c */; };
 		98F145362667D847004018E3 /* RtpAudioQueue.c in Sources */ = {isa = PBXBuildFile; fileRef = 98F145332667D847004018E3 /* RtpAudioQueue.c */; };
 		98F145372667D847004018E3 /* RtpVideoQueue.c in Sources */ = {isa = PBXBuildFile; fileRef = 98F145342667D847004018E3 /* RtpVideoQueue.c */; };
@@ -74,7 +77,6 @@
 		FB1A680F21324F4900507771 /* peer.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E131CAD422B0089BB98 /* peer.c */; };
 		FB1A681021324F4900507771 /* protocol.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E151CAD422B0089BB98 /* protocol.c */; };
 		FB1A681121324F4900507771 /* unix.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E171CAD422B0089BB98 /* unix.c */; };
-		FB1A681221324F4900507771 /* win32.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E181CAD422B0089BB98 /* win32.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -165,6 +167,9 @@
 		98F145342667D847004018E3 /* RtpVideoQueue.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = RtpVideoQueue.c; sourceTree = "<group>"; };
 		98F145392667D852004018E3 /* RtpVideoQueue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RtpVideoQueue.h; sourceTree = "<group>"; };
 		98F1453A2667D852004018E3 /* RtpAudioQueue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RtpAudioQueue.h; sourceTree = "<group>"; };
+		A10000102F00000100000001 /* Pairing.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Pairing.c; sourceTree = "<group>"; };
+		A10000132F00000100000001 /* VideoFormats.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = VideoFormats.c; sourceTree = "<group>"; };
+		A10000162F00000100000001 /* VideoFormats.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VideoFormats.h; sourceTree = "<group>"; };
 		FB1A67EF21324EE300507771 /* libmoonlight-common-tv.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libmoonlight-common-tv.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FB290E2E19B37A4E004C83CF /* libmoonlight-common.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libmoonlight-common.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -299,6 +304,7 @@
 				98AB2E251CAD423B0089BB98 /* LinkedBlockingQueue.h */,
 				98AB2E261CAD423B0089BB98 /* Misc.c */,
 				AF76A8D724BA865D9C564067 /* VideoFormats.c */,
+				A10000102F00000100000001 /* Pairing.c */,
 				98AB2E311CAD423B0089BB98 /* Platform.c */,
 				98AB2E321CAD423B0089BB98 /* Platform.h */,
 				98B8C2B5262BC1220027F659 /* PlatformCrypto.c */,
@@ -313,6 +319,8 @@
 				98C1FC11218404030023FDDF /* SimpleStun.c */,
 				98AB2E3C1CAD423B0089BB98 /* Video.h */,
 				98AB2E3D1CAD423B0089BB98 /* VideoDepacketizer.c */,
+				A10000132F00000100000001 /* VideoFormats.c */,
+				A10000162F00000100000001 /* VideoFormats.h */,
 				98AB2E3E1CAD423B0089BB98 /* VideoStream.c */,
 			);
 			name = src;
@@ -437,6 +445,7 @@
 				FB1A680021324F4900507771 /* LinkedBlockingQueue.c in Sources */,
 				FB1A680121324F4900507771 /* Misc.c in Sources */,
 				9850E0FDEF4035C8CAACFC8B /* VideoFormats.c in Sources */,
+				A10000112F00000100000001 /* Pairing.c in Sources */,
 				FB1A680221324F4900507771 /* Platform.c in Sources */,
 				FB1A680321324F4900507771 /* PlatformSockets.c in Sources */,
 				FB1A680521324F4900507771 /* RtspConnection.c in Sources */,
@@ -444,6 +453,7 @@
 				FB1A680721324F4900507771 /* SdpGenerator.c in Sources */,
 				98F145382667D847004018E3 /* RtpVideoQueue.c in Sources */,
 				FB1A680821324F4900507771 /* VideoDepacketizer.c in Sources */,
+				A10000142F00000100000001 /* VideoFormats.c in Sources */,
 				FB1A680921324F4900507771 /* VideoStream.c in Sources */,
 				98B8C2B7262BC1220027F659 /* PlatformCrypto.c in Sources */,
 				FB1A680A21324F4900507771 /* callbacks.c in Sources */,
@@ -455,7 +465,6 @@
 				FB1A680F21324F4900507771 /* peer.c in Sources */,
 				FB1A681021324F4900507771 /* protocol.c in Sources */,
 				FB1A681121324F4900507771 /* unix.c in Sources */,
-				FB1A681221324F4900507771 /* win32.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -478,6 +487,7 @@
 				98AB2E461CAD425A0089BB98 /* LinkedBlockingQueue.c in Sources */,
 				98AB2E471CAD425A0089BB98 /* Misc.c in Sources */,
 				179A5EB4673D9D32BBC139A4 /* VideoFormats.c in Sources */,
+				A10000122F00000100000001 /* Pairing.c in Sources */,
 				98AB2E481CAD425A0089BB98 /* Platform.c in Sources */,
 				98AB2E491CAD425A0089BB98 /* PlatformSockets.c in Sources */,
 				98AB2E4B1CAD425A0089BB98 /* RtspConnection.c in Sources */,
@@ -485,6 +495,7 @@
 				98AB2E4D1CAD425A0089BB98 /* SdpGenerator.c in Sources */,
 				98F145372667D847004018E3 /* RtpVideoQueue.c in Sources */,
 				98AB2E4E1CAD425A0089BB98 /* VideoDepacketizer.c in Sources */,
+				A10000152F00000100000001 /* VideoFormats.c in Sources */,
 				98AB2E4F1CAD425A0089BB98 /* VideoStream.c in Sources */,
 				98B8C2B6262BC1220027F659 /* PlatformCrypto.c in Sources */,
 				98AB2E501CAD427A0089BB98 /* callbacks.c in Sources */,
@@ -495,7 +506,6 @@
 				98AB2E551CAD427A0089BB98 /* peer.c in Sources */,
 				98AB2E561CAD427A0089BB98 /* protocol.c in Sources */,
 				98AB2E571CAD427A0089BB98 /* unix.c in Sources */,
-				98AB2E581CAD427A0089BB98 /* win32.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -520,6 +530,7 @@
 					"moonlight-common-c/enet/include",
 					"moonlight-common-c/nanors",
 					"moonlight-common-c/nanors/deps/obl",
+					"../libs/libexpat/include",
 				);
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MTL_ENABLE_DEBUG_INFO = YES;
@@ -529,7 +540,7 @@
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 15.0;
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
 				VALIDATE_PRODUCT = NO;
 			};
 			name = Debug;
@@ -551,6 +562,7 @@
 					"moonlight-common-c/enet/include",
 					"moonlight-common-c/nanors",
 					"moonlight-common-c/nanors/deps/obl",
+					"../libs/libexpat/include",
 				);
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				MTL_ENABLE_DEBUG_INFO = NO;
@@ -560,7 +572,7 @@
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 3;
-				TVOS_DEPLOYMENT_TARGET = 15.0;
+				TVOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_TVOS_DEPLOYMENT_TARGET)";
 				VALIDATE_PRODUCT = NO;
 			};
 			name = Release;
@@ -602,7 +614,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu99;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_ENABLE_OBJC_EXCEPTIONS = YES;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -668,7 +680,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu99;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_ENABLE_OBJC_EXCEPTIONS = YES;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -700,8 +712,9 @@
 					"moonlight-common-c/enet/include",
 					"moonlight-common-c/nanors",
 					"moonlight-common-c/nanors/deps/obl",
+					"../libs/libexpat/include",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -719,8 +732,9 @@
 					"moonlight-common-c/enet/include",
 					"moonlight-common-c/nanors",
 					"moonlight-common-c/nanors/deps/obl",
+					"../libs/libexpat/include",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -767,7 +781,7 @@
 			repositoryURL = "https://github.com/krzyzanowskim/OpenSSL-Package.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 3.1.5004;
+				minimumVersion = 4.1.1000;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

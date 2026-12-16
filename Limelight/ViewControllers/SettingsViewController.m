@@ -11,9 +11,17 @@
 #import "RumbleShaper.h"
 #import "DebugLogExport.h"
 #import "DataManager.h"
+#import "Utils.h"
 
 #import <VideoToolbox/VideoToolbox.h>
 #import <AVFoundation/AVFoundation.h>
+
+enum {
+    RESOLUTION_TABLE_SIZE = 7,
+    RESOLUTION_TABLE_SAFE_AREA_INDEX = 4,
+    RESOLUTION_TABLE_FULL_INDEX = 5,
+    RESOLUTION_TABLE_CUSTOM_INDEX = RESOLUTION_TABLE_SIZE - 1,
+};
 
 @implementation SettingsViewController {
     NSInteger _bitrate;
@@ -40,6 +48,11 @@
     UISegmentedControl* _debugLoggingSelector;
     UIButton* _exportLogsButton;
     UILabel* _debugLogStatusLabel;
+    BOOL _safeAreaPadded;
+    CGSize _resolutionTable[RESOLUTION_TABLE_SIZE];
+    CGSize _lastWindowSize;
+    UIEdgeInsets _lastWindowSafeAreaInsets;
+    CGFloat _lastWindowNativeScale;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -48,9 +61,7 @@ static NSString* bitrateFormat = @"Bitrate: %.1f Mbps";
 // Shown under the codec options. The low-bitrate hint is worded as on our Qt and Android clients.
 static NSString* const pyroWaveLowBitrateHint = @"PyroWave needs at least 200 Mbps; below that the picture loses detail.";
 static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate slider above, which goes up to 3000 Mbps while PyroWave is chosen. PyroWave needs at least 200 Mbps; below that the picture loses detail.";
-const int RESOLUTION_TABLE_SIZE = 7;
-const int RESOLUTION_TABLE_CUSTOM_INDEX = RESOLUTION_TABLE_SIZE - 1;
-CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
+
 
 // The slider's table: the stock one, or the wider PyroWave one while PyroWave is chosen
 -(const int*)currentBitrateTable:(int*)count {
@@ -76,9 +87,64 @@ CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
     [self updateBitrateText];
 }
 
+- (UIWindow *)activeWindow {
+    UIWindow *window = self.view.window ?: ((AppDelegate *)[UIApplication sharedApplication].delegate).window;
+    if (window == nil) {
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                UIWindowScene *windowScene = (UIWindowScene*)scene;
+                window = windowScene.keyWindow ?: windowScene.windows.firstObject;
+                if (window != nil) {
+                    break;
+                }
+            }
+        }
+    }
+    return window;
+}
+
+// The safe area and full screen resolutions depend on the display we're
+// shown on, which can change while we're alive (like when an iPhone Duo is
+// folded or unfolded), so we recompute them whenever our window metrics change.
+- (BOOL)updateDisplayResolutions {
+    UIWindow *window = [self activeWindow];
+    if (window == nil) {
+        return NO;
+    }
+
+    CGSize windowSize = window.bounds.size;
+    UIEdgeInsets safeInsets = window.safeAreaInsets;
+    CGFloat nativeScale = (window.windowScene.screen ?: window.screen).nativeScale;
+    if (CGSizeEqualToSize(windowSize, _lastWindowSize) &&
+        UIEdgeInsetsEqualToEdgeInsets(safeInsets, _lastWindowSafeAreaInsets) &&
+        nativeScale == _lastWindowNativeScale) {
+        return NO;
+    }
+
+    _lastWindowSize = windowSize;
+    _lastWindowSafeAreaInsets = safeInsets;
+    _lastWindowNativeScale = nativeScale;
+
+    _resolutionTable[RESOLUTION_TABLE_SAFE_AREA_INDEX] = [Utils getDisplayResolutionForWindow:window safeArea:YES];
+    _resolutionTable[RESOLUTION_TABLE_FULL_INDEX] = [Utils getDisplayResolutionForWindow:window safeArea:NO];
+    return YES;
+}
+
+- (void)refreshDisplayResolutions {
+    NSInteger selectedResolution = [self.resolutionSelector selectedSegmentIndex];
+    BOOL lastSegmentSelected = selectedResolution + 1 == [self.resolutionSelector numberOfSegments];
+    if ([self updateDisplayResolutions] && !lastSegmentSelected &&
+        (selectedResolution == RESOLUTION_TABLE_SAFE_AREA_INDEX || selectedResolution == RESOLUTION_TABLE_FULL_INDEX)) {
+        [self updateResolutionDisplayViewText];
+    }
+}
+
 // This view is rooted at a ScrollView. To make it scrollable,
 // we'll update content size here.
 -(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self refreshDisplayResolutions];
+
     CGFloat highestViewY = 0;
     
     // Enumerate the scroll view's subviews looking for the
@@ -109,25 +175,30 @@ CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
 - (void)viewSafeAreaInsetsDidChange {
     [super viewSafeAreaInsetsDidChange];
     
-    if (@available(iOS 11.0, *)) {
+    // HACK: The official safe area is much too large for our purposes
+    // so we'll just use the presence of any safe area to indicate we should
+    // pad by 20. The safe area can change many times (like when an iPhone Duo
+    // is folded or unfolded), so only pad once and remove it when not needed.
+    BOOL needsPadding = self.view.safeAreaInsets.left >= 20 || self.view.safeAreaInsets.right >= 20;
+    if (needsPadding != _safeAreaPadded) {
         for (UIView* view in self.view.subviews) {
-            // HACK: The official safe area is much too large for our purposes
-            // so we'll just use the presence of any safe area to indicate we should
-            // pad by 20.
-            if (self.view.safeAreaInsets.left >= 20 || self.view.safeAreaInsets.right >= 20) {
-                view.frame = CGRectMake(view.frame.origin.x + 20, view.frame.origin.y, view.frame.size.width, view.frame.size.height);
-            }
+            view.frame = CGRectOffset(view.frame, needsPadding ? 20 : -20, 0);
         }
+        _safeAreaPadded = needsPadding;
     }
+
+    [self refreshDisplayResolutions];
 }
 
-BOOL isCustomResolution(CGSize res) {
-    if (res.width == 0 && res.height == 0) {
+- (BOOL)isCustomResolution:(CGSize)res {
+    if (res.width <= 0 || res.height <= 0) {
         return NO;
     }
-    
-    for (int i = 0; i < RESOLUTION_TABLE_CUSTOM_INDEX; i++) {
-        if (res.width == resolutionTable[i].width && res.height == resolutionTable[i].height) {
+
+    // Only compare against the fixed resolutions, since a custom resolution
+    // can match the display-dependent ones on some displays but not others
+    for (int i = 0; i < RESOLUTION_TABLE_SAFE_AREA_INDEX; i++) {
+        if (res.width == _resolutionTable[i].width && res.height == _resolutionTable[i].height) {
             return NO;
         }
     }
@@ -135,13 +206,24 @@ BOOL isCustomResolution(CGSize res) {
     return YES;
 }
 
+// Older versions saved the safe area and full screen resolutions as the size of
+// the display they were chosen on, computed from the window size and UI scale.
+- (BOOL)isLegacyDisplayResolution:(CGSize)res safeArea:(BOOL)safeArea {
+    UIWindow *window = [self activeWindow];
+    CGFloat width = window.frame.size.width;
+    if (safeArea) {
+        width -= window.safeAreaInsets.left + window.safeAreaInsets.right;
+    }
+    return window != nil &&
+        (NSInteger)res.width == (NSInteger)(width * window.screen.scale) &&
+        (NSInteger)res.height == (NSInteger)(window.frame.size.height * window.screen.scale);
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
 
     // Always run settings in dark mode because we want the light fonts
-    if (@available(iOS 13.0, tvOS 13.0, *)) {
-        self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    }
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* currentSettings = [dataMan getSettings];
@@ -150,29 +232,30 @@ BOOL isCustomResolution(CGSize res) {
     // slider's range) is known
     _bitrate = [currentSettings.bitrate intValue];
 
-    // Get the size of the screen with and without safe area insets
-    UIWindow *window = UIApplication.sharedApplication.windows.firstObject;
-    CGFloat screenScale = window.screen.scale;
-    CGFloat safeAreaWidth = (window.frame.size.width - window.safeAreaInsets.left - window.safeAreaInsets.right) * screenScale;
-    CGFloat fullScreenWidth = window.frame.size.width * screenScale;
-    CGFloat fullScreenHeight = window.frame.size.height * screenScale;
-    
     self.resolutionDisplayView.layer.cornerRadius = 10;
     self.resolutionDisplayView.clipsToBounds = YES;
     UITapGestureRecognizer *resolutionDisplayViewTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(resolutionDisplayViewTapped:)];
     [self.resolutionDisplayView addGestureRecognizer:resolutionDisplayViewTap];
     
-    resolutionTable[0] = CGSizeMake(640, 360);
-    resolutionTable[1] = CGSizeMake(1280, 720);
-    resolutionTable[2] = CGSizeMake(1920, 1080);
-    resolutionTable[3] = CGSizeMake(3840, 2160);
-    resolutionTable[4] = CGSizeMake(safeAreaWidth, fullScreenHeight);
-    resolutionTable[5] = CGSizeMake(fullScreenWidth, fullScreenHeight);
-    resolutionTable[6] = CGSizeMake([currentSettings.width integerValue], [currentSettings.height integerValue]); // custom initial value
-    
+    _resolutionTable[0] = CGSizeMake(640, 360);
+    _resolutionTable[1] = CGSizeMake(1280, 720);
+    _resolutionTable[2] = CGSizeMake(1920, 1080);
+    _resolutionTable[3] = CGSizeMake(3840, 2160);
+    [self updateDisplayResolutions]; // safe area and full screen
+
+    CGSize savedRes = CGSizeMake([currentSettings.width integerValue], [currentSettings.height integerValue]);
+
+    // Treat display sizes saved by older versions as the display-matching options
+    // they were chosen from, so they're saved as such and follow the display
+    BOOL legacyFull = (currentSettings.resolutionMode == RESOLUTION_MODE_FIXED) && [self isCustomResolution:savedRes] && [self isLegacyDisplayResolution:savedRes safeArea:NO];
+    BOOL legacySafeArea = (currentSettings.resolutionMode == RESOLUTION_MODE_FIXED) && [self isCustomResolution:savedRes] && !legacyFull && [self isLegacyDisplayResolution:savedRes safeArea:YES];
+
     // Don't populate the custom entry unless we have a custom resolution
-    if (!isCustomResolution(resolutionTable[6])) {
-        resolutionTable[6] = CGSizeMake(0, 0);
+    if (currentSettings.resolutionMode == RESOLUTION_MODE_FIXED && [self isCustomResolution:savedRes] && !legacyFull && !legacySafeArea) {
+        _resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX] = savedRes;
+    }
+    else {
+        _resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX] = CGSizeMake(0, 0);
     }
     
     NSInteger framerate;
@@ -190,30 +273,37 @@ BOOL isCustomResolution(CGSize res) {
     }
 
     NSInteger resolution = 1;
-    for (int i = 0; i < RESOLUTION_TABLE_SIZE; i++) {
-        if ((int) resolutionTable[i].height == [currentSettings.height intValue]
-            && (int) resolutionTable[i].width == [currentSettings.width intValue]) {
-            resolution = i;
-            break;
+    if (currentSettings.resolutionMode == RESOLUTION_MODE_SAFE_AREA || legacySafeArea) {
+        resolution = RESOLUTION_TABLE_SAFE_AREA_INDEX;
+    }
+    else if (currentSettings.resolutionMode == RESOLUTION_MODE_FULL || legacyFull) {
+        resolution = RESOLUTION_TABLE_FULL_INDEX;
+    }
+    else if ([self isCustomResolution:_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX]]) {
+        resolution = RESOLUTION_TABLE_CUSTOM_INDEX;
+    }
+    else {
+        for (int i = 0; i < RESOLUTION_TABLE_SAFE_AREA_INDEX; i++) {
+            if ((int) _resolutionTable[i].height == [currentSettings.height intValue]
+                && (int) _resolutionTable[i].width == [currentSettings.width intValue]) {
+                resolution = i;
+                break;
+            }
         }
     }
 
     // Only show the 120 FPS option if we have a > 60-ish Hz display
-    bool enable120Fps = false;
-    if (@available(iOS 10.3, tvOS 10.3, *)) {
-        if ([UIScreen mainScreen].maximumFramesPerSecond > 62) {
-            enable120Fps = true;
-        }
-    }
-    if (!enable120Fps) {
+    UIWindow *window = [self activeWindow];
+    UIScreen *screen = window.windowScene.screen ?: window.screen ?: [UIScreen mainScreen];
+    if (screen.maximumFramesPerSecond <= 62) {
         [self.framerateSelector removeSegmentAtIndex:2 animated:NO];
+        if (framerate >= 2) {
+            framerate = 1;
+        }
     }
 
     // Disable codec selector segments for unsupported codecs
-#if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
-    if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1))
-#endif
-    {
+    if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)) {
         [self.codecSelector removeSegmentAtIndex:2 animated:NO];
     }
     if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
@@ -260,11 +350,11 @@ BOOL isCustomResolution(CGSize res) {
         [self.hdrSelector setSelectedSegmentIndex:currentSettings.enableHdr ? 1 : 0];
     }
     
+    [self.videoScalingSelector setSelectedSegmentIndex:currentSettings.videoScalingMode];
     [self.touchModeSelector setSelectedSegmentIndex:currentSettings.absoluteTouchMode ? 1 : 0];
     [self.touchModeSelector addTarget:self action:@selector(touchModeChanged) forControlEvents:UIControlEventValueChanged];
     [self.statsOverlaySelector setSelectedSegmentIndex:currentSettings.statsOverlay ? 1 : 0];
     [self.pencilAsPenSelector setSelectedSegmentIndex:currentSettings.pencilAsPen ? 1 : 0];
-    [self.btMouseSelector setSelectedSegmentIndex:currentSettings.btMouseSupport ? 1 : 0];
     [self.optimizeSettingsSelector setSelectedSegmentIndex:currentSettings.optimizeGames ? 1 : 0];
     [self.framePacingSelector setSelectedSegmentIndex:currentSettings.useFramePacing ? 1 : 0];
     [self.multiControllerSelector setSelectedSegmentIndex:currentSettings.multiController ? 1 : 0];
@@ -428,9 +518,7 @@ BOOL isCustomResolution(CGSize res) {
     if ([control isKindOfClass:[UISegmentedControl class]]) {
         UIColor* tint = self.statsOverlaySelector.tintColor;
         control.tintColor = tint;
-        if (@available(iOS 13.0, *)) {
-            ((UISegmentedControl*)control).selectedSegmentTintColor = self.statsOverlaySelector.selectedSegmentTintColor;
-        }
+        ((UISegmentedControl*)control).selectedSegmentTintColor = self.statsOverlaySelector.selectedSegmentTintColor;
     }
     else if ([control isKindOfClass:[UITextField class]]) {
         ((UITextField*)control).textColor = [UIColor whiteColor];
@@ -680,29 +768,27 @@ BOOL isCustomResolution(CGSize res) {
 
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = @"Video Width";
-        textField.clearButtonMode = UITextFieldViewModeAlways;
-        textField.borderStyle = UITextBorderStyleRoundedRect;
+        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
         textField.keyboardType = UIKeyboardTypeNumberPad;
         
-        if (resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width == 0) {
+        if (self->_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width == 0) {
             textField.text = @"";
         }
         else {
-            textField.text = [NSString stringWithFormat:@"%d", (int) resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width];
+            textField.text = [NSString stringWithFormat:@"%d", (int) self->_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width];
         }
     }];
 
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = @"Video Height";
-        textField.clearButtonMode = UITextFieldViewModeAlways;
-        textField.borderStyle = UITextBorderStyleRoundedRect;
+        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
         textField.keyboardType = UIKeyboardTypeNumberPad;
         
-        if (resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height == 0) {
+        if (self->_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height == 0) {
             textField.text = @"";
         }
         else {
-            textField.text = [NSString stringWithFormat:@"%d", (int) resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height];
+            textField.text = [NSString stringWithFormat:@"%d", (int) self->_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height];
         }
     }];
 
@@ -721,11 +807,9 @@ BOOL isCustomResolution(CGSize res) {
         
         // H.264 maximum
         int maxResolutionDimension = 4096;
-        if (@available(iOS 11.0, tvOS 11.0, *)) {
-            if (VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
-                // HEVC maximum
-                maxResolutionDimension = 8192;
-            }
+        if (VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
+            // HEVC maximum
+            maxResolutionDimension = 8192;
         }
         
         // Cap to maximum valid dimensions
@@ -736,7 +820,11 @@ BOOL isCustomResolution(CGSize res) {
         width = MAX(width, 256);
         height = MAX(height, 256);
 
-        resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX] = CGSizeMake(width, height);
+        // Video encoders require even dimensions
+        width &= ~1;
+        height &= ~1;
+
+        self->_resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX] = CGSizeMake(width, height);
         [self updateBitrate];
         [self updateResolutionDisplayViewText];
         self->_lastSelectedResolutionIndex = [self.resolutionSelector selectedSegmentIndex];
@@ -858,20 +946,20 @@ BOOL isCustomResolution(CGSize res) {
     // because the 4k resolution can be removed
     BOOL lastSegmentSelected = [self.resolutionSelector selectedSegmentIndex] + 1 == [self.resolutionSelector numberOfSegments];
     if (lastSegmentSelected) {
-        return resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height;
+        return _resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].height;
     }
 
-    return resolutionTable[[self.resolutionSelector selectedSegmentIndex]].height;
+    return _resolutionTable[[self.resolutionSelector selectedSegmentIndex]].height;
 }
 
 - (NSInteger) getChosenStreamWidth {
     // because the 4k resolution can be removed
     BOOL lastSegmentSelected = [self.resolutionSelector selectedSegmentIndex] + 1 == [self.resolutionSelector numberOfSegments];
     if (lastSegmentSelected) {
-        return resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width;
+        return _resolutionTable[RESOLUTION_TABLE_CUSTOM_INDEX].width;
     }
 
-    return resolutionTable[[self.resolutionSelector selectedSegmentIndex]].width;
+    return _resolutionTable[[self.resolutionSelector selectedSegmentIndex]].width;
 }
 
 - (void) saveSettings {
@@ -879,6 +967,19 @@ BOOL isCustomResolution(CGSize res) {
     NSInteger framerate = [self getChosenFrameRate];
     NSInteger height = [self getChosenStreamHeight];
     NSInteger width = [self getChosenStreamWidth];
+
+    // Track whether the user chose a dynamic display-matching mode so it follows
+    // whichever display the stream starts on without overwriting width/height
+    ResolutionMode resolutionMode = RESOLUTION_MODE_FIXED;
+    NSInteger selectedResolution = [self.resolutionSelector selectedSegmentIndex];
+    BOOL lastSegmentSelected = selectedResolution + 1 == [self.resolutionSelector numberOfSegments];
+    if (!lastSegmentSelected && selectedResolution == RESOLUTION_TABLE_SAFE_AREA_INDEX) {
+        resolutionMode = RESOLUTION_MODE_SAFE_AREA;
+    }
+    else if (!lastSegmentSelected && selectedResolution == RESOLUTION_TABLE_FULL_INDEX) {
+        resolutionMode = RESOLUTION_MODE_FULL;
+    }
+
     NSInteger onscreenControls = [self.onscreenControlSelector selectedSegmentIndex];
     BOOL optimizeGames = [self.optimizeSettingsSelector selectedSegmentIndex] == 1;
     BOOL multiController = [self.multiControllerSelector selectedSegmentIndex] == 1;
@@ -897,16 +998,17 @@ BOOL isCustomResolution(CGSize res) {
         [defaults setBool:_pyroWaveHoldSelector.selectedSegmentIndex == 1 forKey:@"pyroWaveHoldLastFrame"];
         [defaults setBool:_yuv444Selector.selectedSegmentIndex == 1 forKey:@"enableYUV444"];
     }
-    BOOL btMouseSupport = [self.btMouseSelector selectedSegmentIndex] == 1;
     BOOL useFramePacing = [self.framePacingSelector selectedSegmentIndex] == 1;
     BOOL absoluteTouchMode = [self.touchModeSelector selectedSegmentIndex] == 1;
     BOOL statsOverlay = [self.statsOverlaySelector selectedSegmentIndex] == 1;
     BOOL pencilAsPen = [self.pencilAsPenSelector selectedSegmentIndex] == 1;
     BOOL enableHdr = [self.hdrSelector selectedSegmentIndex] == 1;
+    uint32_t videoScalingMode = (uint32_t)[self.videoScalingSelector selectedSegmentIndex];
     [dataMan saveSettingsWithBitrate:_bitrate
                            framerate:framerate
                               height:height
                                width:width
+                      resolutionMode:resolutionMode
                          audioConfig:2 // Stereo
                     onscreenControls:onscreenControls
                        optimizeGames:optimizeGames
@@ -916,9 +1018,9 @@ BOOL isCustomResolution(CGSize res) {
                       preferredCodec:preferredCodec
                       useFramePacing:useFramePacing
                            enableHdr:enableHdr
-                      btMouseSupport:btMouseSupport
                    absoluteTouchMode:absoluteTouchMode
-                        statsOverlay:statsOverlay];
+                        statsOverlay:statsOverlay
+                    videoScalingMode:videoScalingMode];
     [[NSUserDefaults standardUserDefaults] setBool:pencilAsPen forKey:PREF_PENCIL_AS_PEN];
     [self saveVibeshineSettings];
 }

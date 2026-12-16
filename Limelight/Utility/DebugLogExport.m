@@ -109,9 +109,7 @@ static NSString* SystemInfo(void) {
     [s appendFormat:@"Screen: %.0fx%.0f points, scale %.1f (native %.0fx%.0f), max %ld fps\n",
      screen.bounds.size.width, screen.bounds.size.height, screen.scale,
      screen.nativeBounds.size.width, screen.nativeBounds.size.height, (long)screen.maximumFramesPerSecond];
-    if (@available(iOS 16.0, *)) {
-        [s appendFormat:@"EDR headroom: current %.2f, potential %.2f\n", screen.currentEDRHeadroom, screen.potentialEDRHeadroom];
-    }
+    [s appendFormat:@"EDR headroom: current %.2f, potential %.2f\n", screen.currentEDRHeadroom, screen.potentialEDRHeadroom];
     NSURL* current = LogCurrentDebugLogFile();
     [s appendFormat:@"Debug mode: %@\n", LogDebugModeEnabled() ? @"on" : @"off"];
     [s appendFormat:@"Log file: %@\n", current != nil ? current.lastPathComponent : @"(system log only)"];

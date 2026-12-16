@@ -96,6 +96,12 @@ static const CFTimeInterval kBackgroundResumeSeconds = 60;
 - (void)videoContentShown { [[self openTarget] videoContentShown]; }
 
 @end
+#if !TARGET_OS_TV
+// How far a swipe from the left edge must go to end the stream. Taps and short
+// drags near the edge (like on a dock at the side of the host's desktop) stay
+// well under this, while a deliberate swipe easily covers it.
+static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
+#endif
 
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
@@ -116,7 +122,6 @@ static const CFTimeInterval kBackgroundResumeSeconds = 60;
     UILabel *_warningLabel;
     UIActivityIndicatorView *_spinner;
     StreamView *_streamView;
-    CGSize _lastLayoutSize;
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
@@ -202,10 +207,11 @@ static BOOL s_streamActive = NO;
     _spinner = [[UIActivityIndicatorView alloc] init];
     [_spinner setUserInteractionEnabled:NO];
 #if TARGET_OS_TV
-    [_spinner setActivityIndicatorViewStyle:UIActivityIndicatorViewStyleWhiteLarge];
+    [_spinner setActivityIndicatorViewStyle:UIActivityIndicatorViewStyleLarge];
 #else
-    [_spinner setActivityIndicatorViewStyle:UIActivityIndicatorViewStyleWhite];
+    [_spinner setActivityIndicatorViewStyle:UIActivityIndicatorViewStyleMedium];
 #endif
+    [_spinner setColor:[UIColor whiteColor]];
     [_spinner sizeToFit];
     [_spinner startAnimating];
     _spinner.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2 - _stageLabel.frame.size.height - _spinner.frame.size.height);
@@ -236,8 +242,13 @@ static BOOL s_streamActive = NO;
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
 
 #else
-    _exitSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeSwiped)];
+    _exitSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeSwiped:)];
     _exitSwipeRecognizer.edges = UIRectEdgeLeft;
+    
+    // Only a finger can swipe to end the stream, so dragging a mouse
+    // along the edge of the screen won't end it
+    _exitSwipeRecognizer.allowedTouchTypes = @[@(UITouchTypeDirect)];
+    
     _exitSwipeRecognizer.delaysTouchesBegan = NO;
     _exitSwipeRecognizer.delaysTouchesEnded = NO;
     
@@ -330,6 +341,40 @@ static BOOL s_streamActive = NO;
     [self.view addSubview:_tipLabel];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+
+    // Our view can change size mid-stream (rotation, iPad multitasking, or
+    // folding and unfolding a foldable like iPhone Duo), so keep the stream
+    // filling it. The StreamView will adapt the video and on-screen controls.
+    CGRect bounds = self.view.bounds;
+    if (_scrollView != nil) {
+        if (!CGRectEqualToRect(_scrollView.frame, bounds)) {
+            [_scrollView setZoomScale:1.0f animated:NO];
+            _scrollView.frame = bounds;
+            _streamView.frame = bounds;
+            _scrollView.contentSize = bounds.size;
+        }
+    }
+    else if (!CGRectEqualToRect(_streamView.frame, bounds)) {
+        _streamView.frame = bounds;
+    }
+
+    _stageLabel.center = CGPointMake(bounds.size.width / 2, bounds.size.height / 2);
+    _spinner.center = CGPointMake(bounds.size.width / 2, bounds.size.height / 2 - _stageLabel.frame.size.height - _spinner.frame.size.height);
+    _tipLabel.center = CGPointMake(bounds.size.width / 2, bounds.size.height * 0.9);
+    if (_overlayView != nil) {
+        _overlayView.center = CGPointMake(bounds.size.width / 2, _overlayView.frame.size.height / 2);
+    }
+    [self layoutWarningLabel];
+#if !TARGET_OS_TV
+    if (_reconnectCancelButton != nil && !_reconnectCancelButton.hidden) {
+        _reconnectCancelButton.center = CGPointMake(bounds.size.width / 2,
+                                                    CGRectGetMaxY(_stageLabel.frame) + _reconnectCancelButton.bounds.size.height);
+    }
+#endif
+}
+
 - (void)startStream {
     // Callbacks of an earlier stream of this view are no longer wanted
     [_callbackGate close];
@@ -345,32 +390,6 @@ static BOOL s_streamActive = NO;
 
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
     return _streamView;
-}
-
-// The window can change size during a stream, for example when folding or
-// unfolding iPhone Duo. Keep the stream view and video layer filling it.
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-
-    CGSize size = self.view.bounds.size;
-    if (CGSizeEqualToSize(size, _lastLayoutSize)) {
-        return;
-    }
-    _lastLayoutSize = size;
-
-    if (_scrollView != nil) {
-        // Reset any zoom so the stream view can match the new size
-        [_scrollView setZoomScale:1.0f animated:NO];
-        _streamView.frame = _scrollView.bounds;
-        _scrollView.contentSize = _scrollView.bounds.size;
-    }
-
-    _stageLabel.center = CGPointMake(size.width / 2, _stageLabel.center.y);
-    _spinner.center = CGPointMake(size.width / 2, _spinner.center.y);
-    _tipLabel.center = CGPointMake(size.width / 2, _tipLabel.center.y);
-    [self layoutWarningLabel];
-
-    [_streamMan updateRendererLayout];
 }
 
 - (void)willMoveToParentViewController:(UIViewController *)parent {
@@ -912,20 +931,27 @@ static BOOL isTransportFailure(int errorCode)
 }
 
 
-- (void)edgeSwiped {
 #if !TARGET_OS_TV
-    if (_hostRuntime.runtimeBitrateSupported) {
-        // The recognizer fires for every movement; open the menu once per swipe
-        if (_exitSwipeRecognizer.state == UIGestureRecognizerStateBegan) {
-            [self showStreamMenuIfSupported];
-        }
+- (void)edgeSwiped:(UIScreenEdgePanGestureRecognizer*)gesture {
+    // Wait for a deliberate swipe, so a tap or short drag near the edge of
+    // the screen (like on a dock at the side of the host's desktop) doesn't
+    // end the stream
+    if (gesture.state != UIGestureRecognizerStateEnded ||
+        [gesture translationInView:self.view].x < MIN_EXIT_SWIPE_DISTANCE) {
         return;
     }
-#endif
+    
+    if (_hostRuntime.runtimeBitrateSupported) {
+        // Vibeshine runtime bitrate: the same swipe opens the stream menu instead
+        [self showStreamMenuIfSupported];
+        return;
+    }
+    
     Log(LOG_I, @"User swiped to end stream");
     
     [self returnToMainFrame];
 }
+#endif
 
 #pragma mark - Vibeshine in-stream menu (runtime bitrate)
 
@@ -1502,35 +1528,31 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
 #if TARGET_OS_TV
-    AVDisplayManager* displayManager = nil;
-    if (@available(tvOS 11.2, *)) {
-        // Under the UIScene lifecycle the window belongs to the scene, not the app
-        // delegate (whose -window is nil), so get it from our own view. If our view
-        // isn't attached to a window yet (e.g. setHdrMode fired before the push
-        // animation finished), use the window of the connected window scene.
-        UIWindow* window = self.view.window;
-        if (window == nil) {
-            for (UIScene* scene in [UIApplication sharedApplication].connectedScenes) {
-                if ([scene isKindOfClass:[UIWindowScene class]]) {
-                    window = ((UIWindowScene*)scene).windows.firstObject;
+    UIWindow* window = self.view.window;
+    if (window == nil) {
+        window = [[[UIApplication sharedApplication] delegate] window];
+    }
+    if (window == nil) {
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                window = ((UIWindowScene*)scene).windows.firstObject;
+                if (window != nil) {
                     break;
                 }
             }
         }
-        displayManager = [window avDisplayManager];
     }
+    AVDisplayManager* displayManager = [window avDisplayManager];
     
     // 120 Hz HDMI Output (opt-in; does nothing when off or not possible)
     if (streamActive) {
-        if (@available(tvOS 11.2, *)) {
-            // Drop display criteria from an earlier non-120 Hz mode (in-stream frame rate
-            // change) before switching, so tvOS doesn't apply them over the 120 Hz mode
-            if (!_closing && displayManager.preferredDisplayCriteria != nil &&
-                [self tv120HzOutputAllowedForWidth:self.streamConfig.width
-                                            height:self.streamConfig.height
-                                         frameRate:self.streamConfig.frameRate]) {
-                displayManager.preferredDisplayCriteria = nil;
-            }
+        // Drop display criteria from an earlier non-120 Hz mode (in-stream frame rate
+        // change) before switching, so tvOS doesn't apply them over the 120 Hz mode
+        if (!_closing && displayManager.preferredDisplayCriteria != nil &&
+            [self tv120HzOutputAllowedForWidth:self.streamConfig.width
+                                        height:self.streamConfig.height
+                                     frameRate:self.streamConfig.frameRate]) {
+            displayManager.preferredDisplayCriteria = nil;
         }
         [self update120HzOutputHdr:LiGetCurrentHostDisplayHdrMode()];
     }
@@ -1540,26 +1562,25 @@ static BOOL isTransportFailure(int errorCode)
     // While it has switched the HDMI output, it owns the display mode: stock display criteria
     // would ask tvOS for another mode, so none are set (and an unset one isn't set again)
     BOOL hdmi120HzActive = _hdmi120Hz.switched;
-    if (@available(tvOS 11.2, *)) {
-        // This logic comes from Kodi and MrMC
-        if (streamActive && !hdmi120HzActive) {
-            int dynamicRange;
-            
-            if (LiGetCurrentHostDisplayHdrMode()) {
-                dynamicRange = 2; // HDR10
-            }
-            else {
-                dynamicRange = 0; // SDR
-            }
-            
-            AVDisplayCriteria* displayCriteria = [[AVDisplayCriteria alloc] initWithRefreshRate:(float)self.streamConfig.frameRate
-                                                                              videoDynamicRange:dynamicRange];
-            displayManager.preferredDisplayCriteria = displayCriteria;
+    
+    // This logic comes from Kodi and MrMC
+    if (streamActive && !hdmi120HzActive) {
+        int dynamicRange;
+        
+        if (LiGetCurrentHostDisplayHdrMode()) {
+            dynamicRange = 2; // HDR10
         }
-        else if (!hdmi120HzActive || displayManager.preferredDisplayCriteria != nil) {
-            // Switch back to the default display mode
-            displayManager.preferredDisplayCriteria = nil;
+        else {
+            dynamicRange = 0; // SDR
         }
+        
+        AVDisplayCriteria* displayCriteria = [[AVDisplayCriteria alloc] initWithRefreshRate:(float)self.streamConfig.frameRate
+                                                                          videoDynamicRange:dynamicRange];
+        displayManager.preferredDisplayCriteria = displayCriteria;
+    }
+    else if (!hdmi120HzActive || displayManager.preferredDisplayCriteria != nil) {
+        // Switch back to the default display mode
+        displayManager.preferredDisplayCriteria = nil;
     }
 #endif
 }
@@ -1585,17 +1606,13 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void)gamepadPresenceChanged {
 #if !TARGET_OS_TV
-    if (@available(iOS 11.0, *)) {
-        [self setNeedsUpdateOfHomeIndicatorAutoHidden];
-    }
+    [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 #endif
 }
 
 - (void)mousePresenceChanged {
 #if !TARGET_OS_TV
-    if (@available(iOS 14.0, *)) {
-        [self setNeedsUpdateOfPrefersPointerLocked];
-    }
+    [self setNeedsUpdateOfPrefersPointerLocked];
 #endif
 }
 
@@ -1612,9 +1629,7 @@ static BOOL isTransportFailure(int errorCode)
     // we willingly give up home bar hiding preference.
     _userIsInteracting = YES;
 #if !TARGET_OS_TV
-    if (@available(iOS 11.0, *)) {
-        [self setNeedsUpdateOfHomeIndicatorAutoHidden];
-    }
+    [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 #endif
 }
 
@@ -1622,9 +1637,7 @@ static BOOL isTransportFailure(int errorCode)
     // Enable home bar hiding again if conditions allow
     _userIsInteracting = NO;
 #if !TARGET_OS_TV
-    if (@available(iOS 11.0, *)) {
-        [self setNeedsUpdateOfHomeIndicatorAutoHidden];
-    }
+    [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 #endif
 }
 
@@ -1651,8 +1664,10 @@ static BOOL isTransportFailure(int errorCode)
     return NO;
 }
 
-- (BOOL)shouldAutorotate {
-    return YES;
+- (UIVerticalBarBehavior)preferredVerticalBarBehavior API_AVAILABLE(ios(27.1)) {
+    // The stream is fullscreen video, so keep the vertical bar on
+    // displays like the inner display of iPhone Duo out of the way
+    return UIVerticalBarBehaviorDisabled;
 }
 
 - (BOOL)prefersPointerLocked {

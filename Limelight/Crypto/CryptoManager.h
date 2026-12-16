@@ -6,22 +6,16 @@
 //  Copyright (c) 2014 Moonlight Stream. All rights reserved.
 //
 
+#import <Security/Security.h>
+
 @interface CryptoManager : NSObject
 
 + (void) generateKeyPairUsingSSL;
 + (NSData*) readCertFromFile;
 + (NSData*) readKeyFromFile;
-+ (NSData*) readP12FromFile;
-+ (NSData*) getSignatureFromCert:(NSData*)cert;
++ (SecIdentityRef) copyClientIdentity CF_RETURNS_RETAINED;
 + (NSData*) pemToDer:(NSData*)pemCertBytes;
-
-- (NSData*) createAESKeyFromSaltSHA1:(NSData*)saltedPIN;
-- (NSData*) createAESKeyFromSaltSHA256:(NSData*)saltedPIN;
-- (NSData*) SHA1HashData:(NSData*)data;
-- (NSData*) SHA256HashData:(NSData*)data;
-- (NSData*) aesEncrypt:(NSData*)data withKey:(NSData*)key;
-- (NSData*) aesDecrypt:(NSData*)data withKey:(NSData*)key;
-- (bool) verifySignature:(NSData *)data withSignature:(NSData*)signature andCert:(NSData*)cert;
-- (NSData*) signData:(NSData*)data withKey:(NSData*)key;
++ (SecCertificateRef) createSecCertificateFromPem:(NSData*)pemCertBytes CF_RETURNS_RETAINED;
++ (SecKeyRef) createSecKeyFromPem:(NSData*)pemKeyBytes CF_RETURNS_RETAINED;
 
 @end

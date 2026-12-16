@@ -8,39 +8,13 @@
 
 #import "AppDelegate.h"
 #import "StreamFrameViewController.h"
+#import "CryptoManager.h"
+#import "KeychainManager.h"
+#import "Settings+CoreDataClass.h"
+
+#include "Limelight.h"
 
 NSString* const MLDeepLinkReceivedNotification = @"MLDeepLinkReceivedNotification";
-
-#if TARGET_OS_TV
-// tvOS 27's SDK enforces the UIScene lifecycle, so provide a minimal window-scene
-// delegate that builds the window from the Main storyboard. Declared here (already in
-// the tvOS target) to avoid adding a new source file to the project.
-API_AVAILABLE(tvos(13.0))
-@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
-@property (strong, nonatomic) UIWindow *window;
-@end
-
-@implementation SceneDelegate
-- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
-    if (![scene isKindOfClass:[UIWindowScene class]]) {
-        return;
-    }
-    UIWindowScene *windowScene = (UIWindowScene *)scene;
-    UIWindow *window = [[UIWindow alloc] initWithWindowScene:windowScene];
-    UIStoryboard *storyboard = [UIStoryboard storyboardWithName:@"Main" bundle:nil];
-    window.rootViewController = [storyboard instantiateInitialViewController];
-    self.window = window;
-    [window makeKeyAndVisible];
-
-    // moonlight:// link used to launch the app
-    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:connectionOptions.URLContexts];
-}
-
-- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
-    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:URLContexts];
-}
-@end
-#endif
 
 @implementation AppDelegate
 
@@ -56,15 +30,172 @@ static NSString* DB_NAME = @"Moonlight_tvOS.bin";
 static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 #endif
 
+static void liLogMessage(const char* format, ...)
+{
+    // Redacted, then to stderr as before (and the debug log file in debug mode).
+    // Called on moonlight-common-c threads that have no autorelease pool.
+    @autoreleasepool {
+        char message[4096];
+        va_list va;
+        va_start(va, format);
+        vsnprintf(message, sizeof(message), format, va);
+        va_end(va);
+        NSString* line = [NSString stringWithUTF8String:message];
+        if (line == nil) {
+            line = [NSString stringWithCString:message encoding:NSISOLatin1StringEncoding];
+        }
+        LogRaw(line);
+    }
+}
+
+- (void)migrateUniqueIdToKeychain
+{
+    OSStatus status = errSecSuccess;
+    NSString *kcUniqueId = [KeychainManager readUniqueId:&status];
+    if (kcUniqueId.length > 0) {
+        return;
+    }
+
+    if (status != errSecSuccess && status != errSecItemNotFound) {
+        Log(LOG_E, @"Keychain unavailable during uniqueId migration (%d)", (int)status);
+        return;
+    }
+
+    NSManagedObjectContext *context = [self managedObjectContext];
+    if (context == nil) {
+        return;
+    }
+
+    [context performBlockAndWait:^{
+        NSFetchRequest *fetchRequest = [[NSFetchRequest alloc] init];
+        NSEntityDescription *entity = [NSEntityDescription entityForName:@"Settings" inManagedObjectContext:context];
+        [fetchRequest setEntity:entity];
+
+        NSError *error = nil;
+        NSArray *fetchedRecords = [context executeFetchRequest:fetchRequest error:&error];
+        if (fetchedRecords == nil) {
+            Log(LOG_E, @"Failed to fetch Settings for uniqueId migration: %@", error);
+            return;
+        }
+        if (fetchedRecords.count == 0) {
+            return;
+        }
+
+        Settings *settings = [fetchedRecords objectAtIndex:0];
+        NSString *legacyUniqueId = settings.uniqueId;
+        if (legacyUniqueId.length == 0) {
+            return;
+        }
+
+        Log(LOG_I, @"Migrating uniqueId to Keychain");
+        if ([KeychainManager writeUniqueId:legacyUniqueId]) {
+            settings.uniqueId = nil;
+            NSError *saveError = nil;
+            if (![context save:&saveError]) {
+                Log(LOG_E, @"Failed to clear legacy uniqueId from Core Data: %@", saveError);
+            } else {
+#if TARGET_OS_TV
+                NSData *dbData = [NSData dataWithContentsOfURL:[self getStoreURL]];
+                [[NSUserDefaults standardUserDefaults] setObject:dbData forKey:DB_NAME];
+#endif
+                Log(LOG_I, @"uniqueId migrated to Keychain");
+            }
+        } else {
+            Log(LOG_E, @"Failed to migrate uniqueId to Keychain; preserving Core Data copy");
+        }
+    }];
+}
+
+- (NSData*)readLegacyCryptoObject:(NSString*)item
+{
+#if TARGET_OS_TV
+    return [[NSUserDefaults standardUserDefaults] dataForKey:item];
+#else
+    NSURL *url = [[self applicationDocumentsDirectory] URLByAppendingPathComponent:item];
+    return [NSData dataWithContentsOfURL:url];
+#endif
+}
+
+- (void)deleteLegacyCryptoObject:(NSString*)item
+{
+#if TARGET_OS_TV
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:item] != nil) {
+        [defaults removeObjectForKey:item];
+    }
+#else
+    NSURL *url = [[self applicationDocumentsDirectory] URLByAppendingPathComponent:item];
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    if ([fileManager fileExistsAtPath:url.path]) {
+        NSError *error = nil;
+        if (![fileManager removeItemAtURL:url error:&error]) {
+            Log(LOG_W, @"Failed to remove legacy crypto file %@: %@", item, error);
+        }
+    }
+#endif
+}
+
+- (void)deleteLegacyClientKeyPair
+{
+    [self deleteLegacyCryptoObject:@"client.crt"];
+    [self deleteLegacyCryptoObject:@"client.key"];
+    [self deleteLegacyCryptoObject:@"client.p12"];
+}
+
+- (void)migrateClientKeyPairToKeychain
+{
+    OSStatus status = errSecSuccess;
+    SecIdentityRef existingIdentity = [KeychainManager copyClientIdentity:&status];
+    if (existingIdentity != NULL) {
+        CFRelease(existingIdentity);
+        [self deleteLegacyClientKeyPair];
+        return;
+    }
+
+    if (status != errSecSuccess && status != errSecItemNotFound) {
+        Log(LOG_E, @"Keychain unavailable during client keypair migration (%d)", (int)status);
+        return;
+    }
+
+    NSData *legacyCert = [self readLegacyCryptoObject:@"client.crt"];
+    NSData *legacyKey = [self readLegacyCryptoObject:@"client.key"];
+    if (legacyCert.length == 0 || legacyKey.length == 0) {
+        return;
+    }
+
+    Log(LOG_I, @"Migrating client keypair to Keychain");
+    SecCertificateRef certRef = [CryptoManager createSecCertificateFromPem:legacyCert];
+    SecKeyRef keyRef = [CryptoManager createSecKeyFromPem:legacyKey];
+    if (certRef == NULL || keyRef == NULL) {
+        Log(LOG_E, @"Failed to parse legacy client keypair for Keychain migration");
+        if (certRef != NULL) {
+            CFRelease(certRef);
+        }
+        if (keyRef != NULL) {
+            CFRelease(keyRef);
+        }
+        return;
+    }
+
+    BOOL migrated = [KeychainManager writeClientCertificate:certRef privateKey:keyRef];
+    CFRelease(certRef);
+    CFRelease(keyRef);
+
+    if (migrated) {
+        [self deleteLegacyClientKeyPair];
+        Log(LOG_I, @"Client keypair migrated to Keychain");
+    } else {
+        Log(LOG_E, @"Failed to migrate client keypair to Keychain; preserving legacy files");
+    }
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     // Settings > Debug logging (off by default)
     LogInitDebugMode();
-#if !TARGET_OS_TV
-    UIApplicationShortcutItem* shortcut = [launchOptions valueForKey:UIApplicationLaunchOptionsShortcutItemKey];
-    if (shortcut != nil) {
-        _pcUuidToLoad = (NSString*)[shortcut.userInfo objectForKey:@"UUID"];
-    }
-#endif
+    LiSetLoggingCallback(liLogMessage);
+    [self migrateUniqueIdToKeychain];
+    [self migrateClientKeyPairToKeychain];
+    // Home screen shortcuts are delivered to SceneDelegate under the UIScene lifecycle
     return YES;
 }
 
@@ -85,7 +216,7 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 
     if ([StreamFrameViewController isStreamActive]) {
         Log(LOG_W, @"Ignoring moonlight:// link while a stream is running");
-        UIViewController* top = UIApplication.sharedApplication.keyWindow.rootViewController;
+        UIViewController* top = self.window.rootViewController;
         while (top.presentedViewController != nil) {
             top = top.presentedViewController;
         }
@@ -102,13 +233,6 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
     self.pendingDeepLink = url;
     [[NSNotificationCenter defaultCenter] postNotificationName:MLDeepLinkReceivedNotification object:nil];
 }
-
-#if !TARGET_OS_TV
-- (void)application:(UIApplication *)application performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL succeeded))completionHandler {
-    _pcUuidToLoad = (NSString*)[shortcutItem.userInfo objectForKey:@"UUID"];
-    _shortcutCompletionHandler = completionHandler;
-}
-#endif
 
 - (void)applicationWillResignActive:(UIApplication *)application
 {
@@ -284,7 +408,6 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 
 @end
 
-#if !TARGET_OS_TV
 @implementation SceneDelegate
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
@@ -292,20 +415,24 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
         return;
     }
 
-    AppDelegate* appDelegate = (AppDelegate*)UIApplication.sharedApplication.delegate;
+    AppDelegate* appDelegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
 
-    // Shortcut used to launch the app (previously in the launch options)
+#if !TARGET_OS_TV
     UIApplicationShortcutItem* shortcut = connectionOptions.shortcutItem;
     if (shortcut != nil) {
         appDelegate.pcUuidToLoad = (NSString*)[shortcut.userInfo objectForKey:@"UUID"];
     }
+#endif
 
-    // Same storyboards as UIMainStoryboardFile / UIMainStoryboardFile~ipad
-    NSString* storyboardName = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPad" : @"iPhone";
+    // Load the same storyboard UIKit used before scene adoption (UIMainStoryboardFile,
+    // which resolves to the iPad variant on iPad and Main on tvOS)
+    NSString* storyboardName = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIMainStoryboardFile"];
     UIStoryboard* storyboard = [UIStoryboard storyboardWithName:storyboardName bundle:nil];
 
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
     self.window.rootViewController = [storyboard instantiateInitialViewController];
+
+    // Existing code reaches the window through the app delegate
     appDelegate.window = self.window;
     [self.window makeKeyAndVisible];
 
@@ -314,18 +441,20 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
 }
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
-    [(AppDelegate*)UIApplication.sharedApplication.delegate handleOpenedURLs:URLContexts];
+    [(AppDelegate*)[UIApplication sharedApplication].delegate handleOpenedURLs:URLContexts];
 }
 
+#if !TARGET_OS_TV
 - (void)windowScene:(UIWindowScene *)windowScene performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL succeeded))completionHandler {
-    [(AppDelegate*)UIApplication.sharedApplication.delegate application:UIApplication.sharedApplication
-                                                performActionForShortcutItem:shortcutItem
-                                                           completionHandler:completionHandler];
+    AppDelegate* appDelegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
+    appDelegate.pcUuidToLoad = (NSString*)[shortcutItem.userInfo objectForKey:@"UUID"];
+    appDelegate.shortcutCompletionHandler = completionHandler;
 }
+#endif
 
 - (void)sceneDidEnterBackground:(UIScene *)scene {
-    [(AppDelegate*)UIApplication.sharedApplication.delegate saveContext];
+    // applicationWillTerminate: is not reliably called once the scene has been backgrounded
+    [(AppDelegate*)[UIApplication sharedApplication].delegate saveContext];
 }
 
 @end
-#endif
