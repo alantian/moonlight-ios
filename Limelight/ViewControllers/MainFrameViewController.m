@@ -588,9 +588,13 @@ static NSMutableSet* hostList;
         }
 
         // Vibeshine power actions: only when serverinfo advertises v1 and this device may use it
+        // The host refuses sleep while an app is kept running for Resume, so with an app running
+        // offer to quit it first instead
         if (host.canSleep) {
-            [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Sleep Host" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
-                [self confirmSleepHost:host];
+            NSString* currentGame = host.currentGame;
+            BOOL quitFirst = currentGame != nil && ![currentGame isEqualToString:@"0"];
+            [longClickAlert addAction:[UIAlertAction actionWithTitle:quitFirst ? @"Quit App and Sleep Host" : @"Sleep Host" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+                [self confirmSleepHost:host quitFirst:quitFirst];
             }]];
         }
         
@@ -660,30 +664,94 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
 }
 
-- (void) confirmSleepHost:(TemporaryHost *)host {
-    NSString* message = @"The PC will be asked to sleep. Games and streams must be closed first; the host will refuse otherwise.";
+- (void) confirmSleepHost:(TemporaryHost *)host quitFirst:(BOOL)quitFirst {
+    NSString* message = quitFirst ?
+        @"The running app will be quit and the PC will then be asked to sleep. Any unsaved progress in the app will be lost." :
+        @"The PC will be asked to sleep. Games and streams must be closed first; the host will refuse otherwise.";
     if (host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"]) {
         message = [message stringByAppendingString:@"\n\nYou can wake it later with \"Wake PC\" if Wake-on-LAN is set up."];
     }
-    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Put %@ to sleep?", host.name]
+    UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:quitFirst ? @"Quit the running app on %@ and put it to sleep?" : @"Put %@ to sleep?", host.name]
                                                                      message:message
                                                               preferredStyle:UIAlertControllerStyleAlert];
-    [confirm addAction:[UIAlertAction actionWithTitle:@"Sleep" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self sleepHost:host];
+    [confirm addAction:[UIAlertAction actionWithTitle:quitFirst ? @"Quit and Sleep" : @"Sleep" style:quitFirst ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self sleepHost:host quitFirst:quitFirst];
     }]];
     [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
 }
 
+// Quit and Sleep: discovery is re-read (never the sleep POST) this often / this long while the
+// host grants sleep but is still tearing down the app that was just quit
+static const useconds_t kSleepAvailabilityPollUs = 500 * 1000;
+static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
+
+// Quits the host's running app like "Quit App" does. Returns NO if the app is still running
+// (e.g. it was started by another device) or the request failed.
+- (BOOL) quitRunningAppForSleepOnHost:(TemporaryHost *)host httpManager:(HttpManager *)hMan {
+    HttpResponse* quitResponse = [[HttpResponse alloc] init];
+    [self->_discMan pauseDiscoveryForHost:host];
+    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:quitResponse withUrlRequest:[hMan newQuitAppRequest]]];
+    if (quitResponse.statusCode == 200) {
+        ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                            fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+        if (![serverInfoResp isStatusOk] || [[serverInfoResp getStringTag:@"state"] hasSuffix:@"_SERVER_BUSY"]) {
+            // Newer GFE versions report success even when another client's app didn't quit
+            quitResponse.statusCode = 599;
+        }
+        else {
+            [serverInfoResp populateHost:host];
+        }
+    }
+    [self->_discMan resumeDiscoveryForHost:host];
+    if (quitResponse.statusCode != 200) {
+        return NO;
+    }
+    host.currentGame = @"0";
+    return YES;
+}
+
 // Vibeshine power actions v1: fetch a one-time token, then one empty POST. Never
 // retried automatically; a new attempt needs a new confirmation and a new token.
-- (void) sleepHost:(TemporaryHost *)host {
+// quitFirst (Quit and Sleep): quit the running app first and ask for a token only if that worked.
+- (void) sleepHost:(TemporaryHost *)host quitFirst:(BOOL)quitFirst {
     [self showLoadingFrame:^{
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
             
-            HttpRawResponse* capabilities = [hMan executeRawRequestSynchronously:[hMan newPowerActionsRequest]];
-            HttpResponse* capabilitiesXml = [capabilities xmlResponse];
+            if (quitFirst && ![self quitRunningAppForSleepOnHost:host httpManager:hMan]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self updateAppsForHost:host];
+                    [self hideLoadingFrame:^{
+                        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Quitting App Failed"
+                                                                                       message:@"Failed to quit app, so the PC was not put to sleep. If this app was started by another device, you'll need to quit from that device."
+                                                                                preferredStyle:UIAlertControllerStyleAlert];
+                        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                        [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+                    }];
+                });
+                return;
+            }
+            
+            // A newer discovery replaces the host's previous token, so only the last one is used
+            NSDate* availabilityDeadline = [NSDate dateWithTimeIntervalSinceNow:quitFirst ? kQuitAndSleepAvailabilityWait : 0];
+            HttpRawResponse* capabilities;
+            HttpResponse* capabilitiesXml;
+            for (;;) {
+                capabilities = [hMan executeRawRequestSynchronously:[hMan newPowerActionsRequest]];
+                capabilitiesXml = [capabilities xmlResponse];
+                BOOL grantedButBusy = capabilities.httpStatus == 200 && [capabilitiesXml isStatusOk] &&
+                    [[[capabilitiesXml getStringTag:@"PowerActionVersion"] trim] intValue] == 1 &&
+                    [[[capabilitiesXml getStringTag:@"SleepSupported"] trim] intValue] == 1 &&
+                    [[[capabilitiesXml getStringTag:@"SleepAllowed"] trim] intValue] == 1 &&
+                    [[[capabilitiesXml getStringTag:@"SleepAvailable"] trim] intValue] != 1;
+                if (!grantedButBusy ||
+                    [availabilityDeadline timeIntervalSinceNow] < kSleepAvailabilityPollUs / 1000000.0) {
+                    break;
+                }
+                usleep(kSleepAvailabilityPollUs);
+            }
             NSString* token = [[capabilitiesXml getStringTag:@"SleepToken"] trim];
             
             NSString* title = @"Sleep Failed";
