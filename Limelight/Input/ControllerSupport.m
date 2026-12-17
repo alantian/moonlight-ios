@@ -11,6 +11,7 @@
 
 #import "OnScreenControls.h"
 #import "RumbleShaper.h"
+#import "ControllerModel.h"
 
 #import "DataManager.h"
 #include "Limelight.h"
@@ -640,13 +641,22 @@ static uint64_t rumbleNowMs(void)
             capabilities |= LI_CCAP_TOUCHPAD;
         }
         
+        ControllerModelKind modelKind = ControllerModelKindOther;
         if ([controller.extendedGamepad isKindOfClass:[GCXboxGamepad class]]) {
             type = LI_CTYPE_XBOX;
+            modelKind = ControllerModelKindXbox;
         }
         else if ([controller.extendedGamepad isKindOfClass:[GCDualShockGamepad class]] ||
                  [controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]]) {
             type = LI_CTYPE_PS;
+            modelKind = [controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]] ?
+                ControllerModelKindDualSense : ControllerModelKindDualShock4;
         }
+        
+        // Controller model in the high nibble (Sunshine#6251); common-c strips it for hosts
+        // without LI_FF_CONTROLLER_MODEL. An Xbox pad with a Share button is an Xbox Series pad.
+        type = ControllerModelArrivalType(type, modelKind,
+                                          controller.physicalInputProfile.buttons[GCInputButtonShare] != nil);
         
         // Detect supported haptics localities
         if (controller.haptics) {
