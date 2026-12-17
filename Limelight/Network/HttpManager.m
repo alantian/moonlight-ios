@@ -21,7 +21,6 @@
 #define SHORT_TIMEOUT_SEC 2
 #define NORMAL_TIMEOUT_SEC 5
 #define LONG_TIMEOUT_SEC 60
-#define EXTRA_LONG_TIMEOUT_SEC 180
 
 // NSURLProtocol property marking requests whose redirects must not be followed
 static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
@@ -57,8 +56,9 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     NSString* _urlSafeHostName;
     NSString* _baseHTTPURL;
     NSString* _uniqueId;
-    NSString* _deviceName;
     NSData* _serverCert;
+    NSData* _requestPinnedCert;
+    BOOL _requestCertMismatch;
     
     TemporaryHost *_host; // May be nil
     NSString* _baseHTTPSURL;
@@ -71,12 +71,12 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [xmlString dataUsingEncoding:NSUTF8StringEncoding];
 }
 
-- (void) setServerCert:(NSData*) serverCert {
-    _serverCert = serverCert;
-}
-
 - (void) setUseTrueUid:(BOOL) useTrueUid {
     _uniqueId = useTrueUid ? [IdManager getUniqueId] : @"0123456789ABCDEF";
+}
+
+- (NSString*) uniqueId {
+    return _uniqueId;
 }
 
 - (id) initWithHost:(TemporaryHost*) host {
@@ -101,7 +101,6 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
             useTrueUid:(BOOL)useTrueUid {
     self = [super init];
     [self setUseTrueUid:useTrueUid];
-    _deviceName = deviceName;
     _serverCert = serverCert;
     
     NSString* address = [Utils addressPortStringToAddress:hostAddressPortString];
@@ -285,49 +284,120 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     }
 }
 
+- (NSData*) executeRawRequestWithPath:(NSString*)path
+                                query:(NSString*)query
+                             useHttps:(BOOL)useHttps
+                             postBody:(NSData*)postBody
+                          contentType:(NSString*)contentType
+                            timeoutMs:(uint32_t)timeoutMs
+                           pinnedCert:(NSData*)pinnedCert
+                                error:(NSError**)error {
+    if (useHttps) {
+        if (![self ensureHttpsUrlPopulated:NO]) {
+            if (error != NULL) {
+                *error = [NSError errorWithDomain:NSURLErrorDomain
+                                             code:NSURLErrorCannotConnectToHost
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Host is unreachable"}];
+            }
+            return nil;
+        }
+        if (pinnedCert == nil && _serverCert == nil) {
+            if (error != NULL) {
+                *error = [NSError errorWithDomain:NSURLErrorDomain
+                                             code:NSURLErrorServerCertificateUntrusted
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Server certificate missing"}];
+            }
+            return nil;
+        }
+    }
+
+    NSString* baseUrl = useHttps ? _baseHTTPSURL : _baseHTTPURL;
+    NSString* requestPath = path != nil ? path : @"";
+    NSString* urlString;
+    if (query != nil && [query length] > 0) {
+        urlString = [NSString stringWithFormat:@"%@%@?%@", baseUrl, requestPath, query];
+    } else {
+        urlString = [NSString stringWithFormat:@"%@%@", baseUrl, requestPath];
+    }
+
+    NSURL* url = [NSURL URLWithString:urlString];
+    if (url == nil) {
+        if (error != NULL) {
+            *error = [NSError errorWithDomain:NSURLErrorDomain
+                                         code:NSURLErrorBadURL
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Invalid request URL"}];
+        }
+        return nil;
+    }
+
+    NSURLSessionConfiguration* sessionConfig = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    NSTimeInterval timeoutInterval = (timeoutMs == 0) ? sessionConfig.timeoutIntervalForResource : ((NSTimeInterval)timeoutMs / 1000.0);
+    sessionConfig.timeoutIntervalForRequest = timeoutInterval;
+    if (timeoutInterval > sessionConfig.timeoutIntervalForResource) {
+        sessionConfig.timeoutIntervalForResource = timeoutInterval;
+    }
+
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];
+    [request setTimeoutInterval:timeoutInterval];
+    if (postBody != nil) {
+        request.HTTPMethod = @"POST";
+        request.HTTPBody = postBody;
+        if (contentType != nil && [contentType length] > 0) {
+            [request setValue:contentType forHTTPHeaderField:@"Content-Type"];
+        }
+    } else {
+        request.HTTPMethod = @"GET";
+    }
+
+    __block NSData* requestResp = nil;
+    __block NSError* respError = nil;
+    __block dispatch_semaphore_t requestLock = dispatch_semaphore_create(0);
+
+    _requestPinnedCert = useHttps ? pinnedCert : nil;
+    _requestCertMismatch = NO;
+
+    Log(LOG_D, @"Making raw request: %@", url);
+    NSURLSession* urlSession = [NSURLSession sessionWithConfiguration:sessionConfig delegate:self delegateQueue:nil];
+    [[urlSession dataTaskWithRequest:request completionHandler:^(NSData * __nullable data, NSURLResponse * __nullable response, NSError * __nullable taskError) {
+        if (taskError != NULL) {
+            Log(LOG_D, @"Connection error: %@", taskError);
+            respError = taskError;
+        }
+        else {
+            Log(LOG_D, @"Received response: %@", response);
+            requestResp = data;
+        }
+
+        dispatch_semaphore_signal(requestLock);
+    }] resume];
+
+    dispatch_semaphore_wait(requestLock, DISPATCH_TIME_FOREVER);
+    [urlSession invalidateAndCancel];
+
+    BOOL certMismatch = _requestCertMismatch;
+    _requestPinnedCert = nil;
+    _requestCertMismatch = NO;
+
+    if (respError != nil) {
+        if (certMismatch) {
+            respError = [NSError errorWithDomain:NSURLErrorDomain
+                                            code:NSURLErrorServerCertificateUntrusted
+                                        userInfo:@{NSLocalizedDescriptionKey: @"Server certificate mismatch"}];
+        }
+        if (error != NULL) {
+            *error = respError;
+        }
+        return nil;
+    }
+
+    return requestResp != nil ? requestResp : [NSData data];
+}
+
 - (NSURLRequest*) createRequestFromString:(NSString*) urlString timeout:(int)timeout {
     NSURL* url = [[NSURL alloc] initWithString:urlString];
     NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];
     [request setTimeoutInterval:timeout];
     return request;
-}
-
-- (NSURLRequest*) newPairRequest:(NSData*)salt clientCert:(NSData*)clientCert {
-    NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&phrase=getservercert&salt=%@&clientcert=%@",
-                           _baseHTTPURL, _uniqueId, _deviceName, [self bytesToHex:salt], [self bytesToHex:clientCert]];
-    // This call blocks while waiting for the user to input the PIN on the PC
-    return [self createRequestFromString:urlString timeout:EXTRA_LONG_TIMEOUT_SEC];
-}
-
-- (NSURLRequest*) newUnpairRequest {
-    NSString* urlString = [NSString stringWithFormat:@"%@/unpair?uniqueid=%@", _baseHTTPURL, _uniqueId];
-    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
-}
-
-- (NSURLRequest*) newChallengeRequest:(NSData*)challenge {
-    NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&clientchallenge=%@",
-                           _baseHTTPURL, _uniqueId, _deviceName, [self bytesToHex:challenge]];
-    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
-}
-
-- (NSURLRequest*) newChallengeRespRequest:(NSData*)challengeResp {
-    NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&serverchallengeresp=%@",
-                           _baseHTTPURL, _uniqueId, _deviceName, [self bytesToHex:challengeResp]];
-    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
-}
-
-- (NSURLRequest*) newClientSecretRespRequest:(NSString*)clientPairSecret {
-    NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&clientpairingsecret=%@", _baseHTTPURL, _uniqueId, _deviceName, clientPairSecret];
-    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
-}
-
-- (NSURLRequest*) newPairChallenge {
-    if (![self ensureHttpsUrlPopulated:NO]) {
-        return nil;
-    }
-    
-    NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&phrase=pairchallenge", _baseHTTPSURL, _uniqueId, _deviceName];
-    return [self createRequestFromString:urlString timeout:NORMAL_TIMEOUT_SEC];
 }
 
 - (NSURLRequest *)newAppListRequest {
@@ -552,15 +622,6 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
 }
 
-- (NSString*) bytesToHex:(NSData*)data {
-    const unsigned char* bytes = [data bytes];
-    NSMutableString *hex = [[NSMutableString alloc] init];
-    for (int i = 0; i < [data length]; i++) {
-        [hex appendFormat:@"%02X" , bytes[i]];
-    }
-    return hex;
-}
-
 // Returns an array containing the certificate
 - (NSArray*)getCertificate:(SecIdentityRef) identity {
     SecCertificateRef certificate = nil;
@@ -571,60 +632,61 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
 }
 
 // Returns the identity
-- (SecIdentityRef)getClientCertificate {
-    SecIdentityRef identityApp = nil;
-    CFDataRef p12Data = (__bridge CFDataRef)[CryptoManager readP12FromFile];
-
-    CFStringRef password = CFSTR("limelight");
-    const void *keys[] = { kSecImportExportPassphrase };
-    const void *values[] = { password };
-    CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, 1, NULL, NULL);
-    CFArrayRef items = nil;
-    OSStatus securityError = SecPKCS12Import(p12Data, options, &items);
-
-    if (securityError == errSecSuccess) {
-        //Log(LOG_D, @"Success opening p12 certificate. Items: %ld", CFArrayGetCount(items));
-        CFDictionaryRef identityDict = CFArrayGetValueAtIndex(items, 0);
-        identityApp = (SecIdentityRef)CFRetain(CFDictionaryGetValue(identityDict, kSecImportItemIdentity));
-        CFRelease(items);
-    } else {
-        Log(LOG_E, @"Error opening Certificate.");
-    }
-    
-    CFRelease(options);
-    CFRelease(password);
-    
-    return identityApp;
+- (SecIdentityRef)getClientIdentity {
+    return [CryptoManager copyClientIdentity];
 }
 
 - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(nonnull void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * __nullable))completionHandler {
     // Allow untrusted server certificates
     if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])
     {
-        if (SecTrustGetCertificateCount(challenge.protectionSpace.serverTrust) != 1) {
+        NSURLSessionAuthChallengeDisposition rejectDisposition = (_requestPinnedCert != nil)
+            ? NSURLSessionAuthChallengeCancelAuthenticationChallenge
+            : NSURLSessionAuthChallengePerformDefaultHandling;
+
+        CFArrayRef certChain = SecTrustCopyCertificateChain(challenge.protectionSpace.serverTrust);
+        if (certChain == NULL || CFArrayGetCount(certChain) != 1) {
             Log(LOG_E, @"Server certificate count mismatch");
-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+            if (certChain != NULL) {
+                CFRelease(certChain);
+            }
+            if (_requestPinnedCert != nil) {
+                _requestCertMismatch = YES;
+            }
+            completionHandler(rejectDisposition, NULL);
             return;
         }
         
-        SecCertificateRef actualCert = SecTrustGetCertificateAtIndex(challenge.protectionSpace.serverTrust, 0);
-        if (actualCert == nil) {
+        SecCertificateRef actualCert = (SecCertificateRef)CFArrayGetValueAtIndex(certChain, 0);
+        if (actualCert == NULL) {
             Log(LOG_E, @"Server certificate parsing error");
-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+            CFRelease(certChain);
+            if (_requestPinnedCert != nil) {
+                _requestCertMismatch = YES;
+            }
+            completionHandler(rejectDisposition, NULL);
             return;
         }
         
         CFDataRef actualCertData = SecCertificateCopyData(actualCert);
+        CFRelease(certChain);
         if (actualCertData == nil) {
             Log(LOG_E, @"Server certificate data parsing error");
-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+            if (_requestPinnedCert != nil) {
+                _requestCertMismatch = YES;
+            }
+            completionHandler(rejectDisposition, NULL);
             return;
         }
         
-        if (!CFEqual(actualCertData, (__bridge CFDataRef)_serverCert)) {
+        NSData* expectedCert = _requestPinnedCert != nil ? _requestPinnedCert : _serverCert;
+        if (expectedCert == nil || !CFEqual(actualCertData, (__bridge CFDataRef)expectedCert)) {
             Log(LOG_E, @"Server certificate mismatch");
             CFRelease(actualCertData);
-            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, NULL);
+            if (_requestPinnedCert != nil) {
+                _requestCertMismatch = YES;
+            }
+            completionHandler(rejectDisposition, NULL);
             return;
         }
         
@@ -637,9 +699,14 @@ static NSString* const kNoRedirectProperty = @"MoonlightNoRedirect";
     // Respond to client certificate challenge with our certificate
     else if ([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodClientCertificate])
     {
-        SecIdentityRef identity = [self getClientCertificate];
+        SecIdentityRef identity = [self getClientIdentity];
+        if (identity == NULL) {
+            Log(LOG_E, @"Failed to load client certificate identity");
+            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
+            return;
+        }
         NSArray* certArray = [self getCertificate:identity];
-        NSURLCredential* newCredential = [NSURLCredential credentialWithIdentity:identity certificates:certArray persistence:NSURLCredentialPersistencePermanent];
+        NSURLCredential* newCredential = [NSURLCredential credentialWithIdentity:identity certificates:certArray persistence:NSURLCredentialPersistenceForSession];
         CFRelease(identity);
         completionHandler(NSURLSessionAuthChallengeUseCredential, newCredential);
     }

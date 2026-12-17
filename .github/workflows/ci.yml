@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     name: Build (${{ matrix.platform }})
-    runs-on: macos-latest
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +34,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Download dependencies
+        run: python3 setup-deps.py
 
       - name: Download ${{ matrix.platform }} platform
         # The simulator-runtime download is flaky on hosted runners ("Unable to connect to simulator",

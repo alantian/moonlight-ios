@@ -8,7 +8,6 @@
 
 #import "ControllerSupport.h"
 #import "OnScreenControls.h"
-#import "Moonlight-Swift.h"
 #import "StreamConfiguration.h"
 
 @protocol UserInteractionDelegate <NSObject>
@@ -24,9 +23,9 @@
 @end
 
 #if TARGET_OS_TV
-@interface StreamView : UIView <X1KitMouseDelegate, UITextFieldDelegate>
+@interface StreamView : UIView <UITextFieldDelegate>
 #else
-@interface StreamView : UIView <X1KitMouseDelegate, UITextFieldDelegate, UIPointerInteractionDelegate, UIPencilInteractionDelegate>
+@interface StreamView : UIView <UITextFieldDelegate, UIPointerInteractionDelegate, UIPencilInteractionDelegate>
 #endif
 
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
@@ -35,6 +34,7 @@
 - (void) showOnScreenControls;
 - (void) setStreamAspectRatio:(float)ratio;
 - (OnScreenControlsLevel) getCurrentOscState;
+- (CGSize) getVideoAreaSize;
 
 #if !TARGET_OS_TV
 - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;

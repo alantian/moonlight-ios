@@ -306,9 +306,7 @@ void LogFlushDebugLog(void) {
     if (s_FileQueue != nil) {
         dispatch_sync(s_FileQueue, ^{
             if (s_File != nil) {
-                if (@available(iOS 13.0, tvOS 13.0, *)) {
-                    [s_File synchronizeAndReturnError:nil];
-                }
+                [s_File synchronizeAndReturnError:nil];
             }
         });
     }
@@ -325,12 +323,7 @@ static void LogWriteToDebugFile(NSString* line) {
             s_FileFull = YES;
             data = [@"Log size limit reached!\n" dataUsingEncoding:NSUTF8StringEncoding];
         }
-        if (@available(iOS 13.0, tvOS 13.0, *)) {
-            [s_File writeData:data error:nil];
-        }
-        else {
-            [s_File writeData:data];
-        }
+        [s_File writeData:data error:nil];
         s_FileBytes += data.length;
     });
 }

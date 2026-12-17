@@ -31,14 +31,8 @@
              httpsPort:(unsigned short) httpsPort
             serverCert:(NSData*) serverCert
             useTrueUid:(BOOL) useTrueUid;
-- (void) setServerCert:(NSData*) serverCert;
 - (void) setUseTrueUid:(BOOL) useTrueUid;
-- (NSURLRequest*) newPairRequest:(NSData*)salt clientCert:(NSData*)clientCert;
-- (NSURLRequest*) newUnpairRequest;
-- (NSURLRequest*) newChallengeRequest:(NSData*)challenge;
-- (NSURLRequest*) newChallengeRespRequest:(NSData*)challengeResp;
-- (NSURLRequest*) newClientSecretRespRequest:(NSString*)clientPairSecret;
-- (NSURLRequest*) newPairChallenge;
+- (NSString*) uniqueId;
 - (NSURLRequest*) newAppListRequest;
 - (NSURLRequest*) newServerInfoRequest:(bool)fastFail;
 - (NSURLRequest*) newHttpServerInfoRequest:(bool)fastFail;
@@ -61,6 +55,14 @@
 - (void) executeRequestSynchronously:(HttpRequest*)request;
 // Single attempt: no fallback request and redirects are not followed
 - (HttpRawResponse*) executeRawRequestSynchronously:(NSURLRequest*)request;
+- (NSData*) executeRawRequestWithPath:(NSString*)path
+                                query:(NSString*)query
+                             useHttps:(BOOL)useHttps
+                             postBody:(NSData*)postBody
+                          contentType:(NSString*)contentType
+                            timeoutMs:(uint32_t)timeoutMs
+                           pinnedCert:(NSData*)pinnedCert
+                                error:(NSError**)error;
 
 @end
 

@@ -20,8 +20,6 @@ typedef NS_ENUM(int, State) {
     StateOnline
 };
 
-FOUNDATION_EXPORT NSString *const deviceName;
-
 + (NSData*) randomBytes:(NSInteger)length;
 + (NSString*) bytesToHex:(NSData*)data;
 + (NSData*) hexToBytes:(NSString*) hex;
@@ -31,6 +29,7 @@ FOUNDATION_EXPORT NSString *const deviceName;
 + (NSString*) addressPortStringToAddress:(NSString*)addressPort;
 + (unsigned short) addressPortStringToPort:(NSString*)addressPort;
 + (NSString*) addressAndPortToAddressPortString:(NSString*)address port:(unsigned short)port;
++ (CGSize) getDisplayResolutionForWindow:(UIWindow*)window safeArea:(BOOL)safeArea;
 
 #if !TARGET_OS_TV
 + (void) launchUrl:(NSString*)urlString;

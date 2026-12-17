@@ -17,6 +17,7 @@
                        framerate:(NSInteger)framerate
                           height:(NSInteger)height
                            width:(NSInteger)width
+                  resolutionMode:(ResolutionMode)resolutionMode
                 audioConfig:(NSInteger)audioConfig
                 onscreenControls:(NSInteger)onscreenControls
                    optimizeGames:(BOOL)optimizeGames
@@ -26,9 +27,9 @@
                   preferredCodec:(uint32_t)preferredCodec
                   useFramePacing:(BOOL)useFramePacing
                        enableHdr:(BOOL)enableHdr
-                  btMouseSupport:(BOOL)btMouseSupport
                absoluteTouchMode:(BOOL)absoluteTouchMode
-                    statsOverlay:(BOOL)statsOverlay;
+                    statsOverlay:(BOOL)statsOverlay
+                videoScalingMode:(uint32_t)videoScalingMode;
 
 - (NSArray*) getHosts;
 - (void) updateHost:(TemporaryHost*)host;
@@ -37,8 +38,5 @@
 - (void) removeApp:(TemporaryApp*)app;
 
 - (TemporarySettings*) getSettings;
-
-- (void) updateUniqueId:(NSString*)uniqueId;
-- (NSString*) getUniqueId;
 
 @end
