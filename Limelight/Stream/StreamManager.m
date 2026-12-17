@@ -184,6 +184,48 @@
     }
 }
 
+// Vibeshine (and Sunshine) send the termination and drop the ENet peer right after it when a
+// game exits on the host; if both arrive in one ENet service round, ENet discards the
+// termination and moonlight-common-c reports -1. Only an authenticated answer counts: the
+// unpaired HTTP view never reports a running game. A non-zero game is asked about once more a
+// second later (the host may still be tearing it down); no answer returns NO right away so a
+// reconnect isn't delayed.
+- (BOOL) hostHasNoRunningGame {
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) {
+            [NSThread sleepForTimeInterval:1.0];
+        }
+        
+        HttpManager* hMan = [[HttpManager alloc] initWithAddress:_config.host httpsPort:_config.httpsPort
+                                                         serverCert:_config.serverCert];
+        ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:true]]];
+        if (![serverInfoResp isStatusOk]) {
+            Log(LOG_I, @"Connection dropped (-1) and the host did not answer /serverinfo");
+            return NO;
+        }
+        if (![[[serverInfoResp getStringTag:TAG_PAIR_STATUS] trim] isEqualToString:@"1"]) {
+            Log(LOG_I, @"Connection dropped (-1); /serverinfo answer is not authenticated");
+            return NO;
+        }
+        
+        // Same rule as ServerInfoResponse populateHost: currentgame only counts while busy
+        NSString* state = [[serverInfoResp getStringTag:TAG_STATE] trim];
+        NSString* currentGame = [[serverInfoResp getStringTag:TAG_CURRENT_GAME] trim];
+        if (state == nil || currentGame == nil) {
+            Log(LOG_I, @"Connection dropped (-1); /serverinfo lacks state/currentgame");
+            return NO;
+        }
+        if (![state hasSuffix:@"_SERVER_BUSY"] || [currentGame intValue] == 0) {
+            Log(LOG_I, @"Connection dropped (-1), but the host runs no game any more: the game ended on the host");
+            return YES;
+        }
+        Log(LOG_I, @"Connection dropped (-1); host current game: %@", currentGame);
+    }
+    
+    return NO;
+}
+
 // Returns YES once the connection creation was queued on the main thread
 - (BOOL)launchAndCreateConnection {
     if ([self isStopped]) {
