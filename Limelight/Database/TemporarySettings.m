@@ -171,7 +171,6 @@ static const int pyroWaveBitrateTable[] = {
     self.optimizeGames = [[NSUserDefaults standardUserDefaults] boolForKey:@"optimizeGames"];
     self.multiController = [[NSUserDefaults standardUserDefaults] boolForKey:@"multipleControllers"];
     self.swapABXYButtons = [[NSUserDefaults standardUserDefaults] boolForKey:@"swapABXYButtons"];
-    self.btMouseSupport = [[NSUserDefaults standardUserDefaults] boolForKey:@"btMouseSupport"];
     self.statsOverlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"statsOverlay"];
     self.tv120HzOutput = [[NSUserDefaults standardUserDefaults] boolForKey:PREF_TV_120HZ_OUTPUT];
     self.pencilAsPen = YES;
@@ -198,6 +197,7 @@ static const int pyroWaveBitrateTable[] = {
             abort();
     }
     self.onscreenControls = [NSNumber numberWithInteger:OnScreenControlsLevelOff];
+    self.resolutionMode = RESOLUTION_MODE_FIXED;
     
     // The Settings app can't react to a codec change, so the rule of our other clients is
     // applied here, the next time the settings are read. The stock default is for the mode
@@ -215,6 +215,15 @@ static const int pyroWaveBitrateTable[] = {
     self.framerate = settings.framerate;
     self.height = settings.height;
     self.width = settings.width;
+    self.resolutionMode = (ResolutionMode)settings.resolutionMode;
+    if (self.resolutionMode == RESOLUTION_MODE_FIXED) {
+        if ([self.width intValue] == -1) {
+            self.resolutionMode = RESOLUTION_MODE_FULL;
+        }
+        else if ([self.width intValue] == -2) {
+            self.resolutionMode = RESOLUTION_MODE_SAFE_AREA;
+        }
+    }
     self.audioConfig = settings.audioConfig;
     self.preferredCodec = settings.preferredCodec;
     self.useFramePacing = settings.useFramePacing;
@@ -224,7 +233,6 @@ static const int pyroWaveBitrateTable[] = {
     self.multiController = settings.multiController;
     self.swapABXYButtons = settings.swapABXYButtons;
     self.onscreenControls = settings.onscreenControls;
-    self.btMouseSupport = settings.btMouseSupport;
     self.absoluteTouchMode = settings.absoluteTouchMode;
     self.statsOverlay = settings.statsOverlay;
     
@@ -240,9 +248,9 @@ static const int pyroWaveBitrateTable[] = {
     // NSUserDefaults rather than a new Core Data model version (see PyroWave above)
     [defaults registerDefaults:@{ PREF_PENCIL_AS_PEN: @YES }];
     self.pencilAsPen = [defaults boolForKey:PREF_PENCIL_AS_PEN];
+    self.videoScalingMode = (typeof(self.videoScalingMode))settings.videoScalingMode;
 #endif
     [self readVibeshineSettings];
-    self.uniqueId = settings.uniqueId;
     
     return self;
 }

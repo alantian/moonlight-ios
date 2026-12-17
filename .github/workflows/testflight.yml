@@ -87,6 +87,11 @@ jobs:
           submodules: recursive
           persist-credentials: false # nothing later needs the token; keep it out of .git/config
 
+      # Prebuilt SDL3/opus/FFmpeg/OpenSSL/expat from moonlight-stream/moonlight-mobile-deps (upstream
+      # 18f5040; same step as upstream's ci.yml). libs/ is no longer in the repository.
+      - name: Download dependencies
+        run: python3 setup-deps.py
+
       - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"

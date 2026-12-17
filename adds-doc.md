@@ -244,7 +244,8 @@ is set on the host.
 On a host that supports live bitrate changes (Vibeshine), the gesture that normally disconnects opens a menu
 instead:
 
-- **iPhone and iPad:** swipe in from the left edge of the screen.
+- **iPhone and iPad:** swipe in from the left edge of the screen. As with ending a stream, the swipe must be
+  deliberate: drag at least a few centimetres to the right and let go (a tap or short drag at the edge is ignored).
 - **Apple TV:** press **Play/Pause** on the remote.
 
 On every other host these gestures disconnect at once, as in stock Moonlight. On Apple TV, a double press of the

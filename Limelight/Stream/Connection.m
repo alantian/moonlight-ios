@@ -15,8 +15,10 @@
 #import <VideoToolbox/VideoToolbox.h>
 #import <Network/Network.h>
 
-#define SDL_MAIN_HANDLED
-#import <SDL.h>
+#if !__has_include(<SDL3/SDL.h>) || !__has_include("opus_multistream.h")
+#error "Missing dependencies. Please run 'python3 setup-deps.py' to fetch prebuilt libraries."
+#endif
+#import <SDL3/SDL.h>
 
 #include "Limelight.h"
 #include "opus_multistream.h"
@@ -60,7 +62,7 @@ static uint64_t captureClockGeneration, captureClockLastUncertaintyUs, captureCl
 static int64_t captureClockOffsetUs;
 static void ClearCaptureLatencyHistory(void);
 
-static SDL_AudioDeviceID audioDevice;
+static SDL_AudioStream* audioStream;
 static OPUS_MULTISTREAM_CONFIGURATION audioConfig;
 static void* audioBuffer;
 static int audioFrameSize;
@@ -404,21 +406,24 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int flags)
 {
     int err;
-    SDL_AudioSpec want, have;
+    SDL_AudioSpec want;
+    char samplesPerFrame[16];
     
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         Log(LOG_E, @"Failed to initialize audio subsystem: %s\n", SDL_GetError());
         return -1;
     }
+
+    snprintf(samplesPerFrame, sizeof(samplesPerFrame), "%d", opusConfig->samplesPerFrame);
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, samplesPerFrame);
         
     SDL_zero(want);
     want.freq = opusConfig->sampleRate;
-    want.format = AUDIO_S16;
+    want.format = SDL_AUDIO_S16;
     want.channels = opusConfig->channelCount;
-    want.samples = opusConfig->samplesPerFrame;
 
-    audioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (audioDevice == 0) {
+    audioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, NULL, NULL);
+    if (audioStream == NULL) {
         Log(LOG_E, @"Failed to open audio device: %s\n", SDL_GetError());
         ArCleanup();
         return -1;
@@ -450,7 +455,11 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     AjbInit(&iPadAudioBuffer, opusConfig->sampleRate * (Uint32)sizeof(short) * opusConfig->channelCount);
     // SDL opens the device paused. On iPad, collect a few packets before playback.
     if (!usesIPadAudioBuffer) {
-        SDL_PauseAudioDevice(audioDevice, 0);
+        if (!SDL_ResumeAudioStreamDevice(audioStream)) {
+            Log(LOG_E, @"Failed to resume audio device: %s\n", SDL_GetError());
+            ArCleanup();
+            return -1;
+        }
     }
     else {
         // SDL stops consuming audio during an audio session interruption (call, Siri, ...),
@@ -499,9 +508,9 @@ void ArCleanup(void)
         opusDecoder = NULL;
     }
     
-    if (audioDevice != 0) {
-        SDL_CloseAudioDevice(audioDevice);
-        audioDevice = 0;
+    if (audioStream != NULL) {
+        SDL_DestroyAudioStream(audioStream);
+        audioStream = NULL;
     }
     
     if (audioBuffer != NULL) {
@@ -515,32 +524,33 @@ void ArCleanup(void)
 static void QueueIPadAudio(int samples, Uint32 now)
 {
     Uint32 bytes = (Uint32)samples * (Uint32)sizeof(short) * audioConfig.channelCount;
-    Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
+    int queuedBytes = SDL_GetAudioStreamQueued(audioStream);
+    Uint32 queued = queuedBytes > 0 ? (Uint32)queuedBytes : 0;
     Uint32 gapMs;
 
     if (atomic_exchange(&iPadAudioCheckBacklog, false) && AjbIsBacklogStale(&iPadAudioBuffer, queued)) {
         Log(LOG_I, @"iPad audio: dropping %u ms of audio queued while output was stopped",
             (unsigned)((Uint64)queued * 1000 / iPadAudioBuffer.bytesPerSecond));
-        SDL_PauseAudioDevice(audioDevice, 1);
-        SDL_ClearQueuedAudio(audioDevice);
+        SDL_PauseAudioStreamDevice(audioStream);
+        SDL_ClearAudioStream(audioStream);
         AjbRestartPriming(&iPadAudioBuffer);
         queued = 0;
     }
 
     if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
-        SDL_PauseAudioDevice(audioDevice, 1);
+        SDL_PauseAudioStreamDevice(audioStream);
         Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadAudioBuffer.primeMs);
     }
 
     if (!AjbShouldQueue(&iPadAudioBuffer, queued, bytes)) {
         return;
     }
-    if (SDL_QueueAudio(audioDevice, audioBuffer, bytes) < 0) {
+    if (!SDL_PutAudioStreamData(audioStream, audioBuffer, (int)bytes)) {
         Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
         return;
     }
     if (AjbShouldResume(&iPadAudioBuffer, queued + bytes)) {
-        SDL_PauseAudioDevice(audioDevice, 0);
+        SDL_ResumeAudioStreamDevice(audioStream);
     }
 }
 
@@ -563,13 +573,13 @@ void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
         }
         // Provide backpressure on the queue to ensure too many frames don't build up
         // in SDL's audio queue.
-        while (SDL_GetQueuedAudioSize(audioDevice) / audioFrameSize > 10) {
+        while (SDL_GetAudioStreamQueued(audioStream) / audioFrameSize > 10) {
             SDL_Delay(1);
         }
         
-        if (SDL_QueueAudio(audioDevice,
-                           audioBuffer,
-                           sizeof(short) * decodeLen * audioConfig.channelCount) < 0) {
+        if (!SDL_PutAudioStreamData(audioStream,
+                                    audioBuffer,
+                                    (int)(sizeof(short) * decodeLen * audioConfig.channelCount))) {
             Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
         }
     }
@@ -605,24 +615,6 @@ void ClConnectionStarted(void)
 void ClConnectionTerminated(int errorCode)
 {
     [_callbacks connectionTerminated: errorCode];
-}
-
-void ClLogMessage(const char* format, ...)
-{
-    // Redacted, then to stderr as before (and the debug log file in debug mode).
-    // Called on moonlight-common-c threads that have no autorelease pool.
-    @autoreleasepool {
-        char message[4096];
-        va_list va;
-        va_start(va, format);
-        vsnprintf(message, sizeof(message), format, va);
-        va_end(va);
-        NSString* line = [NSString stringWithUTF8String:message];
-        if (line == nil) {
-            line = [NSString stringWithCString:message encoding:NSISOLatin1StringEncoding];
-        }
-        LogRaw(line);
-    }
 }
 
 void ClRumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor)
@@ -818,7 +810,6 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _clCallbacks.stageFailed = ClStageFailed;
     _clCallbacks.connectionStarted = ClConnectionStarted;
     _clCallbacks.connectionTerminated = ClConnectionTerminated;
-    _clCallbacks.logMessage = ClLogMessage;
     _clCallbacks.rumble = ClRumble;
     _clCallbacks.connectionStatusUpdate = ClConnectionStatusUpdate;
     _clCallbacks.setHdrMode = ClSetHdrMode;

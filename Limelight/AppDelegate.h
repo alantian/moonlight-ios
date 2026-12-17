@@ -25,18 +25,15 @@
 extern NSString* const MLDeepLinkReceivedNotification;
 
 - (void)saveContext;
-// Called by the scene delegates for opened URLs (launch or while running)
-- (void)handleOpenedURLs:(NSSet<UIOpenURLContext*>*)URLContexts API_AVAILABLE(ios(13.0), tvos(13.0));
+// Called by SceneDelegate for opened URLs (launch or while running)
+- (void)handleOpenedURLs:(NSSet<UIOpenURLContext*>*)URLContexts;
 - (NSURL *)applicationDocumentsDirectory;
 - (NSURL*) getStoreURL;
 
 @end
 
-#if !TARGET_OS_TV
-// Required by iOS 27: apps built with the current SDK must use the scene lifecycle
 @interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
 
 @property (strong, nonatomic) UIWindow *window;
 
 @end
-#endif

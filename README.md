@@ -45,6 +45,10 @@ GitHub releases so it installs updates and refreshes the app by itself.
 
 Settings and paired PCs are kept across refreshes and updates.
 
+**Requirements:** iOS / iPadOS 17 or later, Apple TV with tvOS 17 or later — the same minimum as upstream Moonlight,
+which builds with Xcode 27's recommended deployment target since moonlight-stream/moonlight-ios@d31febf. Releases up to
+`v9.0.2-vibe.14` still installed on iOS/tvOS 15 and 16.
+
 ## What this fork adds over upstream
 
 - Unsigned IPA builds for iPhone/iPad and Apple TV in CI, published with every release.
@@ -199,6 +203,8 @@ Check out [the Moonlight wiki](https://github.com/moonlight-stream/moonlight-doc
 * Install Xcode from the [App Store page](https://apps.apple.com/us/app/xcode/id497799835)
 * Run `git clone --recursive https://github.com/moonlight-stream/moonlight-ios.git`
   *  If you've already clone the repo without `--recursive`, run `git submodule update --init --recursive`
+* Run `python3 setup-deps.py` from within `moonlight-ios/` to download prebuilt dependencies
+  * Perform `git submodule update --init --recursive` and `python3 setup-deps.py` each time you pull new changes from the Git repository
 * Open Moonlight.xcodeproj in Xcode
 * To run on a real device, you will need to locally modify the signing options:
     * Click on "Moonlight" at the top of the left sidebar

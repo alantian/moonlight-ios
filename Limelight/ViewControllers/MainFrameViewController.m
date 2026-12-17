@@ -58,6 +58,7 @@
     NSCache* _boxArtCache;
     bool _background;
     int _deepLinkRetries;
+    BOOL _largeAppTiles;
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
 #endif
@@ -124,13 +125,54 @@ static NSMutableSet* hostList;
 - (void)disableUpButton {
 #if !TARGET_OS_TV
     [self->_upButton setTitle:nil];
+    self->_upButton.hidden = YES;
 #endif
 }
 
 - (void)enableUpButton {
 #if !TARGET_OS_TV
-    [self->_upButton setTitle:@"Select New Host"];
+    [self->_upButton setTitle:@"Hosts"];
+    self->_upButton.hidden = NO;
 #endif
+}
+
+- (void)configureNavigationBarAppearance {
+    UINavigationBar *navigationBar = self.navigationController.navigationBar;
+    navigationBar.translucent = YES;
+    navigationBar.tintColor = [UIColor whiteColor];
+
+#if !TARGET_OS_TV
+    // MainFrameViewController uses a dark background even when the system is in
+    // Light Mode, so keep the navigation bar in Dark Mode for legibility and
+    // dark translucent/Liquid Glass styling.
+    navigationBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+
+    UINavigationBarAppearance *appearance = [[UINavigationBarAppearance alloc] init];
+    [appearance configureWithDefaultBackground];
+    appearance.backgroundEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+    // Match Moonlight's dark charcoal palette (#1F2124) with translucency so the
+    // bar stays clearly distinct from the gray canvas on both Hosts and App Grid.
+    appearance.backgroundColor = [UIColor colorWithRed:0.122 green:0.129 blue:0.141 alpha:0.85];
+    appearance.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.15];
+    appearance.titleTextAttributes = @{ NSForegroundColorAttributeName: [UIColor whiteColor] };
+
+    navigationBar.standardAppearance = appearance;
+    navigationBar.compactAppearance = appearance;
+    navigationBar.scrollEdgeAppearance = appearance;
+    navigationBar.compactScrollEdgeAppearance = appearance;
+#else
+    // tvOS doesn't support UINavigationBarAppearance
+    navigationBar.barTintColor = [UIColor colorWithRed:0.122 green:0.129 blue:0.141 alpha:1.0];
+    navigationBar.titleTextAttributes = @{ NSForegroundColorAttributeName: [UIColor whiteColor] };
+#endif
+}
+
+- (CGRect)hostScrollViewFrame {
+    // With a translucent navigation bar, the collection view extends full-screen
+    // and its top adjustedContentInset places content y=0 right below the bar.
+    UIEdgeInsets safeAreaInsets = self.view.safeAreaInsets;
+    CGFloat height = MAX(0, self.view.bounds.size.height - safeAreaInsets.top - safeAreaInsets.bottom);
+    return CGRectMake(0, 0, self.view.bounds.size.width, height);
 }
 
 - (void)updateTitle {
@@ -310,6 +352,7 @@ static NSMutableSet* hostList;
     [self disableUpButton];
     
     [self.collectionView reloadData];
+    [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
     [self.view addSubview:hostScrollView];
 }
 
@@ -421,6 +464,7 @@ static NSMutableSet* hostList;
             } else {
                 // Update the host object with this data
                 [serverInfoResp populateHost:host];
+                [hMan setUseTrueUid:!host.isNvidiaServerSoftware];
                 if (host.pairState == PairStatePaired) {
                     Log(LOG_I, @"Already Paired");
                     [self alreadyPaired];
@@ -447,7 +491,19 @@ static NSMutableSet* hostList;
 }
 
 - (UIViewController*) activeViewController {
-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
+    UIWindow *window = self.view.window;
+    if (window == nil) {
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
+                UIWindowScene *windowScene = (UIWindowScene*)scene;
+                window = windowScene.keyWindow ?: windowScene.windows.firstObject;
+                if (window != nil) {
+                    break;
+                }
+            }
+        }
+    }
+    UIViewController *topController = window.rootViewController;
 
     while (topController.presentedViewController) {
         topController = topController.presentedViewController;
@@ -733,7 +789,15 @@ static NSMutableSet* hostList;
             });
         }];
     }]];
-    [alertController addTextFieldWithConfigurationHandler:nil];
+    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        textField.spellCheckingType = UITextSpellCheckingTypeNo;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        textField.smartDashesType = UITextSmartDashesTypeNo;
+        textField.smartQuotesType = UITextSmartQuotesTypeNo;
+        textField.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+        textField.inlinePredictionType = UITextInlinePredictionTypeNo;
+    }];
     [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
 }
 
@@ -763,16 +827,27 @@ static NSMutableSet* hostList;
 #else
     BOOL tv120HzOutput = NO;
 #endif
-    if (@available(iOS 10.3, *)) {
-        // Don't stream more FPS than the display can show
-        if (!tv120HzOutput && _streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
-            _streamConfig.frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
-            Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
-        }
+    // Don't stream more FPS than the display can show. The main screen isn't
+    // necessarily the one we're on (like with the inner display of iPhone Duo).
+    UIScreen* screen = self.view.window.windowScene.screen ?: [UIScreen mainScreen];
+    if (!tv120HzOutput && _streamConfig.frameRate > screen.maximumFramesPerSecond) {
+        _streamConfig.frameRate = (int)screen.maximumFramesPerSecond;
+        Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
     }
     
-    _streamConfig.height = [streamSettings.height intValue];
-    _streamConfig.width = [streamSettings.width intValue];
+    if (streamSettings.resolutionMode == RESOLUTION_MODE_FULL ||
+        streamSettings.resolutionMode == RESOLUTION_MODE_SAFE_AREA) {
+        // Match the display we're about to stream on
+        CGSize displayResolution = [Utils getDisplayResolutionForWindow:self.view.window
+                                                               safeArea:streamSettings.resolutionMode == RESOLUTION_MODE_SAFE_AREA];
+        _streamConfig.width = displayResolution.width;
+        _streamConfig.height = displayResolution.height;
+        Log(LOG_I, @"Matching display resolution: %dx%d", _streamConfig.width, _streamConfig.height);
+    }
+    else {
+        _streamConfig.height = [streamSettings.height intValue];
+        _streamConfig.width = [streamSettings.width intValue];
+    }
 #if TARGET_OS_TV
     // Don't allow streaming 4K on the Apple TV HD
     if (_streamConfig.height >= 2160 && [TemporarySettings tvStreamsAtMost1080p]) {
@@ -857,11 +932,9 @@ static NSMutableSet* hostList;
     
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
-#if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
             if (VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)) {
                 _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_AV1_MAIN8;
             }
-#endif
             // Fall-through
             
         case CODEC_PREF_PYROWAVE: // Stock formats, used if the host doesn't offer PyroWave
@@ -887,13 +960,11 @@ static NSMutableSet* hostList;
         }
     }
     
-#if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
     // Add the AV1 Main10 format if AV1 and HDR are both enabled and supported
     if ((_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_AV1) && streamSettings.enableHdr &&
         VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) && (AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10) != 0) {
         _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_AV1_MAIN10;
     }
-#endif
 }
 
 - (void)appLongClicked:(TemporaryApp *)app view:(UIView *)view {
@@ -1215,25 +1286,79 @@ static NSMutableSet* hostList;
     [_loadingFrame dismissLoadingFrame:completion];
 }
 
-- (void)adjustScrollViewForSafeArea:(UIScrollView*)view {
-    if (@available(iOS 11.0, *)) {
-        if (self.view.safeAreaInsets.left >= 20 || self.view.safeAreaInsets.right >= 20) {
-            view.contentInset = UIEdgeInsetsMake(0, 20, 0, 20);
-        }
+- (void)updateHostScrollViewInsets {
+    if (hostScrollView == nil) {
+        return;
     }
+
+    UIEdgeInsets safeInsets = self.view.safeAreaInsets;
+    CGFloat horizontalSafe = safeInsets.left + safeInsets.right;
+    CGFloat availableWidth = MAX(0, hostScrollView.bounds.size.width - horizontalSafe);
+    CGFloat extraHorizontal = MAX(0, (availableWidth - hostScrollView.contentSize.width) / 2.0);
+    hostScrollView.contentInset = UIEdgeInsetsMake(0, safeInsets.left + extraHorizontal, 0, safeInsets.right + extraHorizontal);
 }
 
 // Adjust the subviews for the safe area on the iPhone X.
 - (void)viewSafeAreaInsetsDidChange {
     [super viewSafeAreaInsetsDidChange];
     
-    [self adjustScrollViewForSafeArea:self.collectionView];
-    [self adjustScrollViewForSafeArea:self->hostScrollView];
+    [self updateHostScrollViewInsets];
+    [self.view setNeedsLayout];
 }
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+
+    // Our view can change size (like when an iPhone Duo is folded or unfolded),
+    // so keep the host list sized to it and lay the hosts out again if it changes.
+    CGRect hostFrame = [self hostScrollViewFrame];
+    if (hostScrollView != nil && !CGRectEqualToRect(hostScrollView.frame, hostFrame)) {
+        hostScrollView.frame = hostFrame;
+        [self updateHosts];
+    }
+
+#if !TARGET_OS_TV
+    // The app tiles are scaled when their cells are configured, so reload them
+    // if a display change means we now need a different tile size.
+    BOOL largeAppTiles = [self shouldUseLargeAppTiles];
+    if (largeAppTiles != _largeAppTiles) {
+        _largeAppTiles = largeAppTiles;
+        [self.collectionView reloadData];
+    }
+#endif
+}
+
+#if !TARGET_OS_TV
+- (BOOL)shouldUseLargeAppTiles {
+    // Use iPad-sized tiles on displays that are regular-sized in both dimensions, like
+    // the inner display of iPhone Duo, rather than phone-sized tiles.
+    return self.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular &&
+        self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassRegular;
+}
+
+- (CGSize)collectionView:(UICollectionView *)collectionView layout:(UICollectionViewLayout *)collectionViewLayout sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
+    CGSize itemSize = ((UICollectionViewFlowLayout*)collectionViewLayout).itemSize;
+    if ([self shouldUseLargeAppTiles] && itemSize.width < 150) {
+        // Same size as the iPad storyboard's tiles and our app views
+        return CGSizeMake(150, 200);
+    }
+    return itemSize;
+}
+#endif
 
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+
+    [self configureNavigationBarAppearance];
+#if TARGET_OS_TV
+    UIImageSymbolConfiguration *settingsIconConfig = [UIImageSymbolConfiguration configurationWithPointSize:40 weight:UIImageSymbolWeightMedium];
+    _settingsButton.image = [UIImage systemImageNamed:@"gearshape" withConfiguration:settingsIconConfig];
+#else
+    _settingsButton.image = [UIImage systemImageNamed:@"gearshape"];
+#endif
+    _settingsButton.title = nil;
+    _settingsButton.accessibilityLabel = @"Settings";
     
     // For UI tests (MoonlightUITests, MoonlightTVUITests)
     _settingsButton.accessibilityIdentifier = @"settingsButton";
@@ -1257,6 +1382,11 @@ static NSMutableSet* hostList;
     // Disable bounce-back on reveal VC otherwise the settings will snap closed
     // if the user drags all the way off the screen opposite the settings pane.
     self.revealViewController.bounceBackOnOverdraw = NO;
+
+    // The navigation bar can sit below a reserved area at the top of the screen even
+    // with the status bar hidden (like on iPhone Duo), so fill that area with the
+    // navigation bar color instead of leaving a black band above the bar.
+    self.navigationController.view.backgroundColor = [UIColor colorWithRed:0.122 green:0.129 blue:0.141 alpha:1.0];
 #else
     // The settings button will direct the user into the Settings app on tvOS
     [_settingsButton setTarget:self];
@@ -1269,8 +1399,6 @@ static NSMutableSet* hostList;
     _menuRecognizer = [[UITapGestureRecognizer alloc] init];
     [_menuRecognizer addTarget:self action: @selector(showHostSelectionView)];
     _menuRecognizer.allowedPressTypes = [[NSArray alloc] initWithObjects:[NSNumber numberWithLong:UIPressTypeMenu], nil];
-    
-    self.navigationController.navigationBar.titleTextAttributes = [NSDictionary dictionaryWithObject:[UIColor whiteColor] forKey:NSForegroundColorAttributeName];
 #endif
     
     _loadingFrame = [self.storyboard instantiateViewControllerWithIdentifier:@"loadingFrame"];
@@ -1294,7 +1422,8 @@ static NSMutableSet* hostList;
     _boxArtCache = [[NSCache alloc] init];
         
     hostScrollView = [[ComputerScrollView alloc] init];
-    hostScrollView.frame = CGRectMake(0, self.navigationController.navigationBar.frame.origin.y + self.navigationController.navigationBar.frame.size.height, self.view.frame.size.width, self.view.frame.size.height / 2);
+    hostScrollView.frame = [self hostScrollViewFrame];
+    hostScrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [hostScrollView setShowsHorizontalScrollIndicator:NO];
     hostScrollView.delaysContentTouches = NO;
     
@@ -1653,11 +1782,6 @@ static NSMutableSet* hostList;
     
     [self.navigationController setNavigationBarHidden:NO animated:YES];
     
-    // Hide 1px border line
-    UIImage* fakeImage = [[UIImage alloc] init];
-    [self.navigationController.navigationBar setShadowImage:fakeImage];
-    [self.navigationController.navigationBar setBackgroundImage:fakeImage forBarPosition:UIBarPositionAny barMetrics:UIBarMetricsDefault];
-    
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
     [self handlePendingDeepLink];
@@ -1812,17 +1936,21 @@ static NSMutableSet* hostList;
     addComp.center = CGPointMake(prevEdge, hostScrollView.frame.size.height / 2);
     
     [hostScrollView addSubview:addComp];
-    [hostScrollView setContentSize:CGSizeMake(prevEdge + addComp.frame.size.width, hostScrollView.frame.size.height)];
+    CGFloat trailingPadding = [self hostPaddingForAddView:addComp];
+    [hostScrollView setContentSize:CGSizeMake(CGRectGetMaxX(addComp.frame) + trailingPadding, hostScrollView.frame.size.height)];
+    [self updateHostScrollViewInsets];
+}
+
+- (CGFloat)hostPaddingForAddView:(UIComputerView *)addComp {
+#if TARGET_OS_TV
+    return 100.0;
+#else
+    return addComp.frame.size.width / 2.0;
+#endif
 }
 
 - (float) getCompViewX:(UIComputerView*)comp addComp:(UIComputerView*)addComp prevEdge:(float)prevEdge {
-    float padding;
-    
-#if TARGET_OS_TV
-    padding = 100;
-#else
-    padding = addComp.frame.size.width / 2;
-#endif
+    CGFloat padding = [self hostPaddingForAddView:addComp];
     
     if (prevEdge == -1) {
         return hostScrollView.frame.origin.x + comp.frame.size.width / 2 + padding;
@@ -1850,7 +1978,7 @@ static NSMutableSet* hostList;
     
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGContextRef imageContext =  CGBitmapContextCreate(NULL, width, height, 8, width * 4, colorSpace,
-                                                       kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+                                                       (CGBitmapInfo)kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     CGColorSpaceRelease(colorSpace);
 
     CGContextDrawImage(imageContext, CGRectMake(0, 0, width, height), cgImage);
@@ -1908,26 +2036,34 @@ static NSMutableSet* hostList;
     TemporaryApp* app = _sortedAppList[indexPath.row];
     UIAppView* appView = [[UIAppView alloc] initWithApp:app cache:_boxArtCache andCallback:self];
     
+    CGFloat scale = 1.0;
     if (appView.bounds.size.width > 10.0) {
-        CGFloat scale = cell.bounds.size.width / appView.bounds.size.width;
+        scale = cell.bounds.size.width / appView.bounds.size.width;
         [appView setCenter:CGPointMake(appView.bounds.size.width / 2 * scale, appView.bounds.size.height / 2 * scale)];
         appView.transform = CGAffineTransformMakeScale(scale, scale);
     }
     
-    [cell.subviews.firstObject removeFromSuperview]; // Remove a view that was previously added
-    [cell addSubview:appView];
+    for (UIView *subview in [cell.contentView.subviews copy]) {
+        [subview removeFromSuperview];
+    }
+    cell.clipsToBounds = NO;
+    cell.contentView.clipsToBounds = NO;
+    [cell.contentView addSubview:appView];
     
+    cell.layer.masksToBounds = NO;
+#if !TARGET_OS_TV
     // Shadow opacity is controlled inside UIAppView based on whether the app
     // is hidden or not during the update cycle.
-    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRect:cell.bounds];
-    cell.layer.masksToBounds = NO;
-    cell.layer.shadowColor = [UIColor blackColor].CGColor;
-    cell.layer.shadowOffset = CGSizeMake(1.0f, 5.0f);
-    cell.layer.shadowPath = shadowPath.CGPath;
-    
-#if !TARGET_OS_TV
-    cell.layer.borderWidth = 1;
-    cell.layer.borderColor = [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.3f] CGColor];
+    // On tvOS, UIImageView with adjustsImageWhenAncestorFocused provides its own
+    // rounded corners and focus shadow; a rectangular cell shadowPath leaves
+    // sharp black corners visible behind unselected tiles.
+    CGFloat cornerRadius = appView.layer.cornerRadius * scale;
+    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:cornerRadius];
+    cell.contentView.layer.masksToBounds = NO;
+    cell.contentView.layer.shadowColor = [UIColor blackColor].CGColor;
+    cell.contentView.layer.shadowOffset = CGSizeMake(0.0f, 4.0f);
+    cell.contentView.layer.shadowRadius = 6.0f;
+    cell.contentView.layer.shadowPath = shadowPath.CGPath;
     cell.exclusiveTouch = YES;
 #endif
 
@@ -1964,12 +2100,6 @@ static NSMutableSet* hostList;
     return YES;
 }
 
-#if !TARGET_OS_TV
-- (BOOL)shouldAutorotate {
-    return YES;
-}
-#endif
-
 - (void) disableNavigation {
     self.navigationController.navigationBar.topItem.rightBarButtonItem.enabled = NO;
     self.navigationController.navigationBar.topItem.leftBarButtonItem.enabled = NO;
@@ -1985,15 +2115,5 @@ static NSMutableSet* hostList;
     return YES;
 }
 #endif
-
-- (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context withAnimationCoordinator:(UIFocusAnimationCoordinator *)coordinator {
-    
-#if !TARGET_OS_TV
-    if (context.nextFocusedView != nil) {
-        [context.nextFocusedView setAlpha:0.8];
-    }
-    [context.previouslyFocusedView setAlpha:1.0];
-#endif
-}
 
 @end
