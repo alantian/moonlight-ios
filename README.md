@@ -124,6 +124,10 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
 - Controller model sent with the controller arrival (Xbox One / Xbox Series, DualShock 4, DualSense), so a Sunshine host with gamepad type "auto" emulates the matching model; only to hosts that advertise it (Sunshine 2026.12+), others get the plain controller family as before (automatic; same on our [PC](https://github.com/alantian/moonlight-qt) and [Android](https://github.com/alantian/moonlight-android) forks) — for [SunshineStream/Sunshine](https://github.com/SunshineStream/Sunshine)@6537135 (#6251)
+- Fix (also in upstream, kept PR-ready on `upstream-fix/arrival-osc-else`): a controller that reports no battery
+  information (some wired/MFi pads) is announced to the host with its real buttons, rumble, motion and touchpad
+  again instead of as a plain Xbox pad with only the on-screen-controls buttons, and the on-screen controls are
+  announced as an Xbox pad with their buttons (automatic, any host).
 - **Reconnect Automatically** (in *Vibeshine Host Options*; on by default, any host): after a dropped connection the running game is resumed
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
   also after returning to Moonlight from the background within 60 seconds, on iPhone/iPad and Apple TV (from
