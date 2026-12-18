@@ -33,6 +33,8 @@
     char _appVersionString[32];
     char _gfeVersionString[32];
     char _rtspSessionUrl[128];
+    // Wait Through Network Dropouts (LiSetNetworkGracePeriodMs); set once in init
+    int _networkGracePeriodMs;
     // Guarded by @synchronized(self)
     BOOL _terminating;
     BOOL _terminated;
@@ -762,6 +764,7 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     activeSupportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
+    _networkGracePeriodMs = MAX(0, config.networkGracePeriodMs);
     if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
         _streamConfig.colorSpace = COLORSPACE_REC_709;
         _streamConfig.colorRange = COLOR_RANGE_LIMITED;
@@ -838,6 +841,12 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
         Log(LOG_I, @"Connection was stopped before it started");
     }
     else {
+        // Wait Through Network Dropouts: set before every start (reconnects included);
+        // 0 keeps the 10 s control peer timeout
+        if (_networkGracePeriodMs > 0) {
+            Log(LOG_I, @"Wait through network dropouts: %d s", _networkGracePeriodMs / 1000);
+        }
+        LiSetNetworkGracePeriodMs(_networkGracePeriodMs);
         LiStartConnection(&_serverInfo,
                           &_streamConfig,
                           &_clCallbacks,

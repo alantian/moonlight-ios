@@ -42,6 +42,7 @@ enum {
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
     UISegmentedControl* _autoReconnectSelector;
+    UISegmentedControl* _networkDropGraceSelector;
     UISegmentedControl* _rumbleFeelSelector;
     UILabel* _rumbleIntensityLabel;
     UISlider* _rumbleIntensitySlider;
@@ -601,6 +602,15 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     [self addVibeLabel:@"If the connection drops, or after you return to Moonlight from the background, resume the running game (up to 5 attempts). Works with any host." bold:NO];
     _vibeNextY += 8;
     
+    // Same choices and wording as our Qt and Android clients
+    [self addVibeLabel:@"Wait Through Network Dropouts" bold:YES];
+    NSInteger graceIndex = [@[@0, @15, @20, @30, @60] indexOfObject:@(currentSettings.networkDropGrace)];
+    _networkDropGraceSelector = [self addVibeSegmentedControl:@[@"Off", @"15 s", @"20 s", @"30 s", @"60 s"]
+                                                     selected:graceIndex == NSNotFound ? 0 : graceIndex];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"How long a stream waits when the network goes silent (Wi-Fi roaming, a VPN changing paths) before it ends. Off ends it after 10 seconds. Longer waits only help if the host waits that long too: raise its Ping Timeout and, on Vibeshine, its Control Peer Timeout as well." bold:NO];
+    _vibeNextY += 8;
+    
     [self addVibeLabel:@"Client Name" bold:YES];
     _clientNameField = [[UITextField alloc] init];
     _clientNameField.borderStyle = UITextBorderStyleRoundedRect;
@@ -719,6 +729,10 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
+    NSArray<NSNumber*>* graceChoices = @[@0, @15, @20, @30, @60];
+    NSInteger graceIndex = _networkDropGraceSelector.selectedSegmentIndex;
+    [defaults setInteger:(graceIndex >= 0 && graceIndex < (NSInteger)graceChoices.count) ? graceChoices[graceIndex].integerValue : 0
+                  forKey:PREF_NETWORK_DROP_GRACE];
     [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
     [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
     // Logger observes NSUserDefaults and applies it on the main queue right after this

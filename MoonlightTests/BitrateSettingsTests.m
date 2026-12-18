@@ -3,7 +3,7 @@
 //  MoonlightTests
 //
 //  TemporarySettings: the Bitrate slider's notch tables and nearest-notch rule, the stock default
-//  bitrate, the host display scale, the one-time migration of the old separate PyroWave bitrate
+//  bitrate, the host display scale, Wait Through Network Dropouts, the one-time migration of the old separate PyroWave bitrate
 //  and (tvOS) the codec-change bitrate rule of the Settings app list. The vectors mirror the
 //  Android client's BitrateTableTest, PyroWaveBitrateMigrationTest and OwnerSettingsMigrationTest
 //  where the rules are shared. Stored settings are read from a private NSUserDefaults suite, so
@@ -164,6 +164,25 @@ static int indexOf(NSArray<NSNumber*>* list, int value)
     for (NSNumber* stored in vectors) {
         XCTAssertEqual([TemporarySettings normalizedVirtualDisplayScale:stored.integerValue], vectors[stored].intValue, @"%@", stored);
     }
+}
+
+// Wait Through Network Dropouts: same vectors as Qt tst_networkgrace and Android NetworkGraceTest
+- (void) testNetworkDropGrace {
+    for (NSNumber* choice in @[@0, @15, @20, @30, @60]) {
+        XCTAssertEqual([TemporarySettings normalizedNetworkDropGrace:choice.integerValue], choice.intValue);
+    }
+    for (NSNumber* other in @[@-1, @1, @10, @14, @25, @45, @61, @3600]) {
+        XCTAssertEqual([TemporarySettings normalizedNetworkDropGrace:other.integerValue], 0, @"%@", other);
+    }
+    XCTAssertEqual([TemporarySettings networkGracePeriodMsForSeconds:0], 0);
+    XCTAssertEqual([TemporarySettings networkGracePeriodMsForSeconds:10], 0);
+    XCTAssertEqual([TemporarySettings networkGracePeriodMsForSeconds:15], 15000);
+    XCTAssertEqual([TemporarySettings networkGracePeriodMsForSeconds:60], 60000);
+    XCTAssertTrue([TemporarySettings networkGraceMayHaveGivenUp:30 errorCode:-1]);
+    XCTAssertFalse([TemporarySettings networkGraceMayHaveGivenUp:0 errorCode:-1]);
+    XCTAssertFalse([TemporarySettings networkGraceMayHaveGivenUp:30 errorCode:0]);
+    XCTAssertFalse([TemporarySettings networkGraceMayHaveGivenUp:30 errorCode:-100]);
+    XCTAssertFalse([TemporarySettings networkGraceMayHaveGivenUp:30 errorCode:10054]);
 }
 
 #pragma mark - Old PyroWave bitrate migration (Android PyroWaveBitrateMigrationTest)

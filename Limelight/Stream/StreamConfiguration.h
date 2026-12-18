@@ -72,5 +72,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property int hostControl;
 // Set for automatic reconnects: always /resume (except host controls, see above)
 @property BOOL isReconnect;
+// Wait Through Network Dropouts: control peer timeout for LiSetNetworkGracePeriodMs(); 0 = the 10 s default
+@property int networkGracePeriodMs;
 
 @end

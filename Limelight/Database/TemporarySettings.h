@@ -21,6 +21,9 @@
 #define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
+// "Wait Through Network Dropouts" (Qt networkdropgrace, Android list_network_grace): seconds a
+// stream waits for a silent network before it ends; 0 = Off (moonlight-common-c's 10 s)
+#define PREF_NETWORK_DROP_GRACE         @"networkDropGrace"     // int seconds 0/15/20/30/60, default 0
 // Apple TV only (Settings.bundle "120 Hz HDMI Output"): switch the HDMI output to a 120 Hz mode
 // for 1080p/1440p 120 FPS streams (TvHdmiModeSwitcher, private API)
 #define PREF_TV_120HZ_OUTPUT            @"tv120HzOutput"        // BOOL, tvOS only, default NO
@@ -82,6 +85,8 @@ typedef NS_ENUM(int32_t, ResolutionMode) {
 @property (nonatomic) BOOL clientVrrRequested;
 // Reconnect (/resume) after a dropped connection or after returning from the background
 @property (nonatomic) BOOL autoReconnect;
+// Wait Through Network Dropouts in seconds (0 = Off), see normalizedNetworkDropGrace:
+@property (nonatomic) int networkDropGrace;
 // Apple TV 120 Hz HDMI output (PREF_TV_120HZ_OUTPUT); always NO on iPhone/iPad
 @property (nonatomic) BOOL tv120HzOutput;
 // Rumble feel (RUMBLE_FEEL_ORIGINAL = stock, or RUMBLE_FEEL_HAPTIC) and controller rumble
@@ -101,6 +106,14 @@ typedef NS_ENUM(int32_t, ResolutionMode) {
                                       yuv444:(BOOL)yuv444 hdr:(BOOL)hdr;
 // Stored host display scale -> 50-300 in 25 steps (0 / unset = 100)
 + (int) normalizedVirtualDisplayScale:(NSInteger)scale;
+// Wait Through Network Dropouts, same rules as Qt (networkgrace.h) and Android (NetworkGrace):
+// a stored value that is not one of 0/15/20/30/60 is Off (0)
++ (int) normalizedNetworkDropGrace:(NSInteger)seconds;
+// The value for LiSetNetworkGracePeriodMs(): 0 (keep the 10 s default) unless above 10 s
++ (int) networkGracePeriodMsForSeconds:(int)seconds;
+// A stream with the setting on that ended with -1 may have waited out the whole grace period
+// (or the host dropped the session): the error then says so
++ (BOOL) networkGraceMayHaveGivenUp:(int)seconds errorCode:(int)errorCode;
 // One-time migration of the old separate "pyroWaveBitrate" setting. store receives the bitrate
 // (Kbps) the main bitrate setting takes and writes it; it is not called when the main bitrate
 // stays. The migration is marked done only after store returns, and runs under a lock.

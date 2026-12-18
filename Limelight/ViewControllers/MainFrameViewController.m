@@ -997,6 +997,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     _streamConfig.virtualDisplayScale = streamSettings.virtualDisplayScale;
     _streamConfig.clientName = streamSettings.clientName;
     _streamConfig.clientVrrRequested = streamSettings.clientVrrRequested;
+    _streamConfig.networkGracePeriodMs = [TemporarySettings networkGracePeriodMsForSeconds:streamSettings.networkDropGrace];
     
     switch (streamSettings.preferredCodec) {
         case CODEC_PREF_AV1:
