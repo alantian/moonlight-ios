@@ -549,7 +549,8 @@ static NSMutableSet* hostList;
         [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Wake PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:@"Wake-On-LAN" message:@"" preferredStyle:UIAlertControllerStyleAlert];
             [wolAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-            if (host.mac == nil || [host.mac isEqualToString:@"00:00:00:00:00:00"]) {
+            // The serverinfo MAC plus the user's "Other Wake Addresses"
+            if (![WakeOnLanManager canWakeHost:host]) {
                 wolAlert.message = @"Host MAC unknown, unable to send WOL Packet";
             } else {
                 dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -635,6 +636,9 @@ static NSMutableSet* hostList;
             });
         }];
     }]];
+    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Other Wake Addresses" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self editWakeAddressesForHost:host];
+    }]];
 #if !TARGET_OS_TV
     if (host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:@"NVIDIA GameStream End-of-Service" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
@@ -649,6 +653,7 @@ static NSMutableSet* hostList;
         [self->_discMan removeHostFromDiscovery:host];
         DataManager* dataMan = [[DataManager alloc] init];
         [dataMan removeHost:host];
+        [WakeOnLanManager forgetWakeAddressesForHost:host.uuid];
         @synchronized(hostList) {
             [hostList removeObject:host];
             [self updateAllHosts:[hostList allObjects]];
@@ -664,11 +669,45 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
 }
 
+// "Other Wake Addresses": MACs of the PC's other adapters, woken along with the serverinfo MAC
+- (void) editWakeAddressesForHost:(TemporaryHost*)host {
+    [self editWakeAddressesForHost:host text:[[WakeOnLanManager wakeAddressesForHost:host.uuid] componentsJoinedByString:@", "] error:nil];
+}
+
+- (void) editWakeAddressesForHost:(TemporaryHost*)host text:(NSString*)text error:(NSString*)error {
+    NSString* help = @"Wake PC also sends Wake-on-LAN packets to these MAC addresses, for a network adapter of the PC that can wake it when the one used for streaming cannot. Separate them with commas or spaces. Leave empty to remove them.";
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Other Wake Addresses"
+                                                                   message:error != nil ? [NSString stringWithFormat:@"%@\n\n%@", error, help] : help
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField* textField) {
+        textField.placeholder = @"00:11:22:33:44:55";
+        textField.text = text;
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        textField.spellCheckingType = UITextSpellCheckingTypeNo;
+        textField.keyboardType = UIKeyboardTypeASCIICapable;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController* weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        NSString* typed = weakAlert.textFields.firstObject.text ?: @"";
+        NSArray<NSString*>* macs = [WakeOnLanManager parseWakeAddresses:typed];
+        if (macs == nil) {
+            // Ask again, keeping what was typed
+            [self editWakeAddressesForHost:host text:typed
+                                     error:@"Enter up to 8 MAC addresses, such as 00:11:22:33:44:55."];
+            return;
+        }
+        [WakeOnLanManager setWakeAddresses:macs forHost:host.uuid];
+    }]];
+    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+}
+
 - (void) confirmSleepHost:(TemporaryHost *)host quitFirst:(BOOL)quitFirst {
     NSString* message = quitFirst ?
         @"The running app will be quit and the PC will then be asked to sleep. Any unsaved progress in the app will be lost." :
         @"The PC will be asked to sleep. Games and streams must be closed first; the host will refuse otherwise.";
-    if (host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"]) {
+    if ([WakeOnLanManager canWakeHost:host]) {
         message = [message stringByAppendingString:@"\n\nYou can wake it later with \"Wake PC\" if Wake-on-LAN is set up."];
     }
     UIAlertController* confirm = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:quitFirst ? @"Quit the running app on %@ and put it to sleep?" : @"Put %@ to sleep?", host.name]

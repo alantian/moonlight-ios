@@ -22,6 +22,7 @@ needs.
 - [Reconnect automatically](#reconnect-automatically)
 - [Native touch and Apple Pencil](#native-touch-and-apple-pencil)
 - [Rumble feel and rumble intensity](#rumble-feel-and-rumble-intensity)
+- [Other Wake Addresses](#other-wake-addresses)
 - [moonlight:// links](#moonlight-links)
 - [Debug logging and log export](#debug-logging-and-log-export)
 - [120 Hz HDMI output (Apple TV)](#120-hz-hdmi-output-apple-tv)
@@ -372,6 +373,23 @@ These settings shape the rumble of game controllers, including trigger rumble. T
 | **Controller rumble intensity** | 0% to 200% in 5% steps. 100% is the original strength and 0% turns rumble off. It is applied after Rumble feel. | 100% |
 
 To check it, play a game with rumble and compare 100% with 200%, or **Original** with **Haptic**.
+
+## Other Wake Addresses
+
+Any host; this happens only on your device.
+
+**Wake PC** sends a Wake-on-LAN packet to the MAC address the host reported while it was online. If the PC has
+another network adapter that can wake it while the one used for streaming cannot (for example a wired port next to
+the Wi-Fi card that you stream over), add that adapter's MAC address and **Wake PC** wakes the PC through both.
+
+1. Long-press the PC and choose **Other Wake Addresses**.
+2. Type the MAC addresses, separated by commas or spaces: `00:11:22:33:44:55`, `00-11-22-33-44-55` and
+   `001122334455` all work, up to 8.
+3. Choose **Save**. Leave the field empty to remove them.
+
+A MAC address that is not valid is refused: the dialog opens again with a message and what you typed. The
+addresses are removed with the PC (**Remove Host**). On Windows, the MAC address of an adapter is the "Physical
+address" in `ipconfig /all`; the adapter must have Wake-on-LAN turned on.
 
 ## moonlight:// links
 

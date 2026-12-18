@@ -37,8 +37,140 @@ static const int dynamicPorts[NUM_DYNAMIC_PORTS] = {
     }
 }
 
+static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
+
++ (NSArray<NSString*>*) parseWakeAddresses:(NSString*)text {
+    static NSRegularExpression* separated;
+    static NSRegularExpression* bare;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        separated = [NSRegularExpression regularExpressionWithPattern:@"^[0-9a-f]{2}([:-])[0-9a-f]{2}(\\1[0-9a-f]{2}){4}$"
+                                                              options:NSRegularExpressionCaseInsensitive error:nil];
+        bare = [NSRegularExpression regularExpressionWithPattern:@"^[0-9a-f]{12}$"
+                                                         options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+
+    NSMutableCharacterSet* separators = [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
+    [separators addCharactersInString:@",;"];
+
+    NSMutableArray<NSString*>* macs = [NSMutableArray array];
+    for (NSString* token in [text componentsSeparatedByCharactersInSet:separators]) {
+        if (token.length == 0) {
+            continue;
+        }
+        NSRange all = NSMakeRange(0, token.length);
+        NSString* hex;
+        if ([separated numberOfMatchesInString:token options:0 range:all] == 1) {
+            hex = [[token stringByReplacingOccurrencesOfString:@":" withString:@""]
+                   stringByReplacingOccurrencesOfString:@"-" withString:@""];
+        }
+        else if ([bare numberOfMatchesInString:token options:0 range:all] == 1) {
+            hex = token;
+        }
+        else {
+            return nil;
+        }
+        hex = hex.lowercaseString;
+        if ([hex isEqualToString:@"000000000000"]) {
+            return nil;
+        }
+        NSMutableString* mac = [NSMutableString string];
+        for (NSUInteger i = 0; i < 12; i += 2) {
+            if (i > 0) {
+                [mac appendString:@":"];
+            }
+            [mac appendString:[hex substringWithRange:NSMakeRange(i, 2)]];
+        }
+        if ([macs containsObject:mac]) {
+            continue;
+        }
+        if (macs.count >= WAKE_ADDRESSES_MAX) {
+            return nil;
+        }
+        [macs addObject:mac];
+    }
+    return macs;
+}
+
++ (NSArray<NSString*>*) allMacsForHostMac:(NSString*)hostMac extra:(NSArray<NSString*>*)extra {
+    NSMutableArray<NSString*>* macs = [NSMutableArray array];
+    if (hostMac != nil) {
+        NSArray<NSString*>* host = [self parseWakeAddresses:hostMac];
+        if (host.count == 1) {
+            [macs addObject:host[0]];
+        }
+    }
+    for (NSString* mac in extra) {
+        if (![macs containsObject:mac]) {
+            [macs addObject:mac];
+        }
+    }
+    return macs;
+}
+
++ (NSArray<NSString*>*) wakeAddressesForHost:(NSString*)uuid {
+    if (uuid == nil) {
+        return @[];
+    }
+    NSDictionary* all = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kWakeAddressesKey];
+    id stored = all[uuid];
+    if (![stored isKindOfClass:[NSArray class]]) {
+        return @[];
+    }
+    // Read a damaged value as far as it is valid
+    NSMutableArray<NSString*>* macs = [NSMutableArray array];
+    for (id entry in stored) {
+        if (![entry isKindOfClass:[NSString class]]) {
+            continue;
+        }
+        NSArray<NSString*>* parsed = [self parseWakeAddresses:entry];
+        if (parsed.count == 1 && ![macs containsObject:parsed[0]] && macs.count < WAKE_ADDRESSES_MAX) {
+            [macs addObject:parsed[0]];
+        }
+    }
+    return macs;
+}
+
++ (void) setWakeAddresses:(NSArray<NSString*>*)macs forHost:(NSString*)uuid {
+    if (uuid == nil) {
+        return;
+    }
+    @synchronized (self) {
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        NSMutableDictionary* all = [[defaults dictionaryForKey:kWakeAddressesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        if (macs.count == 0) {
+            [all removeObjectForKey:uuid];
+        }
+        else {
+            all[uuid] = [macs copy];
+        }
+        if (all.count == 0) {
+            [defaults removeObjectForKey:kWakeAddressesKey];
+        }
+        else {
+            [defaults setObject:all forKey:kWakeAddressesKey];
+        }
+    }
+}
+
++ (void) forgetWakeAddressesForHost:(NSString*)uuid {
+    [self setWakeAddresses:@[] forHost:uuid];
+}
+
++ (BOOL) canWakeHost:(TemporaryHost*)host {
+    return [self allMacsForHostMac:host.mac extra:[self wakeAddressesForHost:host.uuid]].count > 0;
+}
+
 + (void) wakeHost:(TemporaryHost*)host {
-    NSData* wolPayload = [WakeOnLanManager createPayload:host];
+    // The serverinfo MAC plus the user's "Other Wake Addresses"
+    NSMutableArray<NSData*>* wolPayloads = [NSMutableArray array];
+    for (NSString* mac in [self allMacsForHostMac:host.mac extra:[self wakeAddressesForHost:host.uuid]]) {
+        [wolPayloads addObject:[WakeOnLanManager createPayloadForMac:mac]];
+    }
+    if (wolPayloads.count == 0) {
+        Log(LOG_W, @"No MAC address to wake %@", host.name);
+        return;
+    }
     
     for (int i = 0; i < 5; i++) {
         NSString* address;
@@ -93,29 +225,32 @@ static const int dynamicPorts[NUM_DYNAMIC_PORTS] = {
             memset(&addr, 0, sizeof(addr));
             memcpy(&addr, curr->ai_addr, curr->ai_addrlen);
             
-            for (int j = 0; j < NUM_STATIC_PORTS; j++) {
-                [WakeOnLanManager populateAddress:&addr withPort:staticPorts[j]];
-                long err = sendto(wolSocket,
-                                 [wolPayload bytes],
-                                 [wolPayload length],
-                                 0,
-                                 (struct sockaddr*)&addr,
-                                 curr->ai_addrlen);
-                Log(LOG_I, @"Sending WOL packet to port %u returned: %ld", staticPorts[j], err);
-            }
-            
-            for (int j = 0; j < NUM_DYNAMIC_PORTS; j++) {
-                // Offset the WoL dynamic ports by the base port
-                unsigned short port = ((int)dynamicPorts[j] - 47989) + basePort;
-                
-                [WakeOnLanManager populateAddress:&addr withPort:port];
-                long err = sendto(wolSocket,
-                                 [wolPayload bytes],
-                                 [wolPayload length],
-                                 0,
-                                 (struct sockaddr*)&addr,
-                                 curr->ai_addrlen);
-                Log(LOG_I, @"Sending WOL packet to port %u returned: %ld", port, err);
+            // Every MAC on every port
+            for (NSData* wolPayload in wolPayloads) {
+                for (int j = 0; j < NUM_STATIC_PORTS; j++) {
+                    [WakeOnLanManager populateAddress:&addr withPort:staticPorts[j]];
+                    long err = sendto(wolSocket,
+                                     [wolPayload bytes],
+                                     [wolPayload length],
+                                     0,
+                                     (struct sockaddr*)&addr,
+                                     curr->ai_addrlen);
+                    Log(LOG_I, @"Sending WOL packet to port %u returned: %ld", staticPorts[j], err);
+                }
+
+                for (int j = 0; j < NUM_DYNAMIC_PORTS; j++) {
+                    // Offset the WoL dynamic ports by the base port
+                    unsigned short port = ((int)dynamicPorts[j] - 47989) + basePort;
+
+                    [WakeOnLanManager populateAddress:&addr withPort:port];
+                    long err = sendto(wolSocket,
+                                     [wolPayload bytes],
+                                     [wolPayload length],
+                                     0,
+                                     (struct sockaddr*)&addr,
+                                     curr->ai_addrlen);
+                    Log(LOG_I, @"Sending WOL packet to port %u returned: %ld", port, err);
+                }
             }
             
             close(wolSocket);
@@ -124,7 +259,7 @@ static const int dynamicPorts[NUM_DYNAMIC_PORTS] = {
     }
 }
 
-+ (NSData*) createPayload:(TemporaryHost*)host {
++ (NSData*) createPayloadForMac:(NSString*)mac {
     NSMutableData* payload = [[NSMutableData alloc] initWithCapacity:102];
     
     // 6 bytes of FF
@@ -134,7 +269,7 @@ static const int dynamicPorts[NUM_DYNAMIC_PORTS] = {
     }
     
     // 16 repitiions of MAC address
-    NSData* macAddress = [self macStringToBytes:host.mac];
+    NSData* macAddress = [self macStringToBytes:mac];
     for (int j = 0; j < 16; j++) {
         [payload appendData:macAddress];
     }
