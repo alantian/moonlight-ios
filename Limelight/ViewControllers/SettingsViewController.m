@@ -45,6 +45,10 @@ enum {
     UISegmentedControl* _rumbleFeelSelector;
     UILabel* _rumbleIntensityLabel;
     UISlider* _rumbleIntensitySlider;
+    UILabel* _stickOuterDeadzoneLabel;
+    UISlider* _stickOuterDeadzoneSlider;
+    UILabel* _triggerDeadzoneLabel;
+    UISlider* _triggerDeadzoneSlider;
     UISegmentedControl* _debugLoggingSelector;
     UIButton* _exportLogsButton;
     UILabel* _debugLogStatusLabel;
@@ -569,6 +573,30 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     _vibeNextY += 24;
     [self updateRumbleIntensityText];
     
+    // Same names, ranges and wording as our Qt and Android clients (after RamazanKara/nightjar)
+    _stickOuterDeadzoneLabel = [self addVibeLabel:@"" bold:YES];
+    _stickOuterDeadzoneSlider = [[UISlider alloc] init];
+    _stickOuterDeadzoneSlider.minimumValue = 0;
+    _stickOuterDeadzoneSlider.maximumValue = STICK_OUTER_DEADZONE_MAX;
+    _stickOuterDeadzoneSlider.value = currentSettings.stickOuterDeadzone;
+    [_stickOuterDeadzoneSlider addTarget:self action:@selector(deadzoneMoved) forControlEvents:UIControlEventValueChanged];
+    [self addVibeControl:_stickOuterDeadzoneSlider height:30];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Reaches full stick deflection before the physical edge. Raise it if a worn stick falls short of full speed at the rim; it leaves less room for fine aim near the edge, so leave it at 0% otherwise." bold:NO];
+    _vibeNextY += 24;
+    
+    _triggerDeadzoneLabel = [self addVibeLabel:@"" bold:YES];
+    _triggerDeadzoneSlider = [[UISlider alloc] init];
+    _triggerDeadzoneSlider.minimumValue = 0;
+    _triggerDeadzoneSlider.maximumValue = TRIGGER_DEADZONE_MAX;
+    _triggerDeadzoneSlider.value = currentSettings.triggerDeadzone;
+    [_triggerDeadzoneSlider addTarget:self action:@selector(deadzoneMoved) forControlEvents:UIControlEventValueChanged];
+    [self addVibeControl:_triggerDeadzoneSlider height:30];
+    _vibeNextY -= 12;
+    [self addVibeLabel:@"Ignores light trigger presses; the rest of the travel is stretched so a full pull still sends full. Raise it if a resting trigger presses by itself. Games can add their own dead zone on top." bold:NO];
+    _vibeNextY += 24;
+    [self updateDeadzoneText];
+    
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"The virtual display and Host Display Scale are only sent to hosts that support them (Vibeshine, Apollo). Client Name and Request VRR from Host are sent to every host; hosts that don't know them ignore them. Reconnect Automatically works with any host." bold:NO];
     
@@ -674,6 +702,18 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     [self saveVibeshineSettings];
 }
 
+- (void) updateDeadzoneText {
+    _stickOuterDeadzoneLabel.text = [NSString stringWithFormat:@"Stick outer dead zone: %d%%", (int)lroundf(_stickOuterDeadzoneSlider.value)];
+    _triggerDeadzoneLabel.text = [NSString stringWithFormat:@"Trigger dead zone: %d%%", (int)lroundf(_triggerDeadzoneSlider.value)];
+}
+
+- (void) deadzoneMoved {
+    _stickOuterDeadzoneSlider.value = lroundf(_stickOuterDeadzoneSlider.value);
+    _triggerDeadzoneSlider.value = lroundf(_triggerDeadzoneSlider.value);
+    [self updateDeadzoneText];
+    [self saveVibeshineSettings];
+}
+
 - (void) updateVirtualDisplayScaleText {
     int scale = [self getChosenVirtualDisplayScale];
     _virtualDisplayScaleLabel.text = scale == 100 ? @"Host Display Scale: 100% (Default)" : [NSString stringWithFormat:@"Host Display Scale: %d%%", scale];
@@ -721,6 +761,8 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     [defaults setObject:_rumbleFeelSelector.selectedSegmentIndex == 1 ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL forKey:PREF_RUMBLE_FEEL];
     [defaults setInteger:[self getChosenRumbleIntensity] forKey:PREF_CONTROLLER_RUMBLE_INTENSITY];
+    [defaults setInteger:lroundf(_stickOuterDeadzoneSlider.value) forKey:PREF_STICK_OUTER_DEADZONE];
+    [defaults setInteger:lroundf(_triggerDeadzoneSlider.value) forKey:PREF_TRIGGER_DEADZONE];
     // Logger observes NSUserDefaults and applies it on the main queue right after this
     [defaults setBool:_debugLoggingSelector.selectedSegmentIndex == 1 forKey:PREF_DEBUG_LOGGING];
     

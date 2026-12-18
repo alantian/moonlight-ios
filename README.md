@@ -123,6 +123,10 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   it), for controller motors and trigger rumble — ported from [Delos](https://github.com/DELOS-STREAM/DELOS-android)
   with the same settings as our [Android](https://github.com/alantian/moonlight-android) fork (iPhone/iPad: the
   in-app settings; Apple TV: *Settings → Apps → Moonlight → Rumble*). ([how to use](adds-doc.md#rumble-feel-and-rumble-intensity))
+- Stick outer dead zone (0–50 %, full deflection before the rim for worn sticks) and trigger dead zone (0–30 %, the
+  rest of the pull stretched to full); both off by default, any host, same settings on our PC and Android forks (iPhone/iPad:
+  the in-app settings; Apple TV: *Settings → Apps → Moonlight → Dead zones*) — ported from [RamazanKara/nightjar](https://github.com/RamazanKara/nightjar)@70fae2398 / @1e6fb4d27
+  ([how to use](adds-doc.md#stick-outer-dead-zone-and-trigger-dead-zone))
 - Controller model sent with the controller arrival (Xbox One / Xbox Series, DualShock 4, DualSense), so a Sunshine host with gamepad type "auto" emulates the matching model; only to hosts that advertise it (Sunshine 2026.12+), others get the plain controller family as before (automatic; same on our [PC](https://github.com/alantian/moonlight-qt) and [Android](https://github.com/alantian/moonlight-android) forks) — for [SunshineStream/Sunshine](https://github.com/SunshineStream/Sunshine)@6537135 (#6251)
 - **Reconnect Automatically** (in *Vibeshine Host Options*; on by default, any host): after a dropped connection the running game is resumed
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and

@@ -340,6 +340,88 @@
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>
+			<string>Dead zones</string>
+			<key>FooterText</key>
+			<string>Stick outer dead zone: reaches full stick deflection before the physical edge. Raise it if a worn stick falls short of full speed at the rim; it leaves less room for fine aim near the edge, so leave it at 0% otherwise. Trigger dead zone: ignores light trigger presses; the rest of the travel is stretched so a full pull still sends full. Raise it if a resting trigger presses by itself.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Stick outer dead zone</string>
+			<key>Key</key>
+			<string>seekbar_stick_outer_deadzone</string>
+			<key>DefaultValue</key>
+			<string>0</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>2</string>
+				<string>5</string>
+				<string>8</string>
+				<string>10</string>
+				<string>12</string>
+				<string>15</string>
+				<string>20</string>
+				<string>25</string>
+				<string>30</string>
+				<string>40</string>
+				<string>50</string>
+			</array>
+			<key>Titles</key>
+			<array>
+				<string>0%</string>
+				<string>2%</string>
+				<string>5%</string>
+				<string>8%</string>
+				<string>10%</string>
+				<string>12%</string>
+				<string>15%</string>
+				<string>20%</string>
+				<string>25%</string>
+				<string>30%</string>
+				<string>40%</string>
+				<string>50%</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Trigger dead zone</string>
+			<key>Key</key>
+			<string>trigger_deadzone_percent</string>
+			<key>DefaultValue</key>
+			<string>0</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>2</string>
+				<string>5</string>
+				<string>10</string>
+				<string>13</string>
+				<string>15</string>
+				<string>20</string>
+				<string>25</string>
+				<string>30</string>
+			</array>
+			<key>Titles</key>
+			<array>
+				<string>0%</string>
+				<string>2%</string>
+				<string>5%</string>
+				<string>10%</string>
+				<string>13%</string>
+				<string>15%</string>
+				<string>20%</string>
+				<string>25%</string>
+				<string>30%</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
 			<string>Video Options</string>
 		</dict>
 		<dict>
