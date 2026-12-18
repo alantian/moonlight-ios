@@ -260,6 +260,7 @@ static const int pyroWaveBitrateTable[] = {
     
     [defaults registerDefaults:@{ PREF_AUTO_RECONNECT: @YES }];
     self.autoReconnect = [defaults boolForKey:PREF_AUTO_RECONNECT];
+    self.networkDropGrace = [TemporarySettings normalizedNetworkDropGrace:[defaults integerForKey:PREF_NETWORK_DROP_GRACE]];
     
     [defaults registerDefaults:@{ PREF_RUMBLE_FEEL: RUMBLE_FEEL_ORIGINAL,
                                   PREF_CONTROLLER_RUMBLE_INTENSITY: @(RUMBLE_INTENSITY_DEFAULT) }];
@@ -291,6 +292,25 @@ static const int pyroWaveBitrateTable[] = {
 #else
     self.clientVrrRequested = [defaults boolForKey:VIBE_PREF_CLIENT_VRR];
 #endif
+}
+
++ (int) normalizedNetworkDropGrace:(NSInteger)seconds {
+    static const NSInteger choices[] = { 0, 15, 20, 30, 60 };
+    for (size_t i = 0; i < sizeof(choices) / sizeof(choices[0]); i++) {
+        if (choices[i] == seconds) {
+            return (int)seconds;
+        }
+    }
+    return 0;
+}
+
++ (int) networkGracePeriodMsForSeconds:(int)seconds {
+    // moonlight-common-c's control peer timeout is 10 s; shorter waits change nothing
+    return seconds > 10 ? seconds * 1000 : 0;
+}
+
++ (BOOL) networkGraceMayHaveGivenUp:(int)seconds errorCode:(int)errorCode {
+    return seconds > 10 && errorCode == -1;
 }
 
 + (int) normalizedVirtualDisplayScale:(NSInteger)scale {

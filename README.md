@@ -128,6 +128,7 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
   also after returning to Moonlight from the background within 60 seconds, on iPhone/iPad and Apple TV (from
   [kiyor/moonlight-ios](https://github.com/kiyor/moonlight-ios)). ([how to use](adds-doc.md#reconnect-automatically))
+- **Wait Through Network Dropouts** (in *Vibeshine Host Options*; Off by default, any host): wait 15/20/30/60 s instead of 10 s before a silent network (Wi-Fi roam or dropout, VPN path change) ends the stream; needs the host's own timeout raised too — same choices and wording as our Qt and Android clients, from [RamazanKara/nightjar](https://github.com/RamazanKara/nightjar) ([how to use](adds-doc.md#wait-through-network-dropouts))
 - A game that exits on the host (quit from inside the game) ends the stream like a normal game exit instead of "Connection terminated, error -1" and is not auto-reconnected: on -1 Moonlight asks the host's /serverinfo whether a game is still running (any host; no answer or a running game keeps the old behaviour) — same rule on Qt, Android and iOS, from [FoggyBytes/StreamLight](https://github.com/FoggyBytes/StreamLight)
 - Native multi-touch (iPhone/iPad) on hosts that advertise pen and touch events: fingers as tracked touch points
   in *Touchscreen* mode; the stock Apple Pencil pen input gains eraser, side button and a *Treat Pencil as Pen*

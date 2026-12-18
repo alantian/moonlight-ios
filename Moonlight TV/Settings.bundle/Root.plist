@@ -532,6 +532,32 @@
 		</dict>
 		<dict>
 			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Title</key>
+			<string>Wait Through Network Dropouts</string>
+			<key>Key</key>
+			<string>networkDropGrace</string>
+			<key>DefaultValue</key>
+			<string>0</string>
+			<key>Values</key>
+			<array>
+				<string>0</string>
+				<string>15</string>
+				<string>20</string>
+				<string>30</string>
+				<string>60</string>
+			</array>
+			<key>Titles</key>
+			<array>
+				<string>Off (10 seconds)</string>
+				<string>15 seconds</string>
+				<string>20 seconds</string>
+				<string>30 seconds</string>
+				<string>60 seconds</string>
+			</array>
+		</dict>
+		<dict>
+			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>
 			<string>Debug logging</string>
