@@ -608,7 +608,7 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     _networkDropGraceSelector = [self addVibeSegmentedControl:@[@"Off", @"15 s", @"20 s", @"30 s", @"60 s"]
                                                      selected:graceIndex == NSNotFound ? 0 : graceIndex];
     _vibeNextY -= 8;
-    [self addVibeLabel:@"How long a stream waits when the network goes silent (Wi-Fi roaming, a VPN changing paths) before it ends. Off ends it after 10 seconds. Longer waits only help if the host waits that long too: raise its ping_timeout (Sunshine/Vibeshine) as well." bold:NO];
+    [self addVibeLabel:@"How long a stream waits when the network goes silent (Wi-Fi roaming, a VPN changing paths) before it ends. Off ends it after 10 seconds. Longer waits only help if the host waits that long too: raise its Ping Timeout and, on Vibeshine, its Control Peer Timeout as well." bold:NO];
     _vibeNextY += 8;
     
     [self addVibeLabel:@"Client Name" bold:YES];

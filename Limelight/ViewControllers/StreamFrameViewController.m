@@ -1315,7 +1315,7 @@ static BOOL isTransportFailure(int errorCode)
                     title = @"Connection Terminated";
                     message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
                     if ([TemporarySettings networkGraceMayHaveGivenUp:self->_settings.networkDropGrace errorCode:errorCode]) {
-                        message = [NSString stringWithFormat:@"The connection stayed silent for longer than the %d-second wait set in \"Wait Through Network Dropouts\", or the host ended the session. If the host gave up first, raise its own client timeout (ping_timeout) as well.\n\n%@",
+                        message = [NSString stringWithFormat:@"The connection stayed silent for longer than the %d-second wait set in \"Wait Through Network Dropouts\", or the host ended the session. If the host gave up first, raise its Ping Timeout and, on Vibeshine, its Control Peer Timeout as well.\n\n%@",
                                    self->_settings.networkDropGrace, message];
                     }
                     break;
