@@ -26,6 +26,8 @@
 		C0DE70DE1000000000000004 /* ControllerModelTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE70DE1000000000000002 /* ControllerModelTests.m */; };
 		3A7E0AD00000000000000003 /* WakeAddressesTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 3A7E0AD00000000000000002 /* WakeAddressesTests.m */; };
 		3A7E0AD00000000000000004 /* WakeAddressesTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 3A7E0AD00000000000000002 /* WakeAddressesTests.m */; };
+		DEAD20110000000000000003 /* GamepadDeadzoneTests.m in Sources */ = {isa = PBXBuildFile; fileRef = DEAD20110000000000000002 /* GamepadDeadzoneTests.m */; };
+		DEAD20110000000000000004 /* GamepadDeadzoneTests.m in Sources */ = {isa = PBXBuildFile; fileRef = DEAD20110000000000000002 /* GamepadDeadzoneTests.m */; };
 		A1B0AD1000000000000000A3 /* AudioJitterBufferTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */; };
 		A1B0AD1000000000000000A4 /* AudioJitterBufferTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */; };
 		7C2E9A4B1D3F5E6A8B9C0D1E /* PyroWaveRenderer.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1F0EE80C4803D6D76CFA3F4 /* PyroWaveRenderer.mm */; };
@@ -322,6 +324,8 @@
 		3A7E0AD00000000000000002 /* WakeAddressesTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = WakeAddressesTests.m; sourceTree = "<group>"; };
 		C0DE70DE1000000000000002 /* ControllerModelTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ControllerModelTests.m; sourceTree = "<group>"; };
 		C0DE70DE1000000000000001 /* ControllerModel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ControllerModel.h; sourceTree = "<group>"; };
+		DEAD20110000000000000001 /* GamepadDeadzone.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GamepadDeadzone.h; sourceTree = "<group>"; };
+		DEAD20110000000000000002 /* GamepadDeadzoneTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = GamepadDeadzoneTests.m; sourceTree = "<group>"; };
 		A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AudioJitterBufferTests.m; sourceTree = "<group>"; };
 		A1B0AD1000000000000000A1 /* AudioJitterBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioJitterBuffer.h; sourceTree = "<group>"; };
 		9B9328922FB06742529D8959 /* RumbleShaperTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RumbleShaperTests.m; sourceTree = "<group>"; };
@@ -547,6 +551,7 @@
 				A1B0AD1000000000000000A2 /* AudioJitterBufferTests.m */,
 				C0DE70DE1000000000000002 /* ControllerModelTests.m */,
 				3A7E0AD00000000000000002 /* WakeAddressesTests.m */,
+				DEAD20110000000000000002 /* GamepadDeadzoneTests.m */,
 				2731E43440465F471822021D /* capability */,
 			);
 			name = MoonlightTests;
@@ -698,6 +703,7 @@
 				FB89460A19F646E200339C8A /* ControllerSupport.h */,
 				FB89460B19F646E200339C8A /* ControllerSupport.m */,
 				C0DE70DE1000000000000001 /* ControllerModel.h */,
+				DEAD20110000000000000001 /* GamepadDeadzone.h */,
 				FB89460C19F646E200339C8A /* StreamView.h */,
 				FB89460D19F646E200339C8A /* StreamView.m */,
 				FB4678EB1A50C40900377732 /* OnScreenControls.h */,
@@ -1244,6 +1250,7 @@
 				A1B0AD1000000000000000A3 /* AudioJitterBufferTests.m in Sources */,
 				C0DE70DE1000000000000003 /* ControllerModelTests.m in Sources */,
 				3A7E0AD00000000000000003 /* WakeAddressesTests.m in Sources */,
+				DEAD20110000000000000003 /* GamepadDeadzoneTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1266,6 +1273,7 @@
 				A1B0AD1000000000000000A4 /* AudioJitterBufferTests.m in Sources */,
 				C0DE70DE1000000000000004 /* ControllerModelTests.m in Sources */,
 				3A7E0AD00000000000000004 /* WakeAddressesTests.m in Sources */,
+				DEAD20110000000000000004 /* GamepadDeadzoneTests.m in Sources */,
 				7E1A120A0000000000000005 /* TvHdmiModeSwitcherTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

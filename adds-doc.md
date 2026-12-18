@@ -22,6 +22,7 @@ needs.
 - [Reconnect automatically](#reconnect-automatically)
 - [Native touch and Apple Pencil](#native-touch-and-apple-pencil)
 - [Rumble feel and rumble intensity](#rumble-feel-and-rumble-intensity)
+- [Stick outer dead zone and trigger dead zone](#stick-outer-dead-zone-and-trigger-dead-zone)
 - [Other Wake Addresses](#other-wake-addresses)
 - [moonlight:// links](#moonlight-links)
 - [Debug logging and log export](#debug-logging-and-log-export)
@@ -373,6 +374,21 @@ These settings shape the rumble of game controllers, including trigger rumble. T
 | **Controller rumble intensity** | 0% to 200% in 5% steps. 100% is the original strength and 0% turns rumble off. It is applied after Rumble feel. | 100% |
 
 To check it, play a game with rumble and compare 100% with 200%, or **Original** with **Haptic**.
+
+## Stick outer dead zone and trigger dead zone
+
+These settings help with worn sticks and triggers that press by themselves. They work with any host,
+apply to every game controller (not to the on-screen controls) and take effect at the next stream.
+
+- **iPhone and iPad:** Moonlight's settings, below **Controller rumble intensity**.
+- **Apple TV:** **Settings → Apps → Moonlight**, group **Dead zones**.
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| **Stick outer dead zone** | 0% to 50%. A stick pushed to (100% − the setting) of its travel already sends full deflection; the travel below is stretched to match and the direction is kept. Raise it if a worn stick never reaches full speed (at 10%, a stick that only gets to 90% still reaches full). It leaves less room for fine aim near the edge. | 0% (off) |
+| **Trigger dead zone** | 0% to 30%. Presses up to it read as released; the rest of the pull is stretched so a full pull still sends full. Raise it if a resting trigger presses by itself. | 0% (off) |
+
+To check it, open a gamepad tester on the host (for example the controller page in Steam's settings).
 
 ## Other Wake Addresses
 
