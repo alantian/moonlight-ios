@@ -543,6 +543,11 @@ static NSMutableSet* hostList;
     if (message != nil && hostOs != nil) {
         message = [NSString stringWithFormat:@"%@\nHost OS: %@", message, hostOs];
     }
+    // The user's own wake MACs (same "Other Wake Addresses" line as the Qt and Android details)
+    NSArray<NSString*>* wakeMacs = [WakeOnLanManager wakeAddressesForHost:host.uuid];
+    if (message != nil && wakeMacs.count > 0) {
+        message = [NSString stringWithFormat:@"%@\nOther Wake Addresses: %@", message, [wakeMacs componentsJoinedByString:@", "]];
+    }
 
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
     if (host.state != StateOnline) {

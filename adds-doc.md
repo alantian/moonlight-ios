@@ -388,7 +388,7 @@ the Wi-Fi card that you stream over), add that adapter's MAC address and **Wake 
 3. Choose **Save**. Leave the field empty to remove them.
 
 A MAC address that is not valid is refused: the dialog opens again with a message and what you typed. The
-addresses are removed with the PC (**Remove Host**). On Windows, the MAC address of an adapter is the "Physical
+addresses are listed under the PC's status in its long-press menu and are removed with the PC (**Remove Host**). On Windows, the MAC address of an adapter is the "Physical
 address" in `ipconfig /all`; the adapter must have Wake-on-LAN turned on.
 
 ## moonlight:// links
