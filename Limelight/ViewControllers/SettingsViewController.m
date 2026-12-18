@@ -9,6 +9,7 @@
 #import "SettingsViewController.h"
 #import "TemporarySettings.h"
 #import "RumbleShaper.h"
+#import "GamepadDeadzone.h"
 #import "DebugLogExport.h"
 #import "DataManager.h"
 #import "Utils.h"
@@ -708,8 +709,8 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
 }
 
 - (void) deadzoneMoved {
-    _stickOuterDeadzoneSlider.value = lroundf(_stickOuterDeadzoneSlider.value);
-    _triggerDeadzoneSlider.value = lroundf(_triggerDeadzoneSlider.value);
+    _stickOuterDeadzoneSlider.value = (float)lroundf(_stickOuterDeadzoneSlider.value);
+    _triggerDeadzoneSlider.value = (float)lroundf(_triggerDeadzoneSlider.value);
     [self updateDeadzoneText];
     [self saveVibeshineSettings];
 }
