@@ -46,7 +46,9 @@
     XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:@"02:E0:4C:68:00:01" extra:@[]], @[@"02:e0:4c:68:00:01"]);
     XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:nil extra:@[@"0a:00:27:00:00:05"]], @[@"0a:00:27:00:00:05"]);
     NSArray* both = @[@"02:e0:4c:68:00:01", @"0a:00:27:00:00:05"];
-    XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:@"02:e0:4c:68:00:01" extra:@[@"0a:00:27:00:00:05", @"02:e0:4c:68:00:01"]], both);
+    // Array literals with commas must not be macro arguments: the preprocessor splits on them
+    NSArray* extra = @[@"0a:00:27:00:00:05", @"02:e0:4c:68:00:01"];
+    XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:@"02:e0:4c:68:00:01" extra:extra], both);
     // A host that could not tell its MAC reports zeros: that wakes nothing
     XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:@"00:00:00:00:00:00" extra:@[]], @[]);
     XCTAssertEqualObjects([WakeOnLanManager allMacsForHostMac:nil extra:@[]], @[]);
