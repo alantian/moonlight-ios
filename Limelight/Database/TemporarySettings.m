@@ -9,6 +9,7 @@
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
 #import "RumbleShaper.h"
+#import "GamepadDeadzone.h"
 #import "PyroWaveLinkCalibrator.h"
 
 #import <sys/utsname.h>
@@ -266,6 +267,9 @@ static const int pyroWaveBitrateTable[] = {
                                   PREF_CONTROLLER_RUMBLE_INTENSITY: @(RUMBLE_INTENSITY_DEFAULT) }];
     self.rumbleFeel = [RUMBLE_FEEL_HAPTIC isEqualToString:[defaults stringForKey:PREF_RUMBLE_FEEL]] ? RUMBLE_FEEL_HAPTIC : RUMBLE_FEEL_ORIGINAL;
     self.controllerRumbleIntensity = [RumbleShaper clampIntensity:[defaults integerForKey:PREF_CONTROLLER_RUMBLE_INTENSITY]];
+    // Unset reads as 0: both off
+    self.stickOuterDeadzone = GamepadDeadzoneClamp([defaults integerForKey:PREF_STICK_OUTER_DEADZONE], STICK_OUTER_DEADZONE_MAX);
+    self.triggerDeadzone = GamepadDeadzoneClamp([defaults integerForKey:PREF_TRIGGER_DEADZONE], TRIGGER_DEADZONE_MAX);
     
     NSInteger vdMode = [defaults integerForKey:VIBE_PREF_VIRTUAL_DISPLAY_MODE];
     self.virtualDisplayMode = (vdMode == VirtualDisplayModeAlways || vdMode == VirtualDisplayModeNever) ? (VirtualDisplayMode)vdMode : VirtualDisplayModeAuto;

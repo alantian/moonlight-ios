@@ -93,6 +93,9 @@ typedef NS_ENUM(int32_t, ResolutionMode) {
 // intensity (percent, 0-200; 100 = stock), NSUserDefaults keys shared with our Android client
 @property (nonatomic, retain) NSString * rumbleFeel;
 @property (nonatomic) int controllerRumbleIntensity;
+// "Stick outer dead zone" (0-50 %) and "Trigger dead zone" (0-30 %), 0 = off (GamepadDeadzone.h)
+@property (nonatomic) int stickOuterDeadzone;
+@property (nonatomic) int triggerDeadzone;
 
 // Name reported to the host as clientName when the user hasn't set one
 + (NSString*) defaultClientName;

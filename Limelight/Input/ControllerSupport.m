@@ -12,6 +12,7 @@
 #import "OnScreenControls.h"
 #import "RumbleShaper.h"
 #import "ControllerModel.h"
+#import "GamepadDeadzone.h"
 
 #import "DataManager.h"
 #include "Limelight.h"
@@ -49,6 +50,8 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     char _controllerNumbers;
     bool _multiController;
     bool _swapABXYButtons;
+    int _stickOuterDeadzone;
+    int _triggerDeadzone;
     
     // Nil unless the user changed Rumble feel or Controller rumble intensity (stock rumble)
     RumbleShaper* _rumbleShaper;
@@ -877,14 +880,20 @@ static uint64_t rumbleNowMs(void)
                                              index:1];
                 }
                 
-                leftStickX = gamepad.leftThumbstick.xAxis.value * 0x7FFE;
-                leftStickY = gamepad.leftThumbstick.yAxis.value * 0x7FFE;
+                // "Stick outer dead zone" / "Trigger dead zone" (both off by default)
+                float lsX = gamepad.leftThumbstick.xAxis.value, lsY = gamepad.leftThumbstick.yAxis.value;
+                float rsX = gamepad.rightThumbstick.xAxis.value, rsY = gamepad.rightThumbstick.yAxis.value;
+                GamepadDeadzoneApplyStickOuter(&lsX, &lsY, self->_stickOuterDeadzone);
+                GamepadDeadzoneApplyStickOuter(&rsX, &rsY, self->_stickOuterDeadzone);
                 
-                rightStickX = gamepad.rightThumbstick.xAxis.value * 0x7FFE;
-                rightStickY = gamepad.rightThumbstick.yAxis.value * 0x7FFE;
+                leftStickX = lsX * 0x7FFE;
+                leftStickY = lsY * 0x7FFE;
                 
-                leftTrigger = gamepad.leftTrigger.value * 0xFF;
-                rightTrigger = gamepad.rightTrigger.value * 0xFF;
+                rightStickX = rsX * 0x7FFE;
+                rightStickY = rsY * 0x7FFE;
+                
+                leftTrigger = GamepadDeadzoneApplyTrigger(gamepad.leftTrigger.value, self->_triggerDeadzone) * 0xFF;
+                rightTrigger = GamepadDeadzoneApplyTrigger(gamepad.rightTrigger.value, self->_triggerDeadzone) * 0xFF;
                 
                 [self updateLeftStick:limeController x:leftStickX y:leftStickY];
                 [self updateRightStick:limeController x:rightStickX y:rightStickY];
@@ -1189,6 +1198,11 @@ static uint64_t rumbleNowMs(void)
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* settings = [dataMan getSettings];
     _oscEnabled = (OnScreenControlsLevel)[settings.onscreenControls integerValue] != OnScreenControlsLevelOff;
+    _stickOuterDeadzone = settings.stickOuterDeadzone;
+    _triggerDeadzone = settings.triggerDeadzone;
+    if (_stickOuterDeadzone != 0 || _triggerDeadzone != 0) {
+        Log(LOG_I, @"Stick outer dead zone: %d%%, trigger dead zone: %d%%", _stickOuterDeadzone, _triggerDeadzone);
+    }
     
     _rumbleShaper = [RumbleShaper shaperWithFeel:settings.rumbleFeel intensity:settings.controllerRumbleIntensity];
     if (_rumbleShaper != nil) {
