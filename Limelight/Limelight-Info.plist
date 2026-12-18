@@ -48,10 +48,14 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Moonlight uses Bluetooth only for game controllers. It does not connect to any other Bluetooth devices.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_nvstream._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Moonlight does not use the camera. This entry is required because a library included in Moonlight contains camera support that Moonlight never activates.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
