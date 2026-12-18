@@ -24,6 +24,7 @@ needs.
 - [Native touch and Apple Pencil](#native-touch-and-apple-pencil)
 - [Rumble feel and rumble intensity](#rumble-feel-and-rumble-intensity)
 - [Stick outer dead zone and trigger dead zone](#stick-outer-dead-zone-and-trigger-dead-zone)
+- [Other Wake Addresses](#other-wake-addresses)
 - [moonlight:// links](#moonlight-links)
 - [Debug logging and log export](#debug-logging-and-log-export)
 - [120 Hz HDMI output (Apple TV)](#120-hz-hdmi-output-apple-tv)
@@ -419,6 +420,23 @@ apply to every game controller (not to the on-screen controls) and take effect a
 | **Trigger dead zone** | 0% to 30%. Presses up to it read as released; the rest of the pull is stretched so a full pull still sends full. Raise it if a resting trigger presses by itself. | 0% (off) |
 
 To check it, open a gamepad tester on the host (for example the controller page in Steam's settings).
+
+## Other Wake Addresses
+
+Any host; this happens only on your device.
+
+**Wake PC** sends a Wake-on-LAN packet to the MAC address the host reported while it was online. If the PC has
+another network adapter that can wake it while the one used for streaming cannot (for example a wired port next to
+the Wi-Fi card that you stream over), add that adapter's MAC address and **Wake PC** wakes the PC through both.
+
+1. Long-press the PC and choose **Other Wake Addresses**.
+2. Type the MAC addresses, separated by commas or spaces: `00:11:22:33:44:55`, `00-11-22-33-44-55` and
+   `001122334455` all work, up to 8.
+3. Choose **Save**. Leave the field empty to remove them.
+
+A MAC address that is not valid is refused: the dialog opens again with a message and what you typed. The
+addresses are listed under the PC's status in its long-press menu and are removed with the PC (**Remove Host**). On Windows, the MAC address of an adapter is the "Physical
+address" in `ipconfig /all`; the adapter must have Wake-on-LAN turned on.
 
 ## moonlight:// links
 

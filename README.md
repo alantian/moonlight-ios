@@ -154,6 +154,10 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   already paired host (by name — spaces and non-ASCII allowed — UUID or address) after a Yes/No confirmation; pair/quit links are rejected and unknown hosts are never
   contacted — same rules and wording as our [Android](https://github.com/alantian/moonlight-android) and
   [PC](https://github.com/alantian/moonlight-qt) forks (from [MrOz59/Hestia](https://github.com/MrOz59/Hestia)). ([how to use](adds-doc.md#moonlight-links))
+- *Other Wake Addresses* (host long-press menu, iPhone/iPad and Apple TV): MAC addresses of the PC's other network
+  adapters, sent a Wake-on-LAN packet along with the address the host reports (client-only, any host; nothing changes
+  until you add one) — from [RamazanKara/nightjar](https://github.com/RamazanKara/nightjar)@fbb2e8c3c; same on our
+  [PC](https://github.com/alantian/moonlight-qt) and [Android](https://github.com/alantian/moonlight-android) forks. ([how to use](adds-doc.md#other-wake-addresses))
 - Debug logging (off by default, same setting as our [PC](https://github.com/alantian/moonlight-qt) and
   [Android](https://github.com/alantian/moonlight-android) forks): a private debug log file, and on iPhone/iPad
   **Export logs (ZIP)** through the share sheet — system info, the newest debug logs and this run's system log,
