@@ -149,7 +149,7 @@ static void InitRegexes(void) {
 
         // Export (Qt app/diagnostics/debuglogs.cpp DebugLogs::redact)
         s_ExportParams = Regex(@"\\b(salt|clientcert|clientchallenge|serverchallengeresp|clientpairingsecret|rikey|rikeyid|pin|uniqueid|token)=[^&\\s\"']+", YES);
-        s_XmlSecrets = Regex(@"<(plaincert|challengeresponse|pairingsecret|encodedcipher|secret)>[^<]*</", YES);
+        s_XmlSecrets = Regex(@"<(plaincert|challengeresponse|pairingsecret|encodedcipher|secret|SleepToken)>[^<]*</", YES);
         // MAC addresses (aa:bb:cc:dd:ee:ff or aa-bb-...), before IPv6, which would take them as 6 groups
         s_Mac = Regex(@"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])", NO);
         s_Ipv4 = Regex(@"(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?![\\d.])", NO);

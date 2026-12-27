@@ -12,6 +12,8 @@
 
 #import <XCTest/XCTest.h>
 
+#import "HttpManager.h"
+#import "Logger.h"
 #import "ServerInfoResponse.h"
 #import "TemporaryApp.h"
 #import "TemporaryHost.h"
@@ -22,6 +24,42 @@ static NSString* const kClient = @"ios";
 @end
 
 @implementation CapabilityVectorsTests
+
+- (void)testLaunchExtensionsSurviveQueryEncoding {
+    HttpManager* http = [[HttpManager alloc] initWithAddress:@"192.0.2.1:47989" httpsPort:47984 serverCert:[NSData data]];
+    StreamConfiguration* config = [[StreamConfiguration alloc] init];
+    config.appID = @"1";
+    config.riKey = [NSMutableData dataWithLength:16];
+    config.width = 1920;
+    config.height = 1080;
+    config.frameRate = 60;
+    config.clientName = @"A&B + C";
+    config.virtualDisplayRequest = VirtualDisplayRequestOn;
+    config.virtualDisplayScale = 150;
+    config.clientVrrRequested = YES;
+    config.playStationGamepadMask = 3;
+    for (NSString* verb in @[@"launch", @"resume"]) {
+        NSURLRequest* request = [http newLaunchOrResumeRequest:verb config:config];
+        NSURLComponents* url = [NSURLComponents componentsWithURL:request.URL resolvingAgainstBaseURL:NO];
+        NSMutableDictionary* args = [NSMutableDictionary dictionary];
+        for (NSURLQueryItem* item in url.queryItems) {
+            args[item.name] = item.value;
+        }
+        XCTAssertEqualObjects(args[@"appid"], @"1");
+        XCTAssertEqualObjects(args[@"mode"], @"1920x1080x60");
+        XCTAssertEqualObjects(args[@"clientName"], config.clientName);
+        XCTAssertEqualObjects(args[@"virtualDisplay"], @"1");
+        XCTAssertEqualObjects(args[@"scaleFactor"], @"150");
+        XCTAssertEqualObjects(args[@"clientVrrRequested"], @"1");
+        XCTAssertEqualObjects(args[@"psmap"], @"3");
+    }
+}
+
+- (void)testSleepTokenRedaction {
+    NSString* xml = @"<SleepToken>TEST_SECRET</SleepToken>";
+    XCTAssertFalse([LogRedactLive(xml) containsString:@"TEST_SECRET"]);
+    XCTAssertFalse([LogRedactForExport(xml) containsString:@"TEST_SECRET"]);
+}
 
 - (NSURL*) root {
     NSURL* root = [[NSBundle bundleForClass:[self class]] URLForResource:@"capability" withExtension:nil];
