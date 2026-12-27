@@ -26,13 +26,12 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 
 @implementation VideoDecoderRenderer {
     StreamView* _view;
-    id<ConnectionCallbacks> _callbacks;
+    __weak id<ConnectionCallbacks> _callbacks;
 
     AVSampleBufferDisplayLayer* displayLayer;
     int videoFormat;
     int frameRate;
     
-    NSMutableArray *parameterSetBuffers;
     NSData *masteringDisplayColorVolume;
     NSData *contentLightLevelInfo;
     CMVideoFormatDescriptionRef formatDesc;
@@ -109,8 +108,6 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     _view = view;
     _callbacks = callbacks;
     framePacing = useFramePacing;
-    
-    parameterSetBuffers = [[NSMutableArray alloc] init];
     
     [self reinitializeDisplayLayer];
     
@@ -320,7 +317,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     }
 }
 
-- (NSData*)getAv1CodecConfigurationBox:(NSData*)frameData  {
+- (NSData*)getAv1CodecConfigurationBox:(const CodedBitstreamFragment*)cbsFrag {
     AVIOContext* ioctx = NULL;
     int err;
     
@@ -330,8 +327,11 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         return nil;
     }
 
-    // Submit the IDR frame to write the av1C blob
-    err = ff_isom_write_av1c(ioctx, (uint8_t*)frameData.bytes, (int)frameData.length, 1);
+    // Submit the IDR frame to write the av1C blob.
+    //
+    // NB: ff_isom_write_av1c() requires AV_INPUT_BUFFER_PADDING_SIZE zeroed trailing bytes,
+    // which ff_cbs_read_packet() allocates for cbsFrag->data when pkt->buf is NULL.
+    err = ff_isom_write_av1c(ioctx, cbsFrag->data, (int)cbsFrag->data_size, 1);
     if (err < 0) {
         Log(LOG_E, @"ff_isom_write_av1c() failed: %d", err);
         // Fall-through to close and free buffer
@@ -504,19 +504,32 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             break;
     }
     
-    if (contentLightLevelInfo) {
-        SET_EXTENSION(kCMFormatDescriptionExtension_ContentLightLevelInfo, contentLightLevelInfo);
+    NSData *cll, *mdcv;
+    @synchronized (self) {
+        cll = contentLightLevelInfo;
+        mdcv = masteringDisplayColorVolume;
     }
     
-    if (masteringDisplayColorVolume) {
-        SET_EXTENSION(kCMFormatDescriptionExtension_MasteringDisplayColorVolume, masteringDisplayColorVolume);
+    if (cll) {
+        SET_EXTENSION(kCMFormatDescriptionExtension_ContentLightLevelInfo, cll);
+    }
+    
+    if (mdcv) {
+        SET_EXTENSION(kCMFormatDescriptionExtension_MasteringDisplayColorVolume, mdcv);
+    }
+    
+    NSData* av1cData = [self getAv1CodecConfigurationBox:&cbsFrag];
+    if (av1cData == nil) {
+        ff_cbs_fragment_free(&cbsFrag);
+        ff_cbs_close(&cbsCtx);
+        return nil;
     }
     
     // Referenced the VP9 code in Chrome that performs a similar function
     // https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/mac/vt_config_util.mm;drc=977dc02c431b4979e34c7792bc3d646f649dacb4;l=155
     extensions[(__bridge NSString*)kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] =
     @{
-        @"av1C" : [self getAv1CodecConfigurationBox:frameData],
+        @"av1C" : av1cData,
     };
     extensions[@"BitsPerComponent"] = @(bitstreamCtx->bit_depth);
     
@@ -539,119 +552,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     return formatDesc;
 }
 
-// This function must free data for bufferType == BUFFER_TYPE_PICDATA
-- (int)submitDecodeBuffer:(unsigned char *)data length:(int)length bufferType:(int)bufferType decodeUnit:(PDECODE_UNIT)du
+- (int)submitDecodeUnit:(PDECODE_UNIT)du
 {
     OSStatus status;
-    
-    // Construct a new format description object each time we receive an IDR frame
-    if (du->frameType == FRAME_TYPE_IDR) {
-        if (bufferType != BUFFER_TYPE_PICDATA) {
-            if (bufferType == BUFFER_TYPE_VPS || bufferType == BUFFER_TYPE_SPS || bufferType == BUFFER_TYPE_PPS) {
-                // Add new parameter set into the parameter set array
-                int startLen = data[2] == 0x01 ? 3 : 4;
-                [parameterSetBuffers addObject:[NSData dataWithBytes:&data[startLen] length:length - startLen]];
-            }
-            
-            // Data is NOT to be freed here. It's a direct usage of the caller's buffer.
-            
-            // No frame data to submit for these NALUs
-            return DR_OK;
-        }
-        
-        // Create the new format description when we get the first picture data buffer of an IDR frame.
-        // This is the only way we know that there is no more CSD for this frame.
-        //
-        // NB: This logic depends on the fact that we submit all picture data in one buffer!
-        
-        // Free the old format description
-        if (formatDesc != NULL) {
-            CFRelease(formatDesc);
-            formatDesc = NULL;
-        }
-        
-        if (videoFormat & VIDEO_FORMAT_MASK_H264) {
-            // Construct parameter set arrays for the format description
-            size_t parameterSetCount = [parameterSetBuffers count];
-            const uint8_t* parameterSetPointers[parameterSetCount];
-            size_t parameterSetSizes[parameterSetCount];
-            for (int i = 0; i < parameterSetCount; i++) {
-                NSData* parameterSet = parameterSetBuffers[i];
-                parameterSetPointers[i] = parameterSet.bytes;
-                parameterSetSizes[i] = parameterSet.length;
-            }
-            
-            Log(LOG_I, @"Constructing new H264 format description");
-            status = CMVideoFormatDescriptionCreateFromH264ParameterSets(kCFAllocatorDefault,
-                                                                         parameterSetCount,
-                                                                         parameterSetPointers,
-                                                                         parameterSetSizes,
-                                                                         NAL_LENGTH_PREFIX_SIZE,
-                                                                         &formatDesc);
-            if (status != noErr) {
-                Log(LOG_E, @"Failed to create H264 format description: %d", (int)status);
-                formatDesc = NULL;
-            }
-            
-            // Free parameter set buffers after submission
-            [parameterSetBuffers removeAllObjects];
-        }
-        else if (videoFormat & VIDEO_FORMAT_MASK_H265) {
-            // Construct parameter set arrays for the format description
-            size_t parameterSetCount = [parameterSetBuffers count];
-            const uint8_t* parameterSetPointers[parameterSetCount];
-            size_t parameterSetSizes[parameterSetCount];
-            for (int i = 0; i < parameterSetCount; i++) {
-                NSData* parameterSet = parameterSetBuffers[i];
-                parameterSetPointers[i] = parameterSet.bytes;
-                parameterSetSizes[i] = parameterSet.length;
-            }
-            
-            Log(LOG_I, @"Constructing new HEVC format description");
-            
-            NSMutableDictionary* videoFormatParams = [[NSMutableDictionary alloc] init];
-            
-            if (contentLightLevelInfo) {
-                [videoFormatParams setObject:contentLightLevelInfo forKey:(__bridge NSString*)kCMFormatDescriptionExtension_ContentLightLevelInfo];
-            }
-            
-            if (masteringDisplayColorVolume) {
-                [videoFormatParams setObject:masteringDisplayColorVolume forKey:(__bridge NSString*)kCMFormatDescriptionExtension_MasteringDisplayColorVolume];
-            }
-            
-            status = CMVideoFormatDescriptionCreateFromHEVCParameterSets(kCFAllocatorDefault,
-                                                                         parameterSetCount,
-                                                                         parameterSetPointers,
-                                                                         parameterSetSizes,
-                                                                         NAL_LENGTH_PREFIX_SIZE,
-                                                                         (__bridge CFDictionaryRef)videoFormatParams,
-                                                                         &formatDesc);
-            
-            if (status != noErr) {
-                Log(LOG_E, @"Failed to create HEVC format description: %d", (int)status);
-                formatDesc = NULL;
-            }
-            
-            // Free parameter set buffers after submission
-            [parameterSetBuffers removeAllObjects];
-        }
-        else if (videoFormat & VIDEO_FORMAT_MASK_AV1) {
-            NSData* fullFrameData = [NSData dataWithBytesNoCopy:data length:length freeWhenDone:NO];
-            
-            Log(LOG_I, @"Constructing new AV1 format description");
-            formatDesc = [self createAV1FormatDescriptionForIDRFrame:fullFrameData];
-        }
-        else {
-            // Unsupported codec!
-            abort();
-        }
-    }
-    
-    if (formatDesc == NULL) {
-        // Can't decode if we haven't gotten our parameter sets yet
-        free(data);
-        return DR_NEED_IDR;
-    }
     
     // Check for previous decoder errors before doing anything
     if (displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
@@ -662,8 +565,140 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         [self reinitializeDisplayLayer];
         
         // Request an IDR frame to initialize the new decoder
-        free(data);
         return DR_NEED_IDR;
+    }
+    
+    int length = 0;
+    size_t parameterSetCount = 0;
+    for (PLENTRY entry = du->bufferList; entry != NULL; entry = entry->next) {
+        if (entry->bufferType == BUFFER_TYPE_PICDATA) {
+            length += entry->length;
+        }
+        else if (entry->bufferType == BUFFER_TYPE_VPS || entry->bufferType == BUFFER_TYPE_SPS || entry->bufferType == BUFFER_TYPE_PPS) {
+            parameterSetCount++;
+        }
+    }
+    
+    if (length == 0) {
+        return DR_NEED_IDR;
+    }
+    
+    // Construct a new format description object each time we receive an H.264/HEVC IDR frame
+    if (du->frameType == FRAME_TYPE_IDR && (videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265))) {
+        // Free the old format description
+        if (formatDesc != NULL) {
+            CFRelease(formatDesc);
+            formatDesc = NULL;
+        }
+        
+        if (parameterSetCount > 0) {
+            const uint8_t** parameterSetPointers = calloc(parameterSetCount, sizeof(*parameterSetPointers));
+            size_t* parameterSetSizes = calloc(parameterSetCount, sizeof(*parameterSetSizes));
+            size_t i = 0;
+            for (PLENTRY entry = du->bufferList; entry != NULL; entry = entry->next) {
+                if (entry->bufferType == BUFFER_TYPE_VPS || entry->bufferType == BUFFER_TYPE_SPS || entry->bufferType == BUFFER_TYPE_PPS) {
+                    int startLen = entry->data[2] == 0x01 ? 3 : 4;
+                    parameterSetPointers[i] = (const uint8_t*)&entry->data[startLen];
+                    parameterSetSizes[i] = entry->length - startLen;
+                    i++;
+                }
+            }
+            
+            if (videoFormat & VIDEO_FORMAT_MASK_H264) {
+                Log(LOG_I, @"Constructing new H264 format description");
+                status = CMVideoFormatDescriptionCreateFromH264ParameterSets(kCFAllocatorDefault,
+                                                                             parameterSetCount,
+                                                                             parameterSetPointers,
+                                                                             parameterSetSizes,
+                                                                             NAL_LENGTH_PREFIX_SIZE,
+                                                                             &formatDesc);
+                if (status != noErr) {
+                    Log(LOG_E, @"Failed to create H264 format description: %d", (int)status);
+                    formatDesc = NULL;
+                }
+            }
+            else {
+                Log(LOG_I, @"Constructing new HEVC format description");
+                
+                NSMutableDictionary* videoFormatParams = [[NSMutableDictionary alloc] init];
+                
+                NSData *cll, *mdcv;
+                @synchronized (self) {
+                    cll = contentLightLevelInfo;
+                    mdcv = masteringDisplayColorVolume;
+                }
+                
+                if (cll) {
+                    [videoFormatParams setObject:cll forKey:(__bridge NSString*)kCMFormatDescriptionExtension_ContentLightLevelInfo];
+                }
+                
+                if (mdcv) {
+                    [videoFormatParams setObject:mdcv forKey:(__bridge NSString*)kCMFormatDescriptionExtension_MasteringDisplayColorVolume];
+                }
+                
+                status = CMVideoFormatDescriptionCreateFromHEVCParameterSets(kCFAllocatorDefault,
+                                                                             parameterSetCount,
+                                                                             parameterSetPointers,
+                                                                             parameterSetSizes,
+                                                                             NAL_LENGTH_PREFIX_SIZE,
+                                                                             (__bridge CFDictionaryRef)videoFormatParams,
+                                                                             &formatDesc);
+                if (status != noErr) {
+                    Log(LOG_E, @"Failed to create HEVC format description: %d", (int)status);
+                    formatDesc = NULL;
+                }
+            }
+            
+            free(parameterSetPointers);
+            free(parameterSetSizes);
+        }
+        
+        if (formatDesc == NULL) {
+            return DR_NEED_IDR;
+        }
+    }
+    else if (du->frameType != FRAME_TYPE_IDR && formatDesc == NULL) {
+        // Can't decode if we haven't gotten our parameter sets yet
+        return DR_NEED_IDR;
+    }
+    
+    // Assemble contiguous PICDATA into a buffer owned by this function (and transferred to CMBlockBuffer)
+    unsigned char* data = (unsigned char*)malloc(length);
+    if (data == NULL) {
+        // A frame was lost due to OOM condition
+        return DR_NEED_IDR;
+    }
+    
+    int offset = 0;
+    for (PLENTRY entry = du->bufferList; entry != NULL; entry = entry->next) {
+        if (entry->bufferType == BUFFER_TYPE_PICDATA) {
+            memcpy(&data[offset], entry->data, entry->length);
+            offset += entry->length;
+        }
+    }
+    
+    // Construct a new format description object for AV1 IDR frames from the assembled bitstream
+    if (du->frameType == FRAME_TYPE_IDR && !(videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265))) {
+        if (formatDesc != NULL) {
+            CFRelease(formatDesc);
+            formatDesc = NULL;
+        }
+        
+        if (videoFormat & VIDEO_FORMAT_MASK_AV1) {
+            NSData* fullFrameData = [NSData dataWithBytesNoCopy:data length:length freeWhenDone:NO];
+            
+            Log(LOG_I, @"Constructing new AV1 format description");
+            formatDesc = [self createAV1FormatDescriptionForIDRFrame:fullFrameData];
+        }
+        else {
+            // Unsupported codec!
+            abort();
+        }
+        
+        if (formatDesc == NULL) {
+            free(data);
+            return DR_NEED_IDR;
+        }
     }
     
     // Now we're decoding actual frame data here
@@ -712,6 +747,8 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         status = CMBlockBufferAppendBufferReference(frameBlockBuffer, dataBlockBuffer, 0, length, 0);
         if (status != noErr) {
             Log(LOG_E, @"CMBlockBufferAppendBufferReference failed: %d", (int)status);
+            CFRelease(dataBlockBuffer);
+            CFRelease(frameBlockBuffer);
             return DR_NEED_IDR;
         }
     }
@@ -782,14 +819,20 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         mdcv.luminance_min = __builtin_bswap32(hdrMetadata.minDisplayLuminance);
 
         NSData* newMdcv = [NSData dataWithBytes:&mdcv length:sizeof(mdcv)];
-        if (masteringDisplayColorVolume == nil || ![newMdcv isEqualToData:masteringDisplayColorVolume]) {
-            masteringDisplayColorVolume = newMdcv;
-            metadataChanged = YES;
+        @synchronized (self) {
+            if (masteringDisplayColorVolume == nil || ![newMdcv isEqualToData:masteringDisplayColorVolume]) {
+                masteringDisplayColorVolume = newMdcv;
+                metadataChanged = YES;
+            }
         }
     }
-    else if (masteringDisplayColorVolume != nil) {
-        masteringDisplayColorVolume = nil;
-        metadataChanged = YES;
+    else {
+        @synchronized (self) {
+            if (masteringDisplayColorVolume != nil) {
+                masteringDisplayColorVolume = nil;
+                metadataChanged = YES;
+            }
+        }
     }
     
     if (hasMetadata && hdrMetadata.maxContentLightLevel != 0 && hdrMetadata.maxFrameAverageLightLevel != 0) {
@@ -803,14 +846,20 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         cll.max_frame_average_light_level = __builtin_bswap16(hdrMetadata.maxFrameAverageLightLevel);
 
         NSData* newCll = [NSData dataWithBytes:&cll length:sizeof(cll)];
-        if (contentLightLevelInfo == nil || ![newCll isEqualToData:contentLightLevelInfo]) {
-            contentLightLevelInfo = newCll;
-            metadataChanged = YES;
+        @synchronized (self) {
+            if (contentLightLevelInfo == nil || ![newCll isEqualToData:contentLightLevelInfo]) {
+                contentLightLevelInfo = newCll;
+                metadataChanged = YES;
+            }
         }
     }
-    else if (contentLightLevelInfo != nil) {
-        contentLightLevelInfo = nil;
-        metadataChanged = YES;
+    else {
+        @synchronized (self) {
+            if (contentLightLevelInfo != nil) {
+                contentLightLevelInfo = nil;
+                metadataChanged = YES;
+            }
+        }
     }
     
     // PyroWave attaches the static metadata to each HDR frame itself

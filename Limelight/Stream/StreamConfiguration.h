@@ -53,6 +53,7 @@ typedef NS_ENUM(int, VirtualDisplayRequest) {
 @property BOOL multiController;
 @property BOOL useFramePacing;
 @property NSData* serverCert;
+@property NSString* serverId;
 
 // Vibeshine/Apollo launch extensions. StreamManager clears the virtual display
 // options unless the host advertises VirtualDisplayCapable.

@@ -72,11 +72,13 @@ static const CFTimeInterval kBackgroundResumeSeconds = 60;
 }
 
 - (void)connectionStarted { [[self openTarget] connectionStarted]; }
-- (void)connectionTerminated:(int)errorCode { [[self openTarget] connectionTerminated:errorCode]; }
+- (void)connectionTerminated:(int)errorCode portTestResults:(unsigned int)portTestResults {
+    [[self openTarget] connectionTerminated:errorCode portTestResults:portTestResults];
+}
 - (void)stageStarting:(const char*)stageName { [[self openTarget] stageStarting:stageName]; }
 - (void)stageComplete:(const char*)stageName { [[self openTarget] stageComplete:stageName]; }
-- (void)stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
-    [[self openTarget] stageFailed:stageName withError:errorCode portTestFlags:portTestFlags];
+- (void)stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags portTestResults:(unsigned int)portTestResults {
+    [[self openTarget] stageFailed:stageName withError:errorCode portTestFlags:portTestFlags portTestResults:portTestResults];
 }
 - (void)launchFailed:(NSString*)message { [[self openTarget] launchFailed:message]; }
 - (void)rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {
@@ -320,6 +322,8 @@ static BOOL s_streamActive = NO;
         _scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
         _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 #if !TARGET_OS_TV
+        // A top-edge tap should click the host without moving the zoomed viewport.
+        _scrollView.scrollsToTop = NO;
         [_scrollView.panGestureRecognizer setMinimumNumberOfTouches:2];
 #endif
         [_scrollView setShowsHorizontalScrollIndicator:NO];
@@ -396,6 +400,9 @@ static BOOL s_streamActive = NO;
     // Only cleanup when we're being destroyed
     if (parent == nil) {
         s_streamActive = NO;
+        [self updatePreferredDisplayMode:NO];
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
 #if TARGET_OS_TV
         [_hdmi120Hz restore];
 #endif
@@ -438,24 +445,22 @@ static BOOL s_streamActive = NO;
 - (void)updateStatsOverlay {
     NSString* overlayText = [self->_streamMan getStatsOverlayText];
     
-    dispatch_async(dispatch_get_main_queue(), ^{
-        // Vibeshine host lines (hardware metrics, frame limiter) while the overlay is shown
-        [self->_hostRuntime pollHardwareMetricsIfDue];
-        NSString* hostText = [self->_hostRuntime hostStatsText];
+    // Vibeshine host lines (hardware metrics, frame limiter) while the overlay is shown
+    [self->_hostRuntime pollHardwareMetricsIfDue];
+    NSString* hostText = [self->_hostRuntime hostStatsText];
 #if TARGET_OS_TV
-        // 120 Hz HDMI Output: the mode the HDMI output is in, after the other fork lines
-        NSString* hdmiText = self->_hdmi120Hz != nil ? [self->_hdmi120Hz currentModeDescription] : nil;
-        if (overlayText != nil && hdmiText != nil) {
-            hostText = hostText != nil ? [NSString stringWithFormat:@"%@\n%@", hostText, hdmiText] : hdmiText;
-        }
+    // 120 Hz HDMI Output: the mode the HDMI output is in, after the other fork lines
+    NSString* hdmiText = self->_hdmi120Hz != nil ? [self->_hdmi120Hz currentModeDescription] : nil;
+    if (overlayText != nil && hdmiText != nil) {
+        hostText = hostText != nil ? [NSString stringWithFormat:@"%@\n%@", hostText, hdmiText] : hdmiText;
+    }
 #endif
-        if (overlayText != nil && hostText != nil) {
-            [self updateOverlayText:[NSString stringWithFormat:@"%@\n%@", overlayText, hostText]];
-        }
-        else {
-            [self updateOverlayText:overlayText];
-        }
-    });
+    if (overlayText != nil && hostText != nil) {
+        [self updateOverlayText:[NSString stringWithFormat:@"%@\n%@", overlayText, hostText]];
+    }
+    else {
+        [self updateOverlayText:overlayText];
+    }
 }
 
 - (void)updateOverlayText:(NSString*)text {
@@ -1155,53 +1160,51 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_reconnecting) {
-            [self reconnectSucceeded];
-        }
-        
-        // Leave the spinner spinning until it's obscured by
-        // the first frame of video.
-        self->_stageLabel.hidden = YES;
-        self->_tipLabel.hidden = YES;
-        
-        [self->_streamView showOnScreenControls];
-        
+    if (self->_reconnecting) {
+        [self reconnectSucceeded];
+    }
+    
+    // Leave the spinner spinning until it's obscured by
+    // the first frame of video.
+    self->_stageLabel.hidden = YES;
+    self->_tipLabel.hidden = YES;
+    
+    [self->_streamView showOnScreenControls];
+    
 #if !TARGET_OS_TV
-        // Native multi-touch needs the raw touches, so the zoom and pan gestures have to go
-        if (self->_scrollView != nil && [self->_streamView isNativeTouchActive]) {
-            self->_scrollView.panGestureRecognizer.enabled = NO;
-            self->_scrollView.pinchGestureRecognizer.enabled = NO;
-            self->_scrollView.delaysContentTouches = NO;
-        }
+    // Native multi-touch needs the raw touches, so the zoom and pan gestures have to go
+    if (self->_scrollView != nil && [self->_streamView isNativeTouchActive]) {
+        self->_scrollView.panGestureRecognizer.enabled = NO;
+        self->_scrollView.pinchGestureRecognizer.enabled = NO;
+        self->_scrollView.delaysContentTouches = NO;
+    }
 #endif
-        
-        [self->_controllerSupport connectionEstablished];
-        
-        [self showLaunchWarnings:[self->_streamMan getLaunchWarnings]];
-        
-        [self->_hostRuntime stop];
-        self->_hostRuntime = [[HostRuntimeControl alloc] initWithConfig:self.streamConfig];
-        __weak StreamFrameViewController* weakSelf = self;
-        self->_hostRuntime.toastHandler = ^(NSString* text) {
-            [weakSelf showToast:text duration:3];
-        };
-        self->_hostRuntime.runtimeBitrateSupportedHandler = ^{
-            [weakSelf showStreamMenuHint];
-        };
-        // Probes Vibeshine runtime bitrate; until it answers (and on stock hosts) the
-        // stock exit gestures stay as they are
-        [self->_hostRuntime start];
-        
-        if (self->_settings.statsOverlay) {
-            [self->_statsUpdateTimer invalidate];
-            self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
-                                                                       target:self
-                                                                     selector:@selector(updateStatsOverlay)
-                                                                     userInfo:nil
-                                                                      repeats:YES];
-        }
-    });
+    
+    [self->_controllerSupport connectionEstablished];
+    
+    [self showLaunchWarnings:[self->_streamMan getLaunchWarnings]];
+    
+    [self->_hostRuntime stop];
+    self->_hostRuntime = [[HostRuntimeControl alloc] initWithConfig:self.streamConfig];
+    __weak StreamFrameViewController* weakSelf = self;
+    self->_hostRuntime.toastHandler = ^(NSString* text) {
+        [weakSelf showToast:text duration:3];
+    };
+    self->_hostRuntime.runtimeBitrateSupportedHandler = ^{
+        [weakSelf showStreamMenuHint];
+    };
+    // Probes Vibeshine runtime bitrate; until it answers (and on stock hosts) the
+    // stock exit gestures stay as they are
+    [self->_hostRuntime start];
+    
+    if (self->_settings.statsOverlay) {
+        [self->_statsUpdateTimer invalidate];
+        self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
+                                                                   target:self
+                                                                 selector:@selector(updateStatsOverlay)
+                                                                 userInfo:nil
+                                                                  repeats:YES];
+    }
 }
 
 // The in-stream menu (runtime bitrate) may still be up when the stream ends; UIKit refuses to
@@ -1217,221 +1220,192 @@ static BOOL isTransportFailure(int errorCode)
     }
 }
 
-- (void)connectionTerminated:(int)reportedErrorCode {
-    Log(LOG_I, @"Connection terminated: %d", reportedErrorCode);
-    
-    // The stream this callback belongs to: a reconnect or quality change may replace
-    // _streamMan while the port test below runs
-    StreamManager* streamMan = _streamMan;
-    
-    // A -1 (control stream dropped without a termination message) can also be a game that
-    // exited on the host (see StreamManager hostHasNoRunningGame). If the host runs no game
-    // any more, end the stream like a normal game exit: no reconnect, no error. Asked before
-    // the reconnect decision; this callback isn't on the main thread.
-    int errorCode = reportedErrorCode;
-    if (errorCode == -1 && !_closing && [streamMan hostHasNoRunningGame]) {
-        errorCode = ML_ERROR_GRACEFUL_TERMINATION;
-    }
-    
+- (void)connectionTerminated:(int)errorCode portTestResults:(unsigned int)portTestResults {
+    Log(LOG_I, @"Connection terminated: %d", errorCode);
+    [_statsUpdateTimer invalidate];
+    _statsUpdateTimer = nil;
     // Only a stream that was really up (video shown) reconnects, so a host that
     // can't start the stream doesn't loop
     if (_settings.autoReconnect && _videoShown && isTransportFailure(errorCode)) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_closing) {
-                return;
-            }
+        if (!_closing) {
             Log(LOG_I, @"Connection lost (%d); reconnecting automatically", errorCode);
             [self beginReconnect:@"Connection lost."];
-        });
+        }
         return;
     }
     
     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
-    unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
     
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_reconnecting || self->_reconnectWhenActive) {
-            // A reconnect (quality change, backgrounding) took over meanwhile
-            return;
-        }
-        // This stream is over: don't reconnect it when going to the background
-        self->_videoShown = NO;
-        [self->_hostRuntime stop];
-        
-        // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
-        NSString* title;
-        NSString* message;
-        
-        if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
-            title = @"Connection Error";
-            message = @"Your device's network connection is blocking Moonlight. Streaming may not work while connected to this network.";
-        }
-        else {
-            switch (errorCode) {
-                case ML_ERROR_GRACEFUL_TERMINATION:
-                    [self returnToMainFrame];
-                    return;
-                    
-                case ML_ERROR_NO_VIDEO_TRAFFIC:
-                    title = @"Connection Error";
-                    message = @"No video received from host.";
-                    if (portFlags != 0) {
-                        char failingPorts[256];
-                        LiStringifyPortFlags(portFlags, "\n", failingPorts, sizeof(failingPorts));
-                        message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
-                    }
-                    break;
-                    
-                case ML_ERROR_NO_VIDEO_FRAME:
-                    title = @"Connection Error";
-                    message = @"Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.";
-                    break;
-                    
-                case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
-                case ML_ERROR_PROTECTED_CONTENT:
-                    title = @"Connection Error";
-                    message = @"Something went wrong on your host PC when starting the stream.\n\nMake sure you don't have any DRM-protected content open on your host PC. You can also try restarting your host PC.\n\nIf the issue persists, try reinstalling your GPU drivers and GeForce Experience.";
-                    break;
-                    
-                case ML_ERROR_FRAME_CONVERSION:
-                    title = @"Connection Error";
-                    message = @"The host PC reported a fatal video encoding error.\n\nTry disabling HDR mode, changing the streaming resolution, or changing your host PC's display resolution.";
-                    break;
-                    
-                default:
-                {
-                    NSString* errorString;
-                    if (abs(errorCode) > 1000) {
-                        // We'll assume large errors are hex values
-                        errorString = [NSString stringWithFormat:@"%08X", (uint32_t)errorCode];
-                    }
-                    else {
-                        // Smaller values will just be printed as decimal (probably errno.h values)
-                        errorString = [NSString stringWithFormat:@"%d", errorCode];
-                    }
-                    
-                    title = @"Connection Terminated";
-                    message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
-                    if ([TemporarySettings networkGraceMayHaveGivenUp:self->_settings.networkDropGrace errorCode:errorCode]) {
-                        message = [NSString stringWithFormat:@"The connection stayed silent for longer than the %d-second wait set in \"Wait Through Network Dropouts\", or the host ended the session. If the host gave up first, raise its Ping Timeout and, on Vibeshine, its Control Peer Timeout as well.\n\n%@",
-                                   self->_settings.networkDropGrace, message];
-                    }
-                    break;
+    if (self->_reconnecting || self->_reconnectWhenActive) {
+        // A reconnect (quality change, backgrounding) took over meanwhile
+        return;
+    }
+    // This stream is over: don't reconnect it when going to the background
+    self->_videoShown = NO;
+    [self->_hostRuntime stop];
+    
+    // Allow the display to go to sleep now
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    
+    NSString* title;
+    NSString* message;
+    
+    if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
+        title = @"Connection Error";
+        message = @"Your device's network connection is blocking Moonlight. Streaming may not work while connected to this network.";
+    }
+    else {
+        switch (errorCode) {
+            case ML_ERROR_GRACEFUL_TERMINATION:
+                [self returnToMainFrame];
+                return;
+                
+            case ML_ERROR_NO_VIDEO_TRAFFIC:
+                title = @"Connection Error";
+                message = @"No video received from host.";
+                if (portFlags != 0) {
+                    char failingPorts[256];
+                    LiStringifyPortFlags(portFlags, "\n", failingPorts, sizeof(failingPorts));
+                    message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
                 }
+                break;
+                
+            case ML_ERROR_NO_VIDEO_FRAME:
+                title = @"Connection Error";
+                message = @"Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.";
+                break;
+                
+            case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+            case ML_ERROR_PROTECTED_CONTENT:
+                title = @"Connection Error";
+                message = @"Something went wrong on your host PC when starting the stream.\n\nMake sure you don't have any DRM-protected content open on your host PC. You can also try restarting your host PC.\n\nIf the issue persists, try reinstalling your GPU drivers and GeForce Experience.";
+                break;
+                
+            case ML_ERROR_FRAME_CONVERSION:
+                title = @"Connection Error";
+                message = @"The host PC reported a fatal video encoding error.\n\nTry disabling HDR mode, changing the streaming resolution, or changing your host PC's display resolution.";
+                break;
+                
+            default:
+            {
+                NSString* errorString;
+                if (abs(errorCode) > 1000) {
+                    // We'll assume large errors are hex values
+                    errorString = [NSString stringWithFormat:@"%08X", (uint32_t)errorCode];
+                }
+                else {
+                    // Smaller values will just be printed as decimal (probably errno.h values)
+                    errorString = [NSString stringWithFormat:@"%d", errorCode];
+                }
+                
+                title = @"Connection Terminated";
+                message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
+                if ([TemporarySettings networkGraceMayHaveGivenUp:self->_settings.networkDropGrace errorCode:errorCode]) {
+                    message = [NSString stringWithFormat:@"The connection stayed silent for longer than the %d-second wait set in \"Wait Through Network Dropouts\", or the host ended the session. If the host gave up first, raise its Ping Timeout and, on Vibeshine, its Control Peer Timeout as well.\n\n%@",
+                               self->_settings.networkDropGrace, message];
+                }
+                break;
             }
         }
-        
-        UIAlertController* conTermAlert = [UIAlertController alertControllerWithTitle:title
-                                                                              message:message
-                                                                       preferredStyle:UIAlertControllerStyleAlert];
-        [Utils addHelpOptionToDialog:conTermAlert];
-        [conTermAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
-            [self returnToMainFrame];
-        }]];
-        [self presentAlertDismissingStreamMenu:conTermAlert];
-    });
+    }
+    
+    UIAlertController* conTermAlert = [UIAlertController alertControllerWithTitle:title
+                                                                          message:message
+                                                                   preferredStyle:UIAlertControllerStyleAlert];
+    [Utils addHelpOptionToDialog:conTermAlert];
+    [conTermAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        [self returnToMainFrame];
+    }]];
+    [self presentAlertDismissingStreamMenu:conTermAlert];
 
-    [streamMan stopStream];
 }
 
 - (void) stageStarting:(const char*)stageName {
     Log(LOG_I, @"Starting %s", stageName);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_reconnecting) {
-            // Keep showing the reconnect status
-            return;
-        }
-        NSString* lowerCase = [NSString stringWithFormat:@"%s in progress...", stageName];
-        NSString* titleCase = [[[lowerCase substringToIndex:1] uppercaseString] stringByAppendingString:[lowerCase substringFromIndex:1]];
-        [self->_stageLabel setText:titleCase];
-        [self->_stageLabel sizeToFit];
-        self->_stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self->_stageLabel.center.y);
-    });
+    if (self->_reconnecting) {
+        // Keep showing the reconnect status
+        return;
+    }
+    NSString* lowerCase = [NSString stringWithFormat:@"%s in progress...", stageName];
+    NSString* titleCase = [[[lowerCase substringToIndex:1] uppercaseString] stringByAppendingString:[lowerCase substringFromIndex:1]];
+    [self->_stageLabel setText:titleCase];
+    [self->_stageLabel sizeToFit];
+    self->_stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self->_stageLabel.center.y);
 }
 
 - (void) stageComplete:(const char*)stageName {
 }
 
-- (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
+- (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags portTestResults:(unsigned int)portTestResults {
     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
-    StreamManager* streamMan = _streamMan; // see connectionTerminated
     
     // Vibeshine answers RTSP 503 (Service Unavailable) when the host refuses to start the stream,
     // e.g. a startup request was canceled or expired while waiting for lifecycle ownership. The RTSP
     // server answered, so a port test can't explain it and would wrongly suggest a firewall problem.
     // Stock Sunshine/GFE don't send 503 here, so their path is unchanged.
     BOOL hostRefused = strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 503;
-    unsigned int portTestResults = hostRefused ? ML_TEST_RESULT_INCONCLUSIVE :
-        LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
 
     NSString* stage = @(stageName);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_reconnecting) {
-            [self reconnectAttemptFailed:[NSString stringWithFormat:@"%@ failed with error %d", stage, errorCode]];
-            return;
-        }
-        
-        // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
-        NSString* message = [NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode];
-        if (hostRefused) {
-            Log(LOG_W, @"RTSP handshake refused with 503; the host could not start the stream");
-            message = @"The host could not start the stream (RTSP 503).\n\nCheck the host's streaming logs for the cause.";
-        }
-        else if (portTestFlags != 0) {
-            char failingPorts[256];
-            LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
-            message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
-        }
-        // Vibeshine canary (7f767e0fe) rejects ANNOUNCE with RTSP 400 when the bitrate plus FEC
-        // overhead exceeds its pacing_max_bitrate_kbps. common-c reports only the status code,
-        // so this is a hint, not a diagnosis. GFE never gets it.
-        if (strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 400 &&
-            !self.streamConfig.isNvidiaServerSoftware) {
-            Log(LOG_W, @"RTSP handshake rejected with 400; on Vibeshine hosts this may mean the requested bitrate/FPS exceeds the host's video pacing limit");
-            message = [message stringByAppendingString:@"\n\nThe host refused the stream settings. This may be because the requested bitrate or frame rate (plus FEC overhead) exceeds the host's video pacing limit. If so, lowering the bitrate or frame rate may help."];
-        }
-        if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
-            message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
-        }
-        
-        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Failed"
-                                                                       message:message
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [Utils addHelpOptionToDialog:alert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
-            [self returnToMainFrame];
-        }]];
-        [self presentAlertDismissingStreamMenu:alert];
-    });
+    if (self->_reconnecting) {
+        [self reconnectAttemptFailed:[NSString stringWithFormat:@"%@ failed with error %d", stage, errorCode]];
+        return;
+    }
     
-    [streamMan stopStream];
+    // Allow the display to go to sleep now
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    
+    NSString* message = [NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode];
+    if (hostRefused) {
+        Log(LOG_W, @"RTSP handshake refused with 503; the host could not start the stream");
+        message = @"The host could not start the stream (RTSP 503).\n\nCheck the host's streaming logs for the cause.";
+    }
+    else if (portTestFlags != 0) {
+        char failingPorts[256];
+        LiStringifyPortFlags(portTestFlags, "\n", failingPorts, sizeof(failingPorts));
+        message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
+    }
+    // Vibeshine canary (7f767e0fe) rejects ANNOUNCE with RTSP 400 when the bitrate plus FEC
+    // overhead exceeds its pacing_max_bitrate_kbps. common-c reports only the status code,
+    // so this is a hint, not a diagnosis. GFE never gets it.
+    if (strcmp(stageName, LiGetStageName(STAGE_RTSP_HANDSHAKE)) == 0 && errorCode == 400 &&
+        !self.streamConfig.isNvidiaServerSoftware) {
+        Log(LOG_W, @"RTSP handshake rejected with 400; on Vibeshine hosts this may mean the requested bitrate/FPS exceeds the host's video pacing limit");
+        message = [message stringByAppendingString:@"\n\nThe host refused the stream settings. This may be because the requested bitrate or frame rate (plus FEC overhead) exceeds the host's video pacing limit. If so, lowering the bitrate or frame rate may help."];
+    }
+    if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
+        message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
+    }
+    
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Failed"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [Utils addHelpOptionToDialog:alert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        [self returnToMainFrame];
+    }]];
+    [self presentAlertDismissingStreamMenu:alert];
+    
 }
 
 - (void) launchFailed:(NSString*)message {
     Log(LOG_I, @"Launch failed: %@", message);
     
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_reconnecting) {
-            [self reconnectAttemptFailed:message];
-            return;
-        }
-        
-        // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
-        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Error"
-                                                                       message:message
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [Utils addHelpOptionToDialog:alert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
-            [self returnToMainFrame];
-        }]];
-        [self presentAlertDismissingStreamMenu:alert];
-    });
+    if (self->_reconnecting) {
+        [self reconnectAttemptFailed:message];
+        return;
+    }
+    
+    // Allow the display to go to sleep now
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Error"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [Utils addHelpOptionToDialog:alert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+        [self returnToMainFrame];
+    }]];
+    [self presentAlertDismissingStreamMenu:alert];
 }
 
 - (void)rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {
@@ -1466,23 +1440,21 @@ static BOOL isTransportFailure(int errorCode)
         return;
     }
     
-    dispatch_async(dispatch_get_main_queue(), ^{
-        switch (status) {
-            case CONN_STATUS_OKAY:
-                self->_connectionWarningText = nil;
-                break;
-                
-            case CONN_STATUS_POOR:
-                if ([self->_streamConfig negotiatedBitrate] > 5000) {
-                    self->_connectionWarningText = @"Slow connection to PC\nReduce your bitrate";
-                }
-                else {
-                    self->_connectionWarningText = @"Poor connection to PC";
-                }
-                break;
-        }
-        [self updateWarningOverlay];
-    });
+    switch (status) {
+        case CONN_STATUS_OKAY:
+            self->_connectionWarningText = nil;
+            break;
+            
+        case CONN_STATUS_POOR:
+            if ([self->_streamConfig negotiatedBitrate] > 5000) {
+                self->_connectionWarningText = @"Slow connection to PC\nReduce your bitrate";
+            }
+            else {
+                self->_connectionWarningText = @"Poor connection to PC";
+            }
+            break;
+    }
+    [self updateWarningOverlay];
 }
 
 // PyroWave severe packet loss (posted by PyroWaveRenderer on the main queue when it changes)
@@ -1600,9 +1572,7 @@ static BOOL isTransportFailure(int errorCode)
 
 - (void) setHdrMode:(bool)enabled {
     Log(LOG_I, @"HDR is now: %s", enabled ? "active" : "inactive");
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [self updatePreferredDisplayMode:YES];
-    });
+    [self updatePreferredDisplayMode:YES];
 }
 
 - (void) videoContentShown {

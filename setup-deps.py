@@ -9,25 +9,17 @@ import shutil
 
 ORGANIZATION = "moonlight-stream"
 PREBUILT_REPO = "moonlight-mobile-deps"
-TAG = "v1"
+TAG = "v4"
 ASSET_NAME = "moonlight-apple-deps.zip"
-
-# SHA-256 of ASSET_NAME for each TAG. Release assets can be replaced after
-# publication, so the download is verified against this pinned hash before
-# anything is extracted. Update this when bumping TAG.
-ASSET_SHA256 = {
-    "v1": "b155c4a5140d8331ef63674229cd813dc4ab64ae775f32f106459a42bdfac87c",
-}
+ASSET_SHA256 = "977ad42fa611ee7556b742b1c6aa7e4661a8b4fa8ddcb076e231806f9c9e8e27"
 
 
-def verify_sha256(archive_path, expected):
+def compute_sha256(file_path):
     sha256 = hashlib.sha256()
-    with open(archive_path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
             sha256.update(chunk)
-    actual = sha256.hexdigest()
-    if actual != expected:
-        raise RuntimeError(f"SHA-256 mismatch for {ASSET_NAME}: expected {expected}, got {actual}")
+    return sha256.hexdigest()
 
 
 def check_inside(target_real, path, name):
@@ -92,10 +84,10 @@ def download_and_extract():
             print(f"Download failed: {e}", flush=True)
             sys.exit(1)
 
-        try:
-            verify_sha256(archive_path, ASSET_SHA256[TAG])
-        except Exception as e:
-            print(f"Verification failed: {e}", flush=True)
+        print(f"Verifying {ASSET_NAME}...", flush=True)
+        actual_hash = compute_sha256(archive_path)
+        if actual_hash.lower() != ASSET_SHA256.lower():
+            print(f"Error: SHA256 mismatch for {ASSET_NAME}: expected {ASSET_SHA256.lower()}, got {actual_hash.lower()}", flush=True)
             sys.exit(1)
 
         if os.path.exists(target_dir):

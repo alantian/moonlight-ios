@@ -51,6 +51,7 @@
     AppAssetManager* _appManager;
     StreamConfiguration* _streamConfig;
     UIAlertController* _pairAlert;
+    PairManager* _pairManager;
     LoadingFrameViewController* _loadingFrame;
     UIScrollView* hostScrollView;
     FrontViewPosition currentPosition;
@@ -66,21 +67,19 @@
 static NSMutableSet* hostList;
 
 - (void)startPairing:(NSString *)PIN {
-    // Needs to be synchronous to ensure the alert is shown before any potential
-    // failure callback could be invoked.
-    dispatch_sync(dispatch_get_main_queue(), ^{
-        self->_pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
-                                                               message:[NSString stringWithFormat:@"Enter the following PIN on the host machine: %@\n\nIf your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.", PIN]
-                                                        preferredStyle:UIAlertControllerStyleAlert];
-        [self->_pairAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
-            self->_pairAlert = nil;
-            [self->_discMan startDiscovery];
-            [self hideLoadingFrame: ^{
-                [self showHostSelectionView];
-            }];
-        }]];
-        [[self activeViewController] presentViewController:self->_pairAlert animated:YES completion:nil];
-    });
+    _pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
+                                                     message:[NSString stringWithFormat:@"Enter the following PIN on the host machine: %@\n\nIf your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.", PIN]
+                                              preferredStyle:UIAlertControllerStyleAlert];
+    [_pairAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+        self->_pairAlert = nil;
+        [self->_pairManager cancel];
+        self->_pairManager = nil;
+        [self->_discMan startDiscovery];
+        [self hideLoadingFrame: ^{
+            [self showHostSelectionView];
+        }];
+    }]];
+    [[self activeViewController] presentViewController:_pairAlert animated:YES completion:nil];
 }
 
 - (void)displayPairingFailureDialog:(NSString *)message {
@@ -99,27 +98,48 @@ static NSMutableSet* hostList;
 }
 
 - (void)pairFailed:(NSString *)message {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_pairAlert != nil) {
-            [self->_pairAlert dismissViewControllerAnimated:YES completion:^{
-                [self displayPairingFailureDialog:message];
-            }];
-            self->_pairAlert = nil;
-        }
-    });
+    _pairManager = nil;
+    if (_pairAlert != nil) {
+        [_pairAlert dismissViewControllerAnimated:YES completion:^{
+            [self displayPairingFailureDialog:message];
+        }];
+        _pairAlert = nil;
+    } else {
+        [self displayPairingFailureDialog:message];
+    }
 }
 
-- (void)pairSuccessful:(NSData*)serverCert {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        // Store the cert from pairing with the host
-        self->_selectedHost.serverCert = serverCert;
-        
-        [self->_pairAlert dismissViewControllerAnimated:YES completion:nil];
-        self->_pairAlert = nil;
-        
-        [self->_discMan startDiscovery];
+- (void)pairSuccessful:(NSData*)serverCert forHost:(TemporaryHost*)host {
+    _pairManager = nil;
+    
+    if (host != nil) {
+        @synchronized (host) {
+            // Store the cert from pairing with the host (CA-trusted hosts keep serverCert == nil)
+            host.serverCert = [host isCaTrustedIdentity] ? nil : serverCert;
+            host.pairState = PairStatePaired;
+        }
+        DataManager* dataMan = [[DataManager alloc] init];
+        [dataMan updateExistingHost:host];
+    }
+    
+    if (_pairAlert != nil) {
+        [_pairAlert dismissViewControllerAnimated:YES completion:nil];
+        _pairAlert = nil;
+    }
+    
+    [_discMan startDiscovery];
+    if (host != nil && _selectedHost == host) {
         [self alreadyPaired];
-    });
+    }
+}
+
+- (void)alreadyPairedForHost:(TemporaryHost*)host {
+    _pairManager = nil;
+    
+    [_discMan startDiscovery];
+    if (host != nil && _selectedHost == host) {
+        [self alreadyPaired];
+    }
 }
 
 - (void)disableUpButton {
@@ -188,6 +208,13 @@ static NSMutableSet* hostList;
 }
 
 - (void)alreadyPaired {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self alreadyPaired];
+        });
+        return;
+    }
+
     BOOL usingCachedAppList = false;
     
     // Capture the host here because it can change once we
@@ -463,7 +490,9 @@ static NSMutableSet* hostList;
                 });
             } else {
                 // Update the host object with this data
-                [serverInfoResp populateHost:host];
+                @synchronized (host) {
+                    [serverInfoResp populateHost:host];
+                }
                 [hMan setUseTrueUid:!host.isNvidiaServerSoftware];
                 if (host.pairState == PairStatePaired) {
                     Log(LOG_I, @"Already Paired");
@@ -474,7 +503,11 @@ static NSMutableSet* hostList;
                     Log(LOG_I, @"Trying to pair");
                     // Polling the server while pairing causes the server to screw up
                     [self->_discMan stopDiscoveryBlocking];
-                    PairManager* pMan = [[PairManager alloc] initWithManager:hMan clientCert:self->_clientCert callback:self];
+                    PairManager* pMan = [[PairManager alloc] initWithManager:hMan host:host clientCert:self->_clientCert callback:self];
+                    dispatch_sync(dispatch_get_main_queue(), ^{
+                        [self->_pairManager cancel];
+                        self->_pairManager = pMan;
+                    });
                     [self->_opQueue addOperation:pMan];
                 }
                 else {
@@ -579,6 +612,11 @@ static NSMutableSet* hostList;
                 NSString* reason = nil;
                 if (!host.pyroWaveCalibrationSupported) {
                     reason = [NSString stringWithFormat:@"PyroWave streaming is available on %@. To calibrate, use a host version that supports UDP bandwidth testing.", host.name];
+                }
+                else if ([host isCaTrustedIdentity]) {
+                    // The probe must use the exact IP chosen for UDP, which can differ
+                    // from the DNS name on a CA-issued certificate.
+                    reason = @"Link calibration requires a paired host with a pinned certificate. You can still stream with PyroWave.";
                 }
                 else if (![host canCalibratePyroWave]) {
                     reason = @"The host is busy. Finish the active stream before calibrating.";
@@ -888,10 +926,10 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
                             error = [error stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
                         }
                         
-                        UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:error preferredStyle:UIAlertControllerStyleAlert];
-                        [Utils addHelpOptionToDialog:hostNotFoundAlert];
-                        [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                         dispatch_async(dispatch_get_main_queue(), ^{
+                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:error preferredStyle:UIAlertControllerStyleAlert];
+                            [Utils addHelpOptionToDialog:hostNotFoundAlert];
+                            [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                             [self hideLoadingFrame:^{
                                 [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];
                             }];
@@ -921,6 +959,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     _streamConfig.appName = [app displayName];
     _streamConfig.hostControl = [app hostControl];
     _streamConfig.serverCert = app.host.serverCert;
+    _streamConfig.serverId = app.host.serverId;
     
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* streamSettings = [dataMan getSettings];
@@ -1175,19 +1214,21 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
                                                     }
                                                     else if ([serverInfoResp isStatusOk]) {
                                                         // Update the host object with this info
-                                                        [serverInfoResp populateHost:app.host];
+                                                        @synchronized (app.host) {
+                                                            [serverInfoResp populateHost:app.host];
+                                                        }
                                                     }
                                                 }
                                                 [self->_discMan resumeDiscoveryForHost:app.host];
 
                                                 // If it fails, display an error and stop the current operation
                                                 if (quitResponse.statusCode != 200) {
-                                                    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Quitting App Failed"
-                                                                                                message:@"Failed to quit app. If this app was started by "
-                                                             "another device, you'll need to quit from that device."
-                                                                                         preferredStyle:UIAlertControllerStyleAlert];
-                                                    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                                                     dispatch_async(dispatch_get_main_queue(), ^{
+                                                        UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Quitting App Failed"
+                                                                                                    message:@"Failed to quit app. If this app was started by "
+                                                                 "another device, you'll need to quit from that device."
+                                                                                             preferredStyle:UIAlertControllerStyleAlert];
+                                                        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                                                         [self updateAppsForHost:app.host];
                                                         [self hideLoadingFrame: ^{
                                                             [[self activeViewController] presentViewController:alert animated:YES completion:nil];
@@ -1845,7 +1886,8 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
         // Find the host it corresponds to
         TemporaryHost* matchingHost = nil;
         for (TemporaryHost* host in hostList) {
-            if ([host.uuid isEqualToString:delegate.pcUuidToLoad]) {
+            if ([host.uuid isEqualToString:delegate.pcUuidToLoad] ||
+                (host.serverId.length > 0 && [host.serverId isEqualToString:delegate.pcUuidToLoad])) {
                 matchingHost = host;
                 break;
             }
@@ -1958,8 +2000,18 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
         
         // Initialize the non-persistent host state
         for (TemporaryHost* host in hostList) {
-            if (host.activeAddress == nil) {
-                host.activeAddress = host.localAddress;
+            if ([host isCaTrustedIdentity]) {
+                // Prefer the verified manual DNS hostname for CA-trusted hosts
+                if (host.activeAddress == nil) {
+                    host.activeAddress = host.address;
+                }
+                if (host.activeAddress == nil) {
+                    host.activeAddress = host.localAddress;
+                }
+            } else {
+                if (host.activeAddress == nil) {
+                    host.activeAddress = host.localAddress;
+                }
             }
             if (host.activeAddress == nil) {
                 host.activeAddress = host.externalAddress;
@@ -1981,7 +2033,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     dispatch_async(dispatch_get_main_queue(), ^{
         Log(LOG_D, @"New host list:");
         for (TemporaryHost* host in hostsCopy) {
-            Log(LOG_D, @"Host: \n{\n\t name:%@ \n\t address:%@ \n\t localAddress:%@ \n\t externalAddress:%@ \n\t ipv6Address:%@ \n\t uuid:%@ \n\t mac:%@ \n\t pairState:%d \n\t online:%d \n\t activeAddress:%@ \n}", host.name, host.address, host.localAddress, host.externalAddress, host.ipv6Address, host.uuid, host.mac, host.pairState, host.state, host.activeAddress);
+            Log(LOG_D, @"Host: \n{\n\t name:%@ \n\t address:%@ \n\t localAddress:%@ \n\t externalAddress:%@ \n\t ipv6Address:%@ \n\t uuid:%@ \n\t serverId:%@ \n\t mac:%@ \n\t pairState:%d \n\t online:%d \n\t activeAddress:%@ \n}", host.name, host.address, host.localAddress, host.externalAddress, host.ipv6Address, host.uuid, host.serverId, host.mac, host.pairState, host.state, host.activeAddress);
         }
         @synchronized(hostList) {
             [hostList removeAllObjects];
@@ -2084,25 +2136,43 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     }
     
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)imageData, NULL);
+    if (source == NULL) {
+        return nil;
+    }
+    
     CGImageRef cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil);
+    if (cgImage == NULL) {
+        CFRelease(source);
+        return nil;
+    }
     
     size_t width = CGImageGetWidth(cgImage);
     size_t height = CGImageGetHeight(cgImage);
+    if (width == 0 || height == 0) {
+        CGImageRelease(cgImage);
+        CFRelease(source);
+        return nil;
+    }
     
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGContextRef imageContext =  CGBitmapContextCreate(NULL, width, height, 8, width * 4, colorSpace,
                                                        (CGBitmapInfo)kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     CGColorSpaceRelease(colorSpace);
+    if (imageContext == NULL) {
+        CGImageRelease(cgImage);
+        CFRelease(source);
+        return nil;
+    }
 
     CGContextDrawImage(imageContext, CGRectMake(0, 0, width, height), cgImage);
     
     CGImageRef outputImage = CGBitmapContextCreateImage(imageContext);
-
-    boxArt = [UIImage imageWithCGImage:outputImage];
+    if (outputImage != NULL) {
+        boxArt = [UIImage imageWithCGImage:outputImage];
+        CGImageRelease(outputImage);
+    }
     
-    CGImageRelease(outputImage);
     CGContextRelease(imageContext);
-    
     CGImageRelease(cgImage);
     CFRelease(source);
     

@@ -33,10 +33,10 @@ NS_ASSUME_NONNULL_BEGIN
                      app:(NSString* _Nullable * _Nonnull)appOut
                    error:(NSString* _Nullable * _Nonnull)errorOut;
 
-// Paired hosts (pinned server certificate from pairing, non-empty UUID) among hosts matching
-// the link's host value, case-insensitively as Qt's ComputerSeeker. A UUID match wins over a
+// Paired hosts (pinned certificate or paired CA identity, non-empty UUID) among hosts matching
+// the link's host value, case-insensitively as Qt's ComputerSeeker. A UUID or server ID match wins over a
 // name match, which wins over an address match (with or without a port); more than one result
-// (distinct UUIDs) means the link is ambiguous.
+// (distinct identities) means the link is ambiguous.
 + (NSArray<TemporaryHost*>*) pairedHosts:(NSArray<TemporaryHost*>*)hosts matching:(NSString*)value;
 
 @end

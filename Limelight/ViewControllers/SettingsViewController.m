@@ -59,6 +59,7 @@ enum {
     CGSize _lastWindowSize;
     UIEdgeInsets _lastWindowSafeAreaInsets;
     CGFloat _lastWindowNativeScale;
+    NSMutableArray<NSNumber*>* _codecSegmentValues;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -309,43 +310,26 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     }
 
     // Disable codec selector segments for unsupported codecs
+    _codecSegmentValues = [@[@(CODEC_PREF_H264), @(CODEC_PREF_HEVC), @(CODEC_PREF_AV1), @(CODEC_PREF_AUTO)] mutableCopy];
     if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)) {
         [self.codecSelector removeSegmentAtIndex:2 animated:NO];
+        [_codecSegmentValues removeObjectAtIndex:2];
     }
     if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
         [self.codecSelector removeSegmentAtIndex:1 animated:NO];
+        [_codecSegmentValues removeObjectAtIndex:1];
 
         // Only enable the 4K option for "recent" devices. We'll judge that by whether
         // they support HEVC decoding (A9 or later).
         [self.resolutionSelector setEnabled:NO forSegmentAtIndex:3];
     }
-    // PyroWave goes right before Auto, which stays the last segment. It is only
-    // used if the host advertises it (otherwise the stock codecs are used).
-    [self.codecSelector insertSegmentWithTitle:@"PyroWave" atIndex:self.codecSelector.numberOfSegments - 1 animated:NO];
-    switch (currentSettings.preferredCodec) {
-        case CODEC_PREF_PYROWAVE:
-            [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 2];
-            break;
-            
-        case CODEC_PREF_AUTO:
-            [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 1];
-            break;
-            
-        // AV1 / HEVC sit at fixed positions only if this device kept their segments; otherwise
-        // (e.g. a preference restored from a device with AV1 decode) that position now holds
-        // PyroWave, which must never be selected implicitly -> fall back to Auto as upstream does.
-        case CODEC_PREF_AV1:
-            [self.codecSelector setSelectedSegmentIndex:2 < self.codecSelector.numberOfSegments - 2 ? 2 : self.codecSelector.numberOfSegments - 1];
-            break;
-            
-        case CODEC_PREF_HEVC:
-            [self.codecSelector setSelectedSegmentIndex:1 < self.codecSelector.numberOfSegments - 2 ? 1 : self.codecSelector.numberOfSegments - 1];
-            break;
-            
-        case CODEC_PREF_H264:
-            [self.codecSelector setSelectedSegmentIndex:0];
-            break;
+    [self.codecSelector insertSegmentWithTitle:@"PyroWave" atIndex:_codecSegmentValues.count - 1 animated:NO];
+    [_codecSegmentValues insertObject:@(CODEC_PREF_PYROWAVE) atIndex:_codecSegmentValues.count - 1];
+    NSUInteger codecSegmentIndex = [_codecSegmentValues indexOfObject:@(currentSettings.preferredCodec)];
+    if (codecSegmentIndex == NSNotFound) {
+        codecSegmentIndex = self.codecSelector.numberOfSegments - 1;
     }
+    [self.codecSelector setSelectedSegmentIndex:codecSegmentIndex];
     
     if (!VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) || !(AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10)) {
         [self.hdrSelector removeAllSegments];
@@ -974,29 +958,11 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
 }
 
 - (uint32_t) getChosenCodecPreference {
-    // Auto is always the last segment
-    if (self.codecSelector.selectedSegmentIndex == self.codecSelector.numberOfSegments - 1) {
-        return CODEC_PREF_AUTO;
+    NSInteger selectedIndex = self.codecSelector.selectedSegmentIndex;
+    if (selectedIndex >= 0 && (NSUInteger)selectedIndex < _codecSegmentValues.count) {
+        return [_codecSegmentValues[selectedIndex] unsignedIntValue];
     }
-    // PyroWave is always right before Auto
-    else if (self.codecSelector.selectedSegmentIndex == self.codecSelector.numberOfSegments - 2) {
-        return CODEC_PREF_PYROWAVE;
-    }
-    else {
-        switch (self.codecSelector.selectedSegmentIndex) {
-            case 0:
-                return CODEC_PREF_H264;
-                
-            case 1:
-                return CODEC_PREF_HEVC;
-                
-            case 2:
-                return CODEC_PREF_AV1;
-                
-            default:
-                abort();
-        }
-    }
+    return CODEC_PREF_AUTO;
 }
 
 - (NSInteger) getChosenStreamHeight {
