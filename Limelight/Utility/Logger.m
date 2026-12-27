@@ -133,7 +133,7 @@ static NSString* Replace(NSRegularExpression* re, NSString* text, NSString* temp
 }
 
 static NSRegularExpression *s_LiveRikey, *s_LiveRikeyId, *s_LivePairing, *s_LiveIdToken;
-static NSRegularExpression *s_ExportParams, *s_XmlSecrets, *s_Mac, *s_Ipv4, *s_Ipv6, *s_VersionPrefix;
+static NSRegularExpression *s_ExportParams, *s_XmlSecrets, *s_LegacySleepToken, *s_Mac, *s_Ipv4, *s_Ipv6, *s_VersionPrefix;
 
 static void InitRegexes(void) {
     static dispatch_once_t once;
@@ -149,7 +149,9 @@ static void InitRegexes(void) {
 
         // Export (Qt app/diagnostics/debuglogs.cpp DebugLogs::redact)
         s_ExportParams = Regex(@"\\b(salt|clientcert|clientchallenge|serverchallengeresp|clientpairingsecret|rikey|rikeyid|pin|uniqueid|token)=[^&\\s\"']+", YES);
-        s_XmlSecrets = Regex(@"<(plaincert|challengeresponse|pairingsecret|encodedcipher|secret|SleepToken)>[^<]*</", YES);
+        s_XmlSecrets = Regex(@"<(plaincert|challengeresponse|pairingsecret|encodedcipher|secret|SleepToken)>[^<]*", YES);
+        // Older debug logs printed NSDictionary values after parsing the XML.
+        s_LegacySleepToken = Regex(@"\\bSleepToken\\s*=\\s*[^\\r\\n]*", YES);
         // MAC addresses (aa:bb:cc:dd:ee:ff or aa-bb-...), before IPv6, which would take them as 6 groups
         s_Mac = Regex(@"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\\1){4}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])", NO);
         s_Ipv4 = Regex(@"(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?![\\d.])", NO);
@@ -178,7 +180,8 @@ NSString* LogRedactLive(NSString* text) {
     text = Replace(s_LivePairing, text, @"$1=REDACTED");
     text = Replace(s_LiveIdToken, text, @"$1=REDACTED");
     // Pairing responses are logged in debug mode; keep their secrets out too
-    text = Replace(s_XmlSecrets, text, @"<$1>REDACTED</");
+    text = Replace(s_XmlSecrets, text, @"<$1>REDACTED");
+    text = Replace(s_LegacySleepToken, text, @"SleepToken = REDACTED");
     return ReplaceUniqueId(text);
 }
 
@@ -255,7 +258,8 @@ NSString* LogRedactForExport(NSString* text) {
     InitRegexes();
     text = Replace(s_ExportParams, text, @"$1=REDACTED");
     text = ReplaceUniqueId(text);
-    text = Replace(s_XmlSecrets, text, @"<$1>REDACTED</");
+    text = Replace(s_XmlSecrets, text, @"<$1>REDACTED");
+    text = Replace(s_LegacySleepToken, text, @"SleepToken = REDACTED");
 
     // MAC addresses, numbered per file like the host addresses
     text = ReplaceMacs(text, [NSMutableDictionary dictionary]);
