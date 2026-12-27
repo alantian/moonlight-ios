@@ -35,13 +35,16 @@
     char _rtspSessionUrl[128];
     // Wait Through Network Dropouts (LiSetNetworkGracePeriodMs); set once in init
     int _networkGracePeriodMs;
-    // Guarded by @synchronized(self)
-    BOOL _terminating;
-    BOOL _terminated;
+    // Guarded by @synchronized ([Connection class])
+    BOOL _stopCompleted;
     NSMutableArray<dispatch_block_t>* _terminateCompletions;
+    VideoDecoderRenderer* _renderer;
+    id<ConnectionCallbacks> _connectionCallbacks;
+    BOOL _terminated;
 }
 
-static NSLock* initLock;
+static dispatch_queue_t connectionLifecycleQueue;
+static Connection* activeConnection;
 static OpusMSDecoder* opusDecoder;
 static id<ConnectionCallbacks> _callbacks;
 static int lastFrameNumber;
@@ -105,6 +108,13 @@ static int PyroWaveEthernetLinkMbps(const char* host, const char* rtspSessionUrl
         ? linkMbps : 0;
     nw_connection_cancel(connection);
     return result;
+}
+
++ (void)initialize {
+    if (self == [Connection class]) {
+        connectionLifecycleQueue = dispatch_queue_create("com.moonlight.connection.lifecycle", DISPATCH_QUEUE_SERIAL);
+        videoStatsLock = [[NSLock alloc] init];
+    }
 }
 
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
@@ -366,39 +376,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
         return DR_OK;
     }
 
-    int offset = 0;
-    int ret;
-    unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
-    if (data == NULL) {
-        return DR_NEED_IDR;
-    }
-
-    PLENTRY entry = decodeUnit->bufferList;
-    while (entry != NULL) {
-        // Submit parameter set NALUs directly since no copy is required by the decoder
-        if (entry->bufferType != BUFFER_TYPE_PICDATA) {
-            ret = [renderer submitDecodeBuffer:(unsigned char*)entry->data
-                                        length:entry->length
-                                    bufferType:entry->bufferType
-                                     decodeUnit:decodeUnit];
-            if (ret != DR_OK) {
-                free(data);
-                return ret;
-            }
-        }
-        else {
-            memcpy(&data[offset], entry->data, entry->length);
-            offset += entry->length;
-        }
-
-        entry = entry->next;
-    }
-
-    // This function will take our picture data buffer
-    ret = [renderer submitDecodeBuffer:data
-                                length:offset
-                            bufferType:BUFFER_TYPE_PICDATA
-                            decodeUnit:decodeUnit];
+    int ret = [renderer submitDecodeUnit:decodeUnit];
     if (ret == DR_OK) {
         RecordCaptureLatency(decodeUnit);
     }
@@ -587,14 +565,24 @@ void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
     }
 }
 
+static id<ConnectionCallbacks> getActiveCallbacks(void)
+{
+    @synchronized ([Connection class]) {
+        if (activeConnection == nil || activeConnection->_terminated) {
+            return nil;
+        }
+        return _callbacks;
+    }
+}
+
 void ClStageStarting(int stage)
 {
-    [_callbacks stageStarting:LiGetStageName(stage)];
+    [getActiveCallbacks() stageStarting:LiGetStageName(stage)];
 }
 
 void ClStageComplete(int stage)
 {
-    [_callbacks stageComplete:LiGetStageName(stage)];
+    [getActiveCallbacks() stageComplete:LiGetStageName(stage)];
 }
 
 void ClStageFailed(int stage, int errorCode)
@@ -606,48 +594,63 @@ void ClStageFailed(int stage, int errorCode)
         !LiIsHostPyroWaveCapable()) {
         Log(LOG_W, @"RTSP handshake failed while requesting PyroWave only, and the host did not confirm PyroWave (DESCRIBE markers). Choose another video codec for this host.");
     }
-    [_callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:LiGetPortFlagsFromStage(stage)];
+    id<ConnectionCallbacks> callbacks = getActiveCallbacks();
+    if (callbacks == nil) {
+        return;
+    }
+    int portFlags = LiGetPortFlagsFromStage(stage);
+    unsigned int portTestResults = (stage == STAGE_RTSP_HANDSHAKE && errorCode == 503)
+        ? ML_TEST_RESULT_INCONCLUSIVE : LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+    [callbacks stageFailed:LiGetStageName(stage) withError:errorCode portTestFlags:portFlags portTestResults:portTestResults];
 }
 
 void ClConnectionStarted(void)
 {
-    [_callbacks connectionStarted];
+    [getActiveCallbacks() connectionStarted];
 }
 
 void ClConnectionTerminated(int errorCode)
 {
-    [_callbacks connectionTerminated: errorCode];
+    id<ConnectionCallbacks> callbacks = getActiveCallbacks();
+    if (callbacks == nil) {
+        return;
+    }
+    unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
+    unsigned int portTestResults = (errorCode == ML_ERROR_GRACEFUL_TERMINATION)
+        ? 0
+        : LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+    [callbacks connectionTerminated:errorCode portTestResults:portTestResults];
 }
 
 void ClRumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor)
 {
-    [_callbacks rumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
+    [getActiveCallbacks() rumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
 }
 
 void ClConnectionStatusUpdate(int status)
 {
-    [_callbacks connectionStatusUpdate:status];
+    [getActiveCallbacks() connectionStatusUpdate:status];
 }
 
 void ClSetHdrMode(bool enabled)
 {
     [renderer setHdrMode:enabled];
-    [_callbacks setHdrMode:enabled];
+    [getActiveCallbacks() setHdrMode:enabled];
 }
 
 void ClRumbleTriggers(uint16_t controllerNumber, uint16_t leftTriggerMotor, uint16_t rightTriggerMotor)
 {
-    [_callbacks rumbleTriggers:controllerNumber leftTrigger:leftTriggerMotor rightTrigger:rightTriggerMotor];
+    [getActiveCallbacks() rumbleTriggers:controllerNumber leftTrigger:leftTriggerMotor rightTrigger:rightTriggerMotor];
 }
 
 void ClSetMotionEventState(uint16_t controllerNumber, uint8_t motionType, uint16_t reportRateHz)
 {
-    [_callbacks setMotionEventState:controllerNumber motionType:motionType reportRateHz:reportRateHz];
+    [getActiveCallbacks() setMotionEventState:controllerNumber motionType:motionType reportRateHz:reportRateHz];
 }
 
 void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b)
 {
-    [_callbacks setControllerLed:controllerNumber r:r g:g b:b];
+    [getActiveCallbacks() setControllerLed:controllerNumber r:r g:g b:b];
 }
 
 -(void) terminate
@@ -657,9 +660,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
 -(void) terminateWithCompletion:(dispatch_block_t)completion
 {
-    @synchronized (self) {
-        if (_terminated) {
-            // Already fully stopped
+    BOOL shouldInterrupt;
+    @synchronized ([Connection class]) {
+        if (_stopCompleted) {
             if (completion != nil) {
                 dispatch_async(dispatch_get_main_queue(), completion);
             }
@@ -671,31 +674,41 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
             }
             [_terminateCompletions addObject:completion];
         }
-        if (_terminating) {
-            // Only one stop per connection: a late second LiInterruptConnection() or
-            // LiStopConnection() could otherwise hit the next connection (reconnect).
+        if (_terminated) {
             return;
         }
-        _terminating = YES;
+        _terminated = YES;
+        shouldInterrupt = (activeConnection == self);
     }
     
-    // Interrupt any action blocking LiStartConnection(). This is
-    // thread-safe and done outside initLock on purpose, since we
-    // won't be able to acquire it if LiStartConnection is in
-    // progress.
-    LiInterruptConnection();
+    if (shouldInterrupt) {
+        // Interrupt any action blocking LiStartConnection(). This is
+        // thread-safe and done outside connectionLifecycleQueue on purpose, since
+        // LiStartConnection may be blocking on that queue.
+        LiInterruptConnection();
+    }
     
-    // We dispatch this async to get out because this can be invoked
-    // on a thread inside common and we don't want to deadlock. It also avoids
-    // blocking on the caller's thread waiting to acquire initLock.
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        [initLock lock];
-        LiStopConnection();
-        [initLock unlock];
-        
+    // Dispatch asynchronously on the serial lifecycle queue so this can be safely
+    // invoked from a callback thread inside moonlight-common-c while still
+    // strictly ordering teardown before any subsequent Connection's start.
+    dispatch_async(connectionLifecycleQueue, ^{
+        BOOL wasActive = NO;
+        @synchronized ([Connection class]) {
+            if (activeConnection == self) {
+                activeConnection = nil;
+                _callbacks = nil;
+                wasActive = YES;
+            }
+        }
+        if (wasActive) {
+            LiStopConnection();
+            renderer = nil;
+        }
+        self->_renderer = nil;
+        self->_connectionCallbacks = nil;
         NSArray<dispatch_block_t>* completions;
-        @synchronized (self) {
-            self->_terminated = YES;
+        @synchronized ([Connection class]) {
+            self->_stopCompleted = YES;
             completions = self->_terminateCompletions;
             self->_terminateCompletions = nil;
         }
@@ -708,15 +721,8 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks
 {
     self = [super init];
-
-    // Use a lock to ensure that only one thread is initializing
-    // or deinitializing a connection at a time.
-    if (initLock == nil) {
-        initLock = [[NSLock alloc] init];
-    }
-    
-    if (videoStatsLock == nil) {
-        videoStatsLock = [[NSLock alloc] init];
+    if (self == nil) {
+        return nil;
     }
     
     // UIKit is main-thread only; ArInit() runs on the connection thread
@@ -751,8 +757,8 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     }
     _serverInfo.serverCodecModeSupport = config.serverCodecModeSupport;
 
-    renderer = myRenderer;
-    _callbacks = callbacks;
+    _renderer = myRenderer;
+    _connectionCallbacks = callbacks;
 
     LiInitializeStreamConfiguration(&_streamConfig);
     _streamConfig.width = config.width;
@@ -762,7 +768,6 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     // Standard-codec bitrate if PyroWave is offered but not negotiated (0 = off)
     _streamConfig.pyrowaveFallbackBitrate = config.pyroWaveFallbackBitrate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
-    activeSupportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
     _networkGracePeriodMs = MAX(0, config.networkGracePeriodMs);
     if (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) {
@@ -823,39 +828,48 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     return self;
 }
 
--(void) main
+-(void) start
 {
-    if ((_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
-        _streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
-        _streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(_hostString, _rtspSessionUrl);
-        Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps, calibrated pace %d Mbps",
-            _streamConfig.pyrowaveLinkMbps, _streamConfig.pyrowavePaceMbps);
-    }
-    [initLock lock];
-    BOOL terminating;
-    @synchronized (self) {
-        terminating = _terminating;
-    }
-    if (terminating) {
-        // Stopped before we got here: don't start a connection nobody will stop
-        Log(LOG_I, @"Connection was stopped before it started");
-    }
-    else {
-        // Wait Through Network Dropouts: set before every start (reconnects included);
-        // 0 keeps the 10 s control peer timeout
-        if (_networkGracePeriodMs > 0) {
-            Log(LOG_I, @"Wait through network dropouts: %d s", _networkGracePeriodMs / 1000);
+    dispatch_async(connectionLifecycleQueue, ^{
+        if ((self->_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
+            self->_streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
+            self->_streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(self->_hostString, self->_rtspSessionUrl);
+            Log(LOG_I, @"PyroWave receiver Ethernet hint: %d Mbps, calibrated pace %d Mbps",
+                self->_streamConfig.pyrowaveLinkMbps, self->_streamConfig.pyrowavePaceMbps);
         }
-        LiSetNetworkGracePeriodMs(_networkGracePeriodMs);
-        LiStartConnection(&_serverInfo,
-                          &_streamConfig,
-                          &_clCallbacks,
-                          &_drCallbacks,
-                          &_arCallbacks,
-                          NULL, 0,
-                          NULL, 0);
-    }
-    [initLock unlock];
+        @synchronized ([Connection class]) {
+            if (self->_terminated) {
+                self->_renderer = nil;
+                self->_connectionCallbacks = nil;
+                return;
+            }
+            activeConnection = self;
+            _callbacks = self->_connectionCallbacks;
+        }
+        
+        renderer = self->_renderer;
+        
+        activeSupportedVideoFormats = self->_streamConfig.supportedVideoFormats;
+        LiSetNetworkGracePeriodMs(self->_networkGracePeriodMs);
+        int err = LiStartConnection(&self->_serverInfo,
+                                    &self->_streamConfig,
+                                    &self->_clCallbacks,
+                                    &self->_drCallbacks,
+                                    &self->_arCallbacks,
+                                    NULL, 0,
+                                    NULL, 0);
+        if (err != 0) {
+            @synchronized ([Connection class]) {
+                if (activeConnection == self) {
+                    activeConnection = nil;
+                    _callbacks = nil;
+                }
+            }
+            renderer = nil;
+            self->_renderer = nil;
+            self->_connectionCallbacks = nil;
+        }
+    });
 }
 
 @end

@@ -25,7 +25,7 @@
 - (void)updateDisplayLayerLayout;
 - (void)removeDisplayLayer;
 
-- (int)submitDecodeBuffer:(unsigned char *)data length:(int)length bufferType:(int)bufferType decodeUnit:(PDECODE_UNIT)du;
+- (int)submitDecodeUnit:(PDECODE_UNIT)du;
 
 - (void)setPyroWaveRenderer:(PyroWaveRenderer*)renderer;
 - (BOOL)submitPyroWaveDecodeUnit:(PDECODE_UNIT)decodeUnit;

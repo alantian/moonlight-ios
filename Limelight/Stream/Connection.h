@@ -36,13 +36,13 @@ typedef struct {
     uint64_t uncertaintyUs; // largest clock bound among the samples
 } capture_latency_t;
 
-@interface Connection : NSOperation <NSStreamDelegate>
+@interface Connection : NSObject
 
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks;
+-(void) start;
 -(void) terminate;
 // Stops the connection once; completion runs on the main queue after LiStopConnection() returned
 -(void) terminateWithCompletion:(dispatch_block_t)completion;
--(void) main;
 -(BOOL) getVideoStats:(video_stats_t*)stats;
 // NO when no sample in the window is usable with the current capture clock generation
 -(BOOL) getCaptureLatency:(capture_latency_t*)latency;

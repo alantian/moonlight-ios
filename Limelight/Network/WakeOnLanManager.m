@@ -165,7 +165,10 @@ static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
     // The serverinfo MAC plus the user's "Other Wake Addresses"
     NSMutableArray<NSData*>* wolPayloads = [NSMutableArray array];
     for (NSString* mac in [self allMacsForHostMac:host.mac extra:[self wakeAddressesForHost:host.uuid]]) {
-        [wolPayloads addObject:[WakeOnLanManager createPayloadForMac:mac]];
+        NSData* payload = [WakeOnLanManager createPayloadForMac:mac];
+        if (payload != nil) {
+            [wolPayloads addObject:payload];
+        }
     }
     if (wolPayloads.count == 0) {
         Log(LOG_W, @"No MAC address to wake %@", host.name);
@@ -195,6 +198,9 @@ static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
         // Get the raw address and base port from the address+port string
         NSString* rawAddress = [Utils addressPortStringToAddress:address];
         unsigned short basePort = [Utils addressPortStringToPort:address];
+        if (rawAddress.length == 0) {
+            continue;
+        }
         
         memset(&hints, 0, sizeof(hints));
         hints.ai_family = AF_UNSPEC;
@@ -260,6 +266,11 @@ static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
 }
 
 + (NSData*) createPayloadForMac:(NSString*)mac {
+    NSData* macAddress = [self macStringToBytes:mac];
+    if (macAddress.length != 6) {
+        return nil;
+    }
+
     NSMutableData* payload = [[NSMutableData alloc] initWithCapacity:102];
     
     // 6 bytes of FF
@@ -268,8 +279,7 @@ static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
         [payload appendBytes:&header length:1];
     }
     
-    // 16 repitiions of MAC address
-    NSData* macAddress = [self macStringToBytes:mac];
+    // 16 repetitions of MAC address
     for (int j = 0; j < 16; j++) {
         [payload appendData:macAddress];
     }
@@ -280,7 +290,8 @@ static NSString* const kWakeAddressesKey = @"otherWakeAddresses";
 + (NSData*) macStringToBytes:(NSString*)mac {
     NSString* macString = [mac stringByReplacingOccurrencesOfString:@":" withString:@""];
     Log(LOG_D, @"MAC: %@", macString);
-    return [Utils hexToBytes:macString];
+    NSData* macBytes = [Utils hexToBytes:macString];
+    return macBytes.length == 6 ? macBytes : nil;
 }
 
 @end

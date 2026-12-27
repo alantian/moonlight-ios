@@ -128,10 +128,6 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   the in-app settings; Apple TV: *Settings → Apps → Moonlight → Dead zones*) — ported from [RamazanKara/nightjar](https://github.com/RamazanKara/nightjar)@70fae2398 / @1e6fb4d27
   ([how to use](adds-doc.md#stick-outer-dead-zone-and-trigger-dead-zone))
 - Controller model sent with the controller arrival (Xbox One / Xbox Series, DualShock 4, DualSense), so a Sunshine host with gamepad type "auto" emulates the matching model; only to hosts that advertise it (Sunshine 2026.12+), others get the plain controller family as before (automatic; same on our [PC](https://github.com/alantian/moonlight-qt) and [Android](https://github.com/alantian/moonlight-android) forks) — for [SunshineStream/Sunshine](https://github.com/SunshineStream/Sunshine)@6537135 (#6251)
-- Fix (also in upstream, kept PR-ready on `upstream-fix/arrival-osc-else`): a controller that reports no battery
-  information (some wired/MFi pads) is announced to the host with its real buttons, rumble, motion and touchpad
-  again instead of as a plain Xbox pad with only the on-screen-controls buttons, and the on-screen controls are
-  announced as an Xbox pad with their buttons (automatic, any host).
 - **Reconnect Automatically** (in *Vibeshine Host Options*; on by default, any host): after a dropped connection the running game is resumed
   (up to 5 attempts; only connection failures, as in our [PC](https://github.com/alantian/moonlight-qt) fork), and
   also after returning to Moonlight from the background within 60 seconds, on iPhone/iPad and Apple TV (from
@@ -143,7 +139,7 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   switch (default on) — from [benjweaver/moonlight-ios](https://github.com/benjweaver/moonlight-ios). Other hosts
   get the stock mouse emulation. ([how to use](adds-doc.md#native-touch-and-apple-pencil))
 - Statistics overlay: *Bitrate* and *Average frame queue delay* lines, and the "Frames dropped by your network
-  connection" percentage fixed — from [cole-titze/moonlight-ios](https://github.com/cole-titze/moonlight-ios).
+  connection" percentage with a zero-frame guard — from [cole-titze/moonlight-ios](https://github.com/cole-titze/moonlight-ios).
   ([how to use](adds-doc.md#statistics-overlay-additions))
 - Small additions from pull requests that are still open upstream: bitrate choices above 150 Mbps on Apple TV
   (#712, by Yahfz) and, to match, on the iPhone/iPad slider (now up to 2000 Mbps, see above); the real client ID instead of a shared placeholder
