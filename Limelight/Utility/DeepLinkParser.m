@@ -127,7 +127,8 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
 + (NSArray<TemporaryHost*>*) pairedHosts:(NSArray<TemporaryHost*>*)hosts matching:(NSString*)value {
     NSMutableArray<TemporaryHost*>* paired = [NSMutableArray array];
     for (TemporaryHost* host in hosts) {
-        if (host.serverCert != nil && host.uuid.length > 0) {
+        BOOL paired = [host isCaTrustedIdentity] ? host.pairState == PairStatePaired : host.serverCert != nil;
+        if (paired && host.uuid.length > 0) {
             [paired addObject:host];
         }
     }
@@ -139,7 +140,8 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
             BOOL match;
             switch (tier) {
                 case 0:
-                    match = [host.uuid caseInsensitiveCompare:value] == NSOrderedSame;
+                    match = [host.uuid caseInsensitiveCompare:value] == NSOrderedSame ||
+                        (host.serverId.length > 0 && [host.serverId caseInsensitiveCompare:value] == NSOrderedSame);
                     break;
                 case 1:
                     match = host.name != nil && [host.name caseInsensitiveCompare:value] == NSOrderedSame;
@@ -151,7 +153,7 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
                         deepLinkMatchesAddress(host.ipv6Address, value);
                     break;
             }
-            NSString* key = host.uuid.lowercaseString;
+            NSString* key = (host.serverId.length > 0 ? host.serverId : host.uuid).lowercaseString;
             if (match && byUuid[key] == nil) {
                 byUuid[key] = host;
                 [matches addObject:host];

@@ -129,7 +129,8 @@ on tuning and troubleshooting.
 
 Calibration measures how fast the host can send to this device without losing packets. PyroWave streams to that
 host then ask it to pace its frames at that speed. It needs a Vibeshine host that supports the UDP bandwidth
-test. It never runs on its own.
+test. It never runs on its own. Calibration connects to a specific IP address and requires a pinned host
+certificate. Hosts using a CA-issued certificate can still stream with PyroWave.
 
 1. Set **Preferred Codec** to **PyroWave**, then choose **Bitrate** and **Frame Rate**. The test uses both. If
    another codec is chosen, the test runs at 200 Mbps instead of your bitrate.
@@ -443,7 +444,7 @@ address" in `ipconfig /all`; the adapter must have Wake-on-LAN turned on.
 A link can start a stream:
 
 ```
-moonlight://stream?host=<name, UUID or address>&app=<app name>
+moonlight://stream?host=<name, UUID, server ID or address>&app=<app name>
 ```
 
 For example `moonlight://stream?host=GamingPC&app=Desktop`. Write `host` and `app` in lower case. Write a space
