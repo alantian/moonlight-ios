@@ -127,8 +127,8 @@ static BOOL deepLinkMatchesAddress(NSString* address, NSString* value)
 + (NSArray<TemporaryHost*>*) pairedHosts:(NSArray<TemporaryHost*>*)hosts matching:(NSString*)value {
     NSMutableArray<TemporaryHost*>* paired = [NSMutableArray array];
     for (TemporaryHost* host in hosts) {
-        BOOL paired = [host isCaTrustedIdentity] ? host.pairState == PairStatePaired : host.serverCert != nil;
-        if (paired && host.uuid.length > 0) {
+        BOOL isPaired = [host isCaTrustedIdentity] ? host.pairState == PairStatePaired : host.serverCert != nil;
+        if (isPaired && host.uuid.length > 0) {
             [paired addObject:host];
         }
     }
