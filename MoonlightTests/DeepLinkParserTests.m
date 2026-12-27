@@ -164,6 +164,15 @@ static TemporaryHost* makeHost(NSString* uuid, NSString* name, NSString* address
     return host;
 }
 
+- (void) testCaIdentityRequiresPairingAndDoesNotNeedAPin {
+    TemporaryHost* host = makeHost(@"local-id", @"Gaming PC", @"pc.example.com", NO);
+    host.serverId = @"ca-identity";
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[host] matching:@"Gaming PC"], @[]);
+    host.pairState = PairStatePaired;
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[host] matching:@"ca-identity"], @[host]);
+    XCTAssertEqualObjects([DeepLinkParser pairedHosts:@[host] matching:@"Gaming PC"], @[host]);
+}
+
 - (void) testMatchingPrefersUuidThenNameThenAddress {
     TemporaryHost* a = makeHost(@"0123ABCD-0000-0000-0000-00000000000A", @"Gaming PC", @"192.0.2.10:47989", YES);
     TemporaryHost* b = makeHost(@"0123ABCD-0000-0000-0000-00000000000B", @"192.0.2.10", @"192.0.2.20", YES);

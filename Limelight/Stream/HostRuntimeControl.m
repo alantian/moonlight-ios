@@ -5,6 +5,7 @@
 
 #import "HostRuntimeControl.h"
 #import "HttpManager.h"
+#import "TemporaryHost.h"
 
 #define MIN_RUNTIME_BITRATE_KBPS 500
 // Vibeshine master (and older) clamp GET /bitrate at 500 Mbps. Canary (019f6add4)
@@ -30,6 +31,7 @@ typedef NS_ENUM(int, RuntimeSupport) {
     NSString* _hostAddress;
     unsigned short _httpsPort;
     NSData* _serverCert;
+    BOOL _isCaTrusted;
     dispatch_queue_t _queue;
     BOOL _stopped;
     BOOL _isNvidiaServerSoftware;
@@ -59,7 +61,8 @@ typedef NS_ENUM(int, RuntimeSupport) {
     self = [super init];
     _hostAddress = config.host;
     _httpsPort = config.httpsPort;
-    _serverCert = config.serverCert;
+    _isCaTrusted = [TemporaryHost isCaTrustedServerId:config.serverId];
+    _serverCert = _isCaTrusted ? nil : config.serverCert;
     _queue = dispatch_queue_create("HostRuntimeControl", DISPATCH_QUEUE_SERIAL);
 
     // GFE gets no requests at all; the runtime bitrate starts from the negotiated stream bitrate
@@ -69,8 +72,8 @@ typedef NS_ENUM(int, RuntimeSupport) {
     _currentBitrateKbps = _requestedBitrateKbps = [config negotiatedBitrate];
     _maxBitrateKbps = LEGACY_MAX_RUNTIME_BITRATE_KBPS;
 
-    // Without a pinned certificate there is no paired HTTPS channel
-    _metricsEnabled = config.hostMetricsSupported && _serverCert != nil && !_isNvidiaServerSoftware;
+    // A paired HTTPS channel uses a pin or a verified CA identity.
+    _metricsEnabled = config.hostMetricsSupported && (_isCaTrusted || _serverCert != nil) && !_isNvidiaServerSoftware;
     _metricsStart = _metricsNextPoll = CACurrentMediaTime();
     _metricsBackoff = METRICS_MIN_POLL_INTERVAL_SEC;
     
@@ -87,7 +90,8 @@ typedef NS_ENUM(int, RuntimeSupport) {
 }
 
 - (HttpManager*) newHttpManager {
-    return [[HttpManager alloc] initWithAddress:_hostAddress httpsPort:_httpsPort serverCert:_serverCert];
+    return [[HttpManager alloc] initWithAddress:_hostAddress httpsPort:_httpsPort serverCert:_serverCert
+                                       useTrueUid:!_isNvidiaServerSoftware preferHttps:_isCaTrusted];
 }
 
 // Runs 'request' on the private queue, then 'completion' on the main thread unless stopped
@@ -131,7 +135,7 @@ static NSString* formatMbps(int kbps) {
 
 - (void) start {
     // GFE has none of these endpoints, and nothing works without the paired channel
-    if (_probeStarted || _stopped || _isNvidiaServerSoftware || _serverCert == nil) {
+    if (_probeStarted || _stopped || _isNvidiaServerSoftware || (!_isCaTrusted && _serverCert == nil)) {
         return;
     }
     _probeStarted = YES;

@@ -613,6 +613,11 @@ static NSMutableSet* hostList;
                 if (!host.pyroWaveCalibrationSupported) {
                     reason = [NSString stringWithFormat:@"PyroWave streaming is available on %@. To calibrate, use a host version that supports UDP bandwidth testing.", host.name];
                 }
+                else if ([host isCaTrustedIdentity]) {
+                    // The probe must use the exact IP chosen for UDP, which can differ
+                    // from the DNS name on a CA-issued certificate.
+                    reason = @"Link calibration requires a paired host with a pinned certificate. You can still stream with PyroWave.";
+                }
                 else if (![host canCalibratePyroWave]) {
                     reason = @"The host is busy. Finish the active stream before calibrating.";
                 }
