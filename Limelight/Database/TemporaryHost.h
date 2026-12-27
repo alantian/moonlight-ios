@@ -51,6 +51,12 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL) isCaTrustedServerId:(nullable NSString*)serverId;
 - (BOOL) isCaTrustedIdentity;
 
+// Only a unique, authenticated, online pairing is eligible. Discovery may still
+// be resolving the saved PC, in which case the caller can try again briefly.
++ (nullable TemporaryHost*) startupHostIn:(NSArray<TemporaryHost*>*)hosts
+                                serverId:(nullable NSString*)serverId
+                                 pending:(BOOL*)pending;
+
 - (id) initFromHost:(Host*)host;
 
 // Online, paired, idle (no stream running) and advertising PyroWave plus the calibration protocol,

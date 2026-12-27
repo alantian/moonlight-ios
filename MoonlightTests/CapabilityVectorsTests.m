@@ -56,9 +56,11 @@ static NSString* const kClient = @"ios";
 }
 
 - (void)testSleepTokenRedaction {
-    NSString* xml = @"<SleepToken>TEST_SECRET</SleepToken>";
-    XCTAssertFalse([LogRedactLive(xml) containsString:@"TEST_SECRET"]);
-    XCTAssertFalse([LogRedactForExport(xml) containsString:@"TEST_SECRET"]);
+    for (NSString* record in @[@"<SleepToken>TEST_SECRET</SleepToken>", @"<SleepToken>TEST_SECRET",
+                               @"Parsed XML data: {\n    SleepToken = \"TEST_SECRET\";\n}"]) {
+        XCTAssertFalse([LogRedactLive(record) containsString:@"TEST_SECRET"]);
+        XCTAssertFalse([LogRedactForExport(record) containsString:@"TEST_SECRET"]);
+    }
 }
 
 - (NSURL*) root {

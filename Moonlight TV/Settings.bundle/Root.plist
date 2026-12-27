@@ -606,6 +606,16 @@
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 			<key>Title</key>
+			<string>Open last PC on startup</string>
+			<key>Key</key>
+			<string>openLastPcOnStartup</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
 			<string>Reconnect Automatically</string>
 			<key>Key</key>
 			<string>autoReconnect</string>

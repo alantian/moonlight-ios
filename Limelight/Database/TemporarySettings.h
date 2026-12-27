@@ -19,6 +19,8 @@
 #define VIBE_PREF_CLIENT_NAME           @"clientName"           // empty = device name
 #define VIBE_PREF_CLIENT_VRR            @"clientVrrRequested"   // BOOL, iOS only
 #define PREF_PENCIL_AS_PEN              @"pencilAsPen"          // BOOL, iOS only, default YES
+#define PREF_OPEN_LAST_PC              @"openLastPcOnStartup" // BOOL, default NO
+#define PREF_LAST_PC_SERVER_ID         @"lastPcServerId"
 // Not host specific; same name and default (on) as our Qt client's autoReconnect
 #define PREF_AUTO_RECONNECT             @"autoReconnect"        // BOOL, default YES
 // "Wait Through Network Dropouts" (Qt networkdropgrace, Android list_network_grace): seconds a

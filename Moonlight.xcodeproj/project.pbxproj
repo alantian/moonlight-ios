@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		17ED03425B7401DD741BD6E1 /* DeepLinkParserTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */; };
+		D381CE7200F2F2A120261227 /* StartupHostTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D381CE7400F2F2A120261227 /* StartupHostTests.m */; };
 		21868944FCF54D69CB9481C2 /* PyroWaveUdpProbe.mm in Sources */ = {isa = PBXBuildFile; fileRef = AFD775C81433617905BA72BB /* PyroWaveUdpProbe.mm */; };
 		2B4140CBC5D203D94B1C624F /* MoonlightTVUITests.m in Sources */ = {isa = PBXBuildFile; fileRef = A7C1173AF263466A611FBB7C /* MoonlightTVUITests.m */; };
 		2D0CB101C591895CA13DFC4C /* PyroWaveLinkCalibrator.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8CD2DC02B41B9EC740B6199A /* PyroWaveLinkCalibrator.mm */; };
@@ -34,6 +35,7 @@
 		83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9328922FB06742529D8959 /* RumbleShaperTests.m */; };
 		83FFE28063E035397F5296B7 /* MoonlightUITests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0338BD54CDF5DD0F204AC1E3 /* MoonlightUITests.m */; };
 		84AAB4A73C2A237450A36E22 /* DeepLinkParserTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */; };
+		D381CE7300F2F2A120261227 /* StartupHostTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D381CE7400F2F2A120261227 /* StartupHostTests.m */; };
 		98181BED2791281100E43572 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 98181BEC2791281100E43572 /* CoreMotion.framework */; };
 		9819CC14254F107A008A7C8E /* RelativeTouchHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = 9819CC13254F107A008A7C8E /* RelativeTouchHandler.m */; };
 		9819CC1D254F1730008A7C8E /* RelativeTouchHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = 9819CC13254F107A008A7C8E /* RelativeTouchHandler.m */; };
@@ -275,6 +277,7 @@
 		2E72F9F2948A764E188EA578 /* PyroWaveCalibrationAlert.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PyroWaveCalibrationAlert.h; sourceTree = "<group>"; };
 		44AB842CFEA759831827DCD2 /* PyroWaveCalibrationAlert.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PyroWaveCalibrationAlert.m; sourceTree = "<group>"; };
 		4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DeepLinkParserTests.m; sourceTree = "<group>"; };
+		D381CE7400F2F2A120261227 /* StartupHostTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = StartupHostTests.m; sourceTree = "<group>"; };
 		566E9D2B2770B23A00EF7BFE /* Moonlight v1.7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Moonlight v1.7.xcdatamodel"; sourceTree = "<group>"; };
 		693B3A9A218638CD00982F7B /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
 		6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = BitrateSettingsTests.m; sourceTree = "<group>"; };
@@ -550,6 +553,7 @@
 			isa = PBXGroup;
 			children = (
 				4881CFB6BC320EFCFBEAA874 /* DeepLinkParserTests.m */,
+				D381CE7400F2F2A120261227 /* StartupHostTests.m */,
 				0AF2B2EB8ED87AA16B53DAFF /* CapabilityVectorsTests.m */,
 				6B73207E3D34877D04DE0075 /* BitrateSettingsTests.m */,
 				9B9328922FB06742529D8959 /* RumbleShaperTests.m */,
@@ -1259,6 +1263,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				84AAB4A73C2A237450A36E22 /* DeepLinkParserTests.m in Sources */,
+				D381CE7300F2F2A120261227 /* StartupHostTests.m in Sources */,
 				6609CC62FAF8A6EA4B89324E /* CapabilityVectorsTests.m in Sources */,
 				56105BD5D84C1F5DEDB7FF41 /* BitrateSettingsTests.m in Sources */,
 				79A41A8B080FA6A96EB791AA /* RumbleShaperTests.m in Sources */,
@@ -1282,6 +1287,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				17ED03425B7401DD741BD6E1 /* DeepLinkParserTests.m in Sources */,
+				D381CE7200F2F2A120261227 /* StartupHostTests.m in Sources */,
 				C1404BFE0286832E389C60EC /* CapabilityVectorsTests.m in Sources */,
 				6B576148DD8070F211368012 /* BitrateSettingsTests.m in Sources */,
 				83007BE5FA5848314C7F94F9 /* RumbleShaperTests.m in Sources */,
