@@ -22,22 +22,24 @@ def compute_sha256(file_path):
     return sha256.hexdigest()
 
 
+def check_inside(target_real, path, name):
+    if os.path.commonpath([target_real, os.path.realpath(path)]) != target_real:
+        raise RuntimeError(f"Unsafe path in zip archive: {name}")
+
+
 def extract_zip(archive_path, target_dir):
     target_real = os.path.realpath(target_dir)
     with zipfile.ZipFile(archive_path, "r") as zip_ref:
+        # Create symlinks only after all regular files and directories have
+        # been written, so nothing in the archive is written through a link.
+        links = []
         for info in zip_ref.infolist():
             dest_path = os.path.join(target_dir, info.filename)
-            dest_real = os.path.realpath(os.path.join(target_real, info.filename))
-            if os.path.commonpath([target_real, dest_real]) != target_real:
-                raise RuntimeError(f"Unsafe path in zip archive: {info.filename}")
+            check_inside(target_real, dest_path, info.filename)
 
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
-                os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-                if os.path.lexists(dest_path):
-                    os.unlink(dest_path)
-                link_target = zip_ref.read(info.filename).decode("utf-8")
-                os.symlink(link_target, dest_path)
+                links.append(info)
             elif info.is_dir():
                 os.makedirs(dest_path, exist_ok=True)
             else:
@@ -47,6 +49,23 @@ def extract_zip(archive_path, target_dir):
                 perms = stat.S_IMODE(mode)
                 if perms:
                     os.chmod(dest_path, perms)
+
+        for info in links:
+            dest_path = os.path.join(target_dir, info.filename)
+            link_target = zip_ref.read(info.filename).decode("utf-8")
+            if os.path.isabs(link_target):
+                raise RuntimeError(f"Unsafe symlink in zip archive: {info.filename} -> {link_target}")
+            check_inside(target_real, os.path.dirname(dest_path), info.filename)
+            check_inside(target_real, os.path.join(os.path.dirname(dest_path), link_target), info.filename)
+            os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+            if os.path.lexists(dest_path):
+                raise RuntimeError(f"Duplicate path in zip archive: {info.filename}")
+            os.symlink(link_target, dest_path)
+
+        # A link may resolve differently once later links exist, so check
+        # all of them again against the final tree.
+        for info in links:
+            check_inside(target_real, os.path.join(target_dir, info.filename), info.filename)
 
 
 def download_and_extract():
