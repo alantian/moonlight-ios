@@ -338,7 +338,7 @@
         return;
     }
 
-    Log(LOG_D, @"Making Request: %@", request);
+    Log(LOG_D, @"Making Request: %@", request.request.URL.path);
     NSURLSessionConfiguration* sessionConfig = [HttpManager createSessionConfiguration];
     NSTimeInterval timeoutInterval = request.request.timeoutInterval > 0 ? request.request.timeoutInterval : LONG_TIMEOUT_SEC;
     sessionConfig.timeoutIntervalForRequest = timeoutInterval;
@@ -427,7 +427,7 @@
             @try {
                 components.percentEncodedQuery = query;
             } @catch (NSException* exception) {
-                Log(LOG_W, @"Invalid raw request query: %@", exception.reason);
+                Log(LOG_W, @"Invalid raw request query");
                 components = nil;
             }
         }
@@ -462,7 +462,7 @@
         request.HTTPMethod = @"GET";
     }
 
-    Log(LOG_D, @"Making raw request: %@", url);
+    Log(LOG_D, @"Making raw request: %@", url.path);
     return [self executeUrlRequest:request
                      sessionConfig:sessionConfig
                       isRawRequest:YES
@@ -568,12 +568,7 @@
 
     NSURLRequest* request = [self createRequestWithComponents:components timeout:LONG_TIMEOUT_SEC];
     if (request != nil) {
-        NSString* sanitizedUrlString = request.URL.absoluteString;
-        if (riKeyHex.length > 0) {
-            sanitizedUrlString = [sanitizedUrlString stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"rikey=%@", riKeyHex]
-                                                                               withString:@"rikey=<redacted>"];
-        }
-        Log(LOG_I, @"Requesting: %@", sanitizedUrlString);
+        Log(LOG_I, @"Requesting: %@", request.URL.path);
     }
     // This blocks while the app is launching
     return request;
@@ -627,7 +622,7 @@
 didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition disposition))completionHandler {
     if (![response isKindOfClass:[NSHTTPURLResponse class]]) {
-        Log(LOG_W, @"Received non-HTTP response: %@", response);
+        Log(LOG_W, @"Received non-HTTP response");
         _requestError = [NSError errorWithDomain:NSURLErrorDomain
                                             code:NSURLErrorBadServerResponse
                                         userInfo:@{NSLocalizedDescriptionKey: @"Invalid server response"}];
@@ -655,7 +650,7 @@ didReceiveResponse:(NSURLResponse *)response
         return;
     }
 
-    Log(LOG_D, @"Received response: %@", response);
+    Log(LOG_D, @"Received response: %ld", (long)httpStatusCode);
     _requestData = response.expectedContentLength > 0
         ? [NSMutableData dataWithCapacity:(NSUInteger)response.expectedContentLength]
         : [NSMutableData data];
@@ -684,7 +679,7 @@ didReceiveResponse:(NSURLResponse *)response
               task:(NSURLSessionTask *)task
 didCompleteWithError:(NSError *)error {
     if (_requestError == nil && error != nil) {
-        Log(LOG_D, @"Connection error: %@", error);
+        Log(LOG_D, @"Connection error: %ld", (long)error.code);
         _requestError = error;
     }
     dispatch_semaphore_signal(_requestLock);

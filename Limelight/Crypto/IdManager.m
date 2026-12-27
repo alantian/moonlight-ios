@@ -34,7 +34,7 @@
         if (![KeychainManager writeUniqueId:generatedUniqueId]) {
             Log(LOG_E, @"Failed to store generated uniqueId in Keychain");
         }
-        Log(LOG_I, @"No UUID found. Generated new UUID: %@", generatedUniqueId);
+        Log(LOG_I, @"No UUID found. Generated a new one.");
         uniqueId = generatedUniqueId;
         return uniqueId;
     }
