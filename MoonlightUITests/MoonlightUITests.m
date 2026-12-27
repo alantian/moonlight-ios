@@ -52,7 +52,7 @@ static const NSTimeInterval kTimeout = 15;
 
     // Settings pane (slides in from the left)
     [settings tap];
-    for (NSString* label in @[@"Resolution", @"Frame Rate", @"Preferred Codec"]) {
+    for (NSString* label in @[@"Resolution", @"Frame Rate", @"Preferred Codec", @"Open last PC on startup"]) {
         XCUIElement* text = app.staticTexts[label];
         XCTAssertTrue([text waitForExistenceWithTimeout:kTimeout], @"no '%@' in Settings", label);
     }

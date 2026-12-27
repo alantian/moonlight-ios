@@ -19,6 +19,7 @@ needs.
 - [In-stream menu and live bitrate changes](#in-stream-menu-and-live-bitrate-changes)
 - [Statistics overlay additions](#statistics-overlay-additions)
 - [Host session tiles](#host-session-tiles)
+- [Open last PC on startup](#open-last-pc-on-startup)
 - [Reconnect automatically](#reconnect-automatically)
 - [Wait through network dropouts](#wait-through-network-dropouts)
 - [Native touch and Apple Pencil](#native-touch-and-apple-pencil)
@@ -324,6 +325,14 @@ tile to use it:
 
 The disconnect and terminate tiles do not open a stream. Moonlight shows the host's answer in a dialog when the
 action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
+
+## Open last PC on startup
+
+This setting is off by default. On iPhone or iPad, open Moonlight’s settings and choose **Vibeshine Host Options → Open last PC on startup → Yes**. On Apple TV, turn on **Settings → Apps → Moonlight → Vibeshine Host Options → Open last PC on startup**.
+
+Open a paired PC’s app list. The next time Moonlight starts, it gives discovery up to five seconds to find that PC. If the PC is online and still paired, its apps appear. Otherwise you stay on the PC list. A shortcut, link or manual selection takes priority. Moonlight never wakes the PC or starts a game for this setting.
+
+Turning it off keeps Moonlight’s usual startup behavior, including automatic selection when there is only one saved PC.
 
 ## Reconnect automatically
 

@@ -42,6 +42,7 @@ enum {
     UISlider* _virtualDisplayScaleSlider;
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
+    UISegmentedControl* _openLastPcSelector;
     UISegmentedControl* _autoReconnectSelector;
     UISegmentedControl* _networkDropGraceSelector;
     UISegmentedControl* _rumbleFeelSelector;
@@ -607,6 +608,13 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     _vibeNextY += 8;
     [self updateVirtualDisplayScaleText];
     
+    [self addVibeLabel:@"Open last PC on startup" bold:YES];
+    _openLastPcSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"]
+                                               selected:[[NSUserDefaults standardUserDefaults] boolForKey:PREF_OPEN_LAST_PC] ? 1 : 0];
+    _vibeNextY -= 8;
+    [self addVibeLabel:@"Open the last PC’s app list if it is online and paired. This never wakes the PC or starts a stream." bold:NO];
+    _vibeNextY += 8;
+
     // Host Settings group on our other clients (owner decision 2026-11-30): virtual display,
     // host display scale and auto-reconnect together
     [self addVibeLabel:@"Reconnect Automatically" bold:YES];
@@ -753,6 +761,7 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
+    [defaults setBool:_openLastPcSelector.selectedSegmentIndex == 1 forKey:PREF_OPEN_LAST_PC];
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     NSArray<NSNumber*>* graceChoices = @[@0, @15, @20, @30, @60];
     NSInteger graceIndex = _networkDropGraceSelector.selectedSegmentIndex;

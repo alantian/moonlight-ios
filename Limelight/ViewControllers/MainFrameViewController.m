@@ -59,9 +59,12 @@
     NSCache* _boxArtCache;
     bool _background;
     int _deepLinkRetries;
+    NSString* _startupServerId;
+    NSTimeInterval _startupDeadline;
     BOOL _largeAppTiles;
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
+    NSString* _startupFocusedAppId;
 #endif
 }
 static NSMutableSet* hostList;
@@ -274,6 +277,13 @@ static NSMutableSet* hostList;
                     return;
                 }
                 
+                // Remember a successful library load, never a click or a failed request.
+                @synchronized (host) {
+                    if (host.pairState == PairStatePaired && host.serverId.length > 0 &&
+                        (host.serverCert != nil || [host isCaTrustedIdentity])) {
+                        [[NSUserDefaults standardUserDefaults] setObject:host.serverId forKey:PREF_LAST_PC_SERVER_ID];
+                    }
+                }
                 [self updateAppsForHost:host];
                 [self->_appManager stopRetrieving];
                 [self->_appManager retrieveAssetsFromHost:host];
@@ -364,7 +374,10 @@ static NSMutableSet* hostList;
 }
 
 - (void)showHostSelectionView {
+    _startupServerId = nil;
 #if TARGET_OS_TV
+    _startupFocusedAppId = nil;
+    self.collectionView.remembersLastFocusedIndexPath = YES;
     // Remove the menu button intercept to allow the app to exit
     // when at the host selection view.
     [self.navigationController.view removeGestureRecognizer:_menuRecognizer];
@@ -407,6 +420,7 @@ static NSMutableSet* hostList;
 }
 
 - (void) hostClicked:(TemporaryHost *)host view:(UIView *)view {
+    _startupServerId = nil;
     // Treat clicks on offline hosts to be long clicks
     // This shows the context menu with wake, delete, etc. rather
     // than just hanging for a while and failing as we would in this
@@ -546,6 +560,7 @@ static NSMutableSet* hostList;
 }
 
 - (void)hostLongClicked:(TemporaryHost *)host view:(UIView *)view {
+    _startupServerId = nil;
     Log(LOG_D, @"Long clicked host: %@", host.name);
     NSString* message;
     
@@ -697,6 +712,10 @@ static NSMutableSet* hostList;
         DataManager* dataMan = [[DataManager alloc] init];
         [dataMan removeHost:host];
         [WakeOnLanManager forgetWakeAddressesForHost:host.uuid];
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        if ([host.serverId isEqualToString:[defaults stringForKey:PREF_LAST_PC_SERVER_ID]]) {
+            [defaults removeObjectForKey:PREF_LAST_PC_SERVER_ID];
+        }
         @synchronized(hostList) {
             [hostList removeObject:host];
             [self updateAllHosts:[hostList allObjects]];
@@ -902,6 +921,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 }
 
 - (void) addHostClicked {
+    _startupServerId = nil;
     Log(LOG_D, @"Clicked add host");
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:@"If Moonlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC" preferredStyle:UIAlertControllerStyleAlert];
     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
@@ -1409,6 +1429,9 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 
 #if !TARGET_OS_TV
 - (void)revealController:(SWRevealViewController *)revealController didMoveToPosition:(FrontViewPosition)position {
+    if (position != FrontViewPositionLeft) {
+        _startupServerId = nil;
+    }
     // If we moved back to the center position, we should save the settings
     if (position == FrontViewPositionLeft) {
         [(SettingsViewController*)[revealController rearViewController] saveSettings];
@@ -1419,6 +1442,27 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 #endif
 
 #if TARGET_OS_TV
+- (void)collectionView:(UICollectionView*)collectionView
+        didUpdateFocusInContext:(UICollectionViewFocusUpdateContext*)context
+        withAnimationCoordinator:(UIFocusAnimationCoordinator*)coordinator {
+    NSIndexPath* path = context.nextFocusedIndexPath;
+    if (!collectionView.remembersLastFocusedIndexPath && path != nil && path.item < _sortedAppList.count) {
+        TemporaryApp* app = _sortedAppList[path.item];
+        _startupFocusedAppId = app.id;
+    }
+}
+
+- (NSIndexPath*)indexPathForPreferredFocusedViewInCollectionView:(UICollectionView*)collectionView {
+    if (collectionView.remembersLastFocusedIndexPath || _sortedAppList.count == 0) {
+        return nil;
+    }
+    NSUInteger index = [_sortedAppList indexOfObjectPassingTest:^BOOL(id obj, NSUInteger idx, BOOL* stop) {
+        TemporaryApp* app = obj;
+        return [app.id isEqualToString:self->_startupFocusedAppId];
+    }];
+    return [NSIndexPath indexPathForItem:index == NSNotFound ? 0 : index inSection:0];
+}
+
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
     [self appClicked:_sortedAppList[indexPath.row] view:nil];
 }
@@ -1595,7 +1639,13 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     [self retrieveSavedHosts];
     _discMan = [[DiscoveryManager alloc] initWithHosts:[hostList allObjects] andCallback:self];
         
-    if ([hostList count] == 1) {
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    BOOL openLastPC = [defaults boolForKey:PREF_OPEN_LAST_PC];
+    if (openLastPC) {
+        _startupServerId = [defaults stringForKey:PREF_LAST_PC_SERVER_ID];
+    }
+    // Keep upstream's single-PC behavior when the preference is off.
+    if (!openLastPC && [hostList count] == 1) {
         [self hostClicked:[hostList anyObject] view:nil];
     }
     else {
@@ -1622,6 +1672,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 
 - (void)openTvSettings:(id)sender
 {
+    _startupServerId = nil;
     [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
 }
 #endif
@@ -1677,6 +1728,9 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 
 - (void) handlePendingDeepLink {
     AppDelegate* delegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
+    if (delegate.pendingDeepLink != nil) {
+        _startupServerId = nil;
+    }
     if (delegate.pendingDeepLink == nil || _background) {
         // Nothing to do, or handled when we're back in the foreground
         return;
@@ -1878,11 +1932,46 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     }];
 }
 
+// Discovery updates existing host objects in place, without a new host-list
+// callback. Only watch the saved identity during the first few seconds.
+- (void)tryOpeningLastPC {
+    if (_startupServerId.length == 0) {
+        return;
+    }
+    AppDelegate* delegate = (AppDelegate*)UIApplication.sharedApplication.delegate;
+    if (_background || self.view.window == nil || _selectedHost != nil ||
+        self.navigationController.topViewController != self || self.presentedViewController != nil ||
+        currentPosition != FrontViewPositionLeft || delegate.pendingDeepLink != nil || delegate.pcUuidToLoad != nil ||
+        NSProcessInfo.processInfo.systemUptime >= _startupDeadline) {
+        _startupServerId = nil;
+        return;
+    }
+
+    BOOL pending;
+    TemporaryHost* host = [TemporaryHost startupHostIn:hostList.allObjects serverId:_startupServerId pending:&pending];
+    if (pending) {
+        [self performSelector:@selector(tryOpeningLastPC) withObject:nil afterDelay:0.2];
+        return;
+    }
+
+    _startupServerId = nil;
+    if (host != nil) {
+#if TARGET_OS_TV
+        // Keep the user’s app selected by ID when the cached list is refreshed.
+        self.collectionView.remembersLastFocusedIndexPath = NO;
+        _startupFocusedAppId = host.currentGame;
+#endif
+        // nil view is the passive path. It rechecks pairing without initiating it.
+        [self hostClicked:host view:nil];
+    }
+}
+
 -(void)handlePendingShortcutAction
 {
     // Check if we have a pending shortcut action
     AppDelegate* delegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
     if (delegate.pcUuidToLoad != nil) {
+        _startupServerId = nil;
         // Find the host it corresponds to
         TemporaryHost* matchingHost = nil;
         for (TemporaryHost* host in hostList) {
@@ -1922,6 +2011,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 
 -(void)handleEnterBackground
 {
+    _startupServerId = nil;
     _background = YES;
     
     [_discMan stopDiscovery];
@@ -1940,6 +2030,12 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
     [self handlePendingDeepLink];
+
+    if (_startupServerId.length > 0) {
+        _startupDeadline = NSProcessInfo.processInfo.systemUptime + 5;
+        // Defer until scene connection has delivered its cold-start URL.
+        [self performSelector:@selector(tryOpeningLastPC) withObject:nil afterDelay:0];
+    }
 
     // moonlight:// links opened while we're already running
     [[NSNotificationCenter defaultCenter] addObserver: self
@@ -1978,6 +2074,7 @@ static const NSTimeInterval kQuitAndSleepAvailabilityWait = 5.0;
 
 - (void)viewDidDisappear:(BOOL)animated
 {
+    _startupServerId = nil;
     [super viewDidDisappear:animated];
     
     // when discovery stops, we must create a new instance because

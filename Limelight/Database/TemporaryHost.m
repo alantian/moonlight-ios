@@ -22,6 +22,37 @@
     return [TemporaryHost isCaTrustedServerId:self.serverId];
 }
 
++ (TemporaryHost*) startupHostIn:(NSArray<TemporaryHost*>*)hosts
+                       serverId:(NSString*)serverId
+                        pending:(BOOL*)pending {
+    *pending = NO;
+    if (serverId.length == 0) {
+        return nil;
+    }
+
+    TemporaryHost* match = nil;
+    for (TemporaryHost* host in hosts) {
+        if ([host.serverId isEqualToString:serverId]) {
+            if (match != nil) {
+                return nil;
+            }
+            match = host;
+        }
+    }
+    if (match == nil) {
+        return nil;
+    }
+    @synchronized (match) {
+        if (![match.serverId isEqualToString:serverId] ||
+            (match.serverCert == nil && ![match isCaTrustedIdentity])) {
+            return nil;
+        }
+        *pending = match.state == StateUnknown;
+        return match.state == StateOnline && match.pairState == PairStatePaired &&
+            match.activeAddress.length > 0 ? match : nil;
+    }
+}
+
 - (id) init {
     self = [super init];
     self.appList = [[NSMutableSet alloc] init];
