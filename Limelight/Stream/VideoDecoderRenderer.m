@@ -226,7 +226,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     dispatch_async(dispatch_get_main_queue(), ^{
         self->_displayLink = [self createDisplayLink];
         self->_displayLink.preferredFrameRateRange = CAFrameRateRangeMake(self->frameRate, self->frameRate, self->frameRate);
-        [self->_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
+        [self->_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
     });
 }
 
