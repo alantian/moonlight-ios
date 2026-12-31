@@ -9,6 +9,7 @@
 #import "Connection.h"
 #import "Utils.h"
 #import "AudioJitterBuffer.h"
+#import "TemporarySettings.h"
 
 #include <stdatomic.h>
 
@@ -73,6 +74,9 @@ static void* audioBuffer;
 static int audioFrameSize;
 static BOOL usesIPadAudioBuffer, isIPadIdiom;
 static AJB_STATE iPadAudioBuffer;
+static BOOL audioCatchUpEnabled;
+static AJB_CATCH_UP audioCatchUp;
+static atomic_bool iPadAudioInterrupted;
 static atomic_bool iPadAudioCheckBacklog;
 static id iPadAudioInterruptionObserver, iPadAudioActiveObserver;
 
@@ -432,6 +436,9 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     
     // Start playback
     usesIPadAudioBuffer = isIPadIdiom;
+    audioCatchUpEnabled = usesIPadAudioBuffer && [[NSUserDefaults standardUserDefaults] boolForKey:PREF_AUDIO_CATCH_UP];
+    AjbCatchUpInit(&audioCatchUp);
+    atomic_store(&iPadAudioInterrupted, false);
     AjbInit(&iPadAudioBuffer, opusConfig->sampleRate * (Uint32)sizeof(short) * opusConfig->channelCount);
     // SDL opens the device paused. On iPad, collect a few packets before playback.
     if (!usesIPadAudioBuffer) {
@@ -452,6 +459,7 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
                                                                queue:nil
                                                           usingBlock:^(NSNotification* note) {
             NSNumber* type = note.userInfo[AVAudioSessionInterruptionTypeKey];
+            atomic_store(&iPadAudioInterrupted, type.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan);
             if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded) {
                 atomic_store(&iPadAudioCheckBacklog, true);
             }
@@ -462,6 +470,7 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
                                                               object:nil
                                                                queue:nil
                                                           usingBlock:^(NSNotification* note) {
+            atomic_store(&iPadAudioInterrupted, false);
             atomic_store(&iPadAudioCheckBacklog, true);
         }];
     }
@@ -508,7 +517,8 @@ static void QueueIPadAudio(int samples, Uint32 now)
     Uint32 queued = queuedBytes > 0 ? (Uint32)queuedBytes : 0;
     Uint32 gapMs;
 
-    if (atomic_exchange(&iPadAudioCheckBacklog, false) && AjbIsBacklogStale(&iPadAudioBuffer, queued)) {
+    BOOL resumed = atomic_exchange(&iPadAudioCheckBacklog, false);
+    if (resumed && AjbIsBacklogStale(&iPadAudioBuffer, queued)) {
         Log(LOG_I, @"iPad audio: dropping %u ms of audio queued while output was stopped",
             (unsigned)((Uint64)queued * 1000 / iPadAudioBuffer.bytesPerSecond));
         SDL_PauseAudioStreamDevice(audioStream);
@@ -517,6 +527,10 @@ static void QueueIPadAudio(int samples, Uint32 now)
         queued = 0;
     }
 
+    BOOL paused = audioCatchUpEnabled && (resumed || atomic_load(&iPadAudioInterrupted));
+    if (paused) {
+        AjbCatchUpPause(&audioCatchUp, &iPadAudioBuffer, now);
+    }
     if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
         SDL_PauseAudioStreamDevice(audioStream);
         Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadAudioBuffer.primeMs);
@@ -525,7 +539,14 @@ static void QueueIPadAudio(int samples, Uint32 now)
     if (!AjbShouldQueue(&iPadAudioBuffer, queued, bytes)) {
         return;
     }
-    if (!SDL_PutAudioStreamData(audioStream, audioBuffer, (int)bytes)) {
+    int16_t* pcm = audioBuffer;
+    if (audioCatchUpEnabled && !paused) {
+        Uint32 skip = AjbCatchUp(&audioCatchUp, &iPadAudioBuffer, pcm, (Uint32)samples,
+                                 audioConfig.channelCount, queued, now);
+        pcm += skip * audioConfig.channelCount;
+        bytes -= skip * audioConfig.channelCount * (Uint32)sizeof(*pcm);
+    }
+    if (!SDL_PutAudioStreamData(audioStream, pcm, (int)bytes)) {
         Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
         return;
     }

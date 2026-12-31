@@ -21,6 +21,55 @@ static uint32_t msBytes(uint32_t bps, uint32_t ms) { return bps * ms / 1000u; }
 
 @implementation AudioJitterBufferTests
 
+- (void)testCatchUpRequiresSustainedExcess {
+    AJB_STATE s;
+    AJB_CATCH_UP c;
+    AjbInit(&s, 192000);
+    AjbCatchUpInit(&c);
+    int16_t pcm[240 * 2] = {0};
+    uint32_t queued = 192 * 32; // 12 ms beyond the initial 20 ms target
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, 0), 0u);
+    XCTAssertFalse(c.tracking); // still priming
+    s.priming = false;
+    uint32_t start = UINT32_MAX - 500;
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, start), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, start + 1999), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, start + 2000), 96u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, start + 2079), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, queued, start + 2080), 96u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, 192 * 21, start + 2160), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 2, 0, start + 2165), 0u);
+    XCTAssertEqual(c.windowMs, 16000u);
+    XCTAssertEqual(s.primeMs, 20u);
+}
+
+- (void)testCatchUpKeepsSurroundChannelsAligned {
+    AJB_STATE s;
+    AJB_CATCH_UP c;
+    AjbInit(&s, 768000);
+    AjbCatchUpInit(&c);
+    s.priming = false;
+    s.primeMs = 160;
+    int16_t pcm[240 * 8];
+    for (int i = 0; i < 240 * 8; ++i) pcm[i] = (i % 8 + 1) * 1000;
+    uint32_t queued = 768 * 180;
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 8, 768 * 168, 0), 0u);
+    XCTAssertFalse(c.tracking);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 8, queued, 1), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 120, 8, queued, 2001), 0u);
+    XCTAssertEqual(AjbCatchUp(&c, &s, pcm, 240, 8, queued, 2006), 96u);
+    for (int i = 96 * 8; i < 192 * 8; ++i) {
+        XCTAssertEqualWithAccuracy(pcm[i], (i % 8 + 1) * 1000, 1);
+    }
+    AjbCatchUpPause(&c, &s, 10000);
+    XCTAssertFalse(c.tracking);
+    XCTAssertEqual(c.budget, 0u);
+    uint32_t gap;
+    XCTAssertFalse(AjbShouldStartRefill(&s, 0, 10000, &gap));
+    XCTAssertEqual(gap, 0u);
+    XCTAssertEqual(s.primeMs, 160u);
+}
+
 - (void) testConstants {
     XCTAssertEqual(AJB_INITIAL_PRIME_MS, 20u);
     XCTAssertEqual(AJB_REFILL_MIN_GAP_MS, 30u);

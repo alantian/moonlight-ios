@@ -181,6 +181,10 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   60 ms (at most 180 ms; the buffer only grows during a stream), and at most 220 ms of audio is queued. This trades
   extra audio delay after such a gap for fewer dropouts. Audio that piled up during a call or Siri interruption is
   dropped when playback resumes. Any host.
+- **Audio catch-up** (iPad only, off by default) trims sustained delay above the jitter buffer’s refill
+  target with short crossfades. Based on [DELOS-android](https://github.com/DELOS-STREAM/DELOS-android/commit/ab7458ffe)
+  via [our Android implementation](https://github.com/alantian/moonlight-android/commit/d28f9b8f4).
+  ([how to use](adds-doc.md#audio-catch-up))
 
 *In progress:* the remaining Vibeshine features (newer canary items, …) already in the
 [Android](https://github.com/alantian/moonlight-android) and [PC](https://github.com/alantian/moonlight-qt) forks.
