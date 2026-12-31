@@ -35,6 +35,13 @@
     XCTAssertEqual(ClassifyHostRoute(NULL, false, 0, host, NULL, NULL, 4), HostRouteUnknown);
     XCTAssertEqual(HostRoutePacketSize(HostRouteRemote), 1024);
     XCTAssertEqual(HostRoutePacketSize(HostRouteLocal), 1392);
+    const uint8_t publicV4[] = {192, 0, 2, 1};
+    XCTAssertEqual(HostRouteProbeSize(HostRouteAuto, publicV4, 4), 1024);
+    XCTAssertEqual(HostRouteProbeSize(HostRouteAuto, host, 4), 1392);
+    XCTAssertEqual(HostRouteProbeSize(HostRouteAuto, v6Host, 16), 1184);
+    XCTAssertEqual(HostRouteProbeSize(HostRouteAuto, nat64, 16), 1024);
+    XCTAssertEqual(HostRouteProbeSize(HostRouteRemote, host, 4), 1024);
+    XCTAssertEqual(HostRouteProbeSize(HostRouteLocal, v6Host, 16), 1392);
 }
 
 - (void)testTypedMacsAreReadInEveryUsualFormOnce {

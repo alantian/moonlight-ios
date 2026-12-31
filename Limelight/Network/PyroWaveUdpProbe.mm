@@ -2,6 +2,7 @@
 // NvHTTP::probePyroWaveUdp (GPLv3): BSD sockets and NSURLSession instead of Qt.
 #import "PyroWaveUdpProbe.h"
 #import "HttpResponse.h"
+#import "Utils.h"
 
 #include <libxml2/libxml/parser.h>
 #include <libxml2/libxml/tree.h>
@@ -440,6 +441,20 @@ bool parseInt(NSString* value, long long& out)
 }
 
 @end
+
+NSString* PyroWaveUdp::probeAddress(NSString* host, const std::atomic<bool>& cancelled, int& packetSize)
+{
+    const Remote remote = resolve(host, cancelled);
+    const HostRoute route = [Utils routeToHost:remote.literal];
+    if (remote.address.ss_family == AF_INET) {
+        const auto& addr = ((const sockaddr_in&)remote.address).sin_addr;
+        packetSize = HostRouteProbeSize(route, (const uint8_t*)&addr, sizeof(addr));
+    } else {
+        const auto& addr = ((const sockaddr_in6&)remote.address).sin6_addr;
+        packetSize = HostRouteProbeSize(route, (const uint8_t*)&addr, sizeof(addr));
+    }
+    return remote.literal;
+}
 
 PyroWaveLink::Result PyroWaveUdp::probe(HttpManager* http, NSString* hostAddress, int kbps, int packetSize,
                                         const std::atomic<bool>& cancelled, bool useHandshake,
