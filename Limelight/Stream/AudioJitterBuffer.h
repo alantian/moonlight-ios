@@ -108,6 +108,14 @@ static inline void AjbCatchUpInit(AJB_CATCH_UP* c)
     *c = (AJB_CATCH_UP){ .windowMs = 2000 };
 }
 
+// A known interruption is not a network stall. Retain the current refill
+// target and start a fresh timing window before examining the resumed packet.
+static inline void AjbCatchUpPause(AJB_CATCH_UP* c, AJB_STATE* s, uint32_t nowMs)
+{
+    AjbCatchUpInit(c);
+    s->lastTickMs = nowMs;
+}
+
 // Return the number of interleaved frames to skip. Crossfade into the retained
 // prefix in place. No allocation, queue resizing or change to the refill target.
 static inline uint32_t AjbCatchUp(AJB_CATCH_UP* c, const AJB_STATE* s, int16_t* pcm,

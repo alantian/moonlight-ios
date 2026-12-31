@@ -61,9 +61,13 @@ static uint32_t msBytes(uint32_t bps, uint32_t ms) { return bps * ms / 1000u; }
     for (int i = 96 * 8; i < 192 * 8; ++i) {
         XCTAssertEqualWithAccuracy(pcm[i], (i % 8 + 1) * 1000, 1);
     }
-    AjbCatchUpInit(&c);
+    AjbCatchUpPause(&c, &s, 10000);
     XCTAssertFalse(c.tracking);
     XCTAssertEqual(c.budget, 0u);
+    uint32_t gap;
+    XCTAssertFalse(AjbShouldStartRefill(&s, 0, 10000, &gap));
+    XCTAssertEqual(gap, 0u);
+    XCTAssertEqual(s.primeMs, 160u);
 }
 
 - (void) testConstants {

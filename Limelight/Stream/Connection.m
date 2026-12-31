@@ -527,6 +527,10 @@ static void QueueIPadAudio(int samples, Uint32 now)
         queued = 0;
     }
 
+    BOOL paused = audioCatchUpEnabled && (resumed || atomic_load(&iPadAudioInterrupted));
+    if (paused) {
+        AjbCatchUpPause(&audioCatchUp, &iPadAudioBuffer, now);
+    }
     if (AjbShouldStartRefill(&iPadAudioBuffer, queued, now, &gapMs)) {
         SDL_PauseAudioStreamDevice(audioStream);
         Log(LOG_D, @"iPad audio refill: gap %u ms, target %u ms", gapMs, iPadAudioBuffer.primeMs);
@@ -536,16 +540,11 @@ static void QueueIPadAudio(int samples, Uint32 now)
         return;
     }
     int16_t* pcm = audioBuffer;
-    if (audioCatchUpEnabled) {
-        if (resumed || atomic_load(&iPadAudioInterrupted)) {
-            // An intentional pause is not an underrun. Observe playback afresh.
-            AjbCatchUpInit(&audioCatchUp);
-        } else {
-            Uint32 skip = AjbCatchUp(&audioCatchUp, &iPadAudioBuffer, pcm, (Uint32)samples,
-                                     audioConfig.channelCount, queued, now);
-            pcm += skip * audioConfig.channelCount;
-            bytes -= skip * audioConfig.channelCount * (Uint32)sizeof(*pcm);
-        }
+    if (audioCatchUpEnabled && !paused) {
+        Uint32 skip = AjbCatchUp(&audioCatchUp, &iPadAudioBuffer, pcm, (Uint32)samples,
+                                 audioConfig.channelCount, queued, now);
+        pcm += skip * audioConfig.channelCount;
+        bytes -= skip * audioConfig.channelCount * (Uint32)sizeof(*pcm);
     }
     if (!SDL_PutAudioStreamData(audioStream, pcm, (int)bytes)) {
         Log(LOG_E, @"Failed to queue audio sample: %s\n", SDL_GetError());
