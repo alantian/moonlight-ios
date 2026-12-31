@@ -13,6 +13,7 @@
 #include <netdb.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <stddef.h>
 #include <unistd.h>
 
 @implementation Utils
@@ -109,8 +110,11 @@ static HostRoute routeForAddress(const struct addrinfo* target, const struct ifa
             break;
         }
     }
-    const uint8_t* mask = match->ifa_netmask && match->ifa_netmask->sa_family == family ?
-        addressBytes(match->ifa_netmask) : NULL;
+    // Darwin may supply a shortened netmask. Leave ambiguous prefixes to common-c.
+    size_t offset = family == AF_INET ? offsetof(struct sockaddr_in, sin_addr) :
+                                       offsetof(struct sockaddr_in6, sin6_addr);
+    const uint8_t* mask = match->ifa_netmask && match->ifa_netmask->sa_family == family &&
+                          match->ifa_netmask->sa_len >= offset + size ? addressBytes(match->ifa_netmask) : NULL;
     return ClassifyHostRoute(match->ifa_name, (match->ifa_flags & IFF_POINTOPOINT) != 0, mtu,
                              addressBytes(target->ai_addr), local, mask, size);
 }
