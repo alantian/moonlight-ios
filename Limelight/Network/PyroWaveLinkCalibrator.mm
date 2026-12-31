@@ -180,9 +180,9 @@ int wiredLinkMbps(NSString* host, unsigned short port)
             }
             const bool udpHandshake = [[[serverInfo getStringTag:@"PyroWaveUdpHandshakeVersion"] trim] isEqualToString:@"1"];
             const int hostLinkMbps = MAX(0, [[serverInfo getStringTag:@"PyroWaveHostLinkMbps"] intValue]);
-            const HostRoute route = [Utils routeToHost:hostAddress];
-            const int packetSize = HostRoutePacketSize(route);
-            const int localLinkMbps = route == HostRouteRemote ? 0 : wiredLinkMbps(hostAddress, httpsPort);
+            int packetSize;
+            NSString* probeHost = PyroWaveUdp::probeAddress(hostAddress, *cancelled, packetSize);
+            const int localLinkMbps = packetSize == 1392 ? wiredLinkMbps(probeHost, httpsPort) : 0;
             int capKbps = PyroWaveLink::maximumKbps;
             if (hostLinkMbps > 0) capKbps = std::min(capKbps, std::min(hostLinkMbps, 3000) * 1000);
             if (localLinkMbps > 0) capKbps = std::min(capKbps, std::min(localLinkMbps, 3000) * 1000);
@@ -194,7 +194,7 @@ int wiredLinkMbps(NSString* host, unsigned short port)
 
             const auto probeCapacity = [&](int kbps) {
                 report([NSString stringWithFormat:@"Testing %d Mbps including FEC: measuring throughput, loss and delivery timing…", kbps / 1000]);
-                const auto result = PyroWaveUdp::probe(http, hostAddress, kbps, packetSize, *cancelled, udpHandshake);
+                const auto result = PyroWaveUdp::probe(http, probeHost, kbps, packetSize, *cancelled, udpHandshake);
                 Log(LOG_I, @"PyroWave UDP probe: %d kbps, sent %u/%u, received %u, loss %.3f%%, worst 100ms %.3f%%, "
                     "delay p99 %.2f ms, growth %.2f ms, host duration %.2f ms, receiver read delay p99 %.2f ms, "
                     "host send retries %u, host send error %d: capacity %s, timing %s (%s)",
@@ -231,7 +231,7 @@ int wiredLinkMbps(NSString* host, unsigned short port)
             const auto pace = PyroWaveLink::searchPace(paceLinkMbps * 1000, budgetKbps / 4 * 5, [&](int paceKbps) {
                 report([NSString stringWithFormat:@"Testing frame pacing at %d Mbps: sending %d Mbps as whole frames and measuring packet loss…",
                         paceKbps / 1000, budgetKbps / 1000]);
-                const auto result = PyroWaveUdp::probe(http, hostAddress, budgetKbps, packetSize, *cancelled, udpHandshake,
+                const auto result = PyroWaveUdp::probe(http, probeHost, budgetKbps, packetSize, *cancelled, udpHandshake,
                                                        burstFps, std::max(paceKbps, budgetKbps));
                 Log(LOG_I, @"PyroWave pace probe: %d kbps as %d FPS frames paced at %d kbps: sent %u/%u, received %u, "
                     "loss %.3f%%, worst 100ms %.3f%%, damaged frames %u/%u, frames losing more than 10%% %.3f%%, "
