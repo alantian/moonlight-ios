@@ -19,6 +19,7 @@ needs.
 - [In-stream menu and live bitrate changes](#in-stream-menu-and-live-bitrate-changes)
 - [Statistics overlay additions](#statistics-overlay-additions)
 - [Host session tiles](#host-session-tiles)
+- [Audio catch-up](#audio-catch-up)
 - [Open last PC on startup](#open-last-pc-on-startup)
 - [Reconnect automatically](#reconnect-automatically)
 - [Wait through network dropouts](#wait-through-network-dropouts)
@@ -325,6 +326,15 @@ tile to use it:
 
 The disconnect and terminate tiles do not open a stream. Moonlight shows the host's answer in a dialog when the
 action is done. Long-press a tile for **Join** (or **Run**) and **Hide App**.
+
+## Audio catch-up
+
+On iPad, open Moonlight’s settings and choose **Audio catch-up → Yes** just above
+**Vibeshine Host Options**. Start a new stream. The default is **No**.
+
+If the audio queue stays at least 10 ms above the current refill target for two seconds,
+Moonlight gradually removes the excess using short crossfades. The buffer still keeps
+extra audio in reserve after a Wi-Fi stall. If you hear skips, turn this option off.
 
 ## Open last PC on startup
 

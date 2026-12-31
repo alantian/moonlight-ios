@@ -43,6 +43,7 @@ enum {
     UITextField* _clientNameField;
     UISegmentedControl* _clientVrrSelector;
     UISegmentedControl* _openLastPcSelector;
+    UISegmentedControl* _audioCatchUpSelector;
     UISegmentedControl* _autoReconnectSelector;
     UISegmentedControl* _networkDropGraceSelector;
     UISegmentedControl* _rumbleFeelSelector;
@@ -584,6 +585,15 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     _vibeNextY += 24;
     [self updateDeadzoneText];
     
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        [self addVibeLabel:@"Audio catch-up" bold:YES];
+        _audioCatchUpSelector = [self addVibeSegmentedControl:@[@"No", @"Yes"]
+                                                   selected:[[NSUserDefaults standardUserDefaults] boolForKey:PREF_AUDIO_CATCH_UP] ? 1 : 0];
+        _vibeNextY -= 8;
+        [self addVibeLabel:@"Gradually trim extra audio delay after a network stall. Turn off if you hear skips." bold:NO];
+        _vibeNextY += 24;
+    }
+
     [self addVibeLabel:@"Vibeshine Host Options" bold:YES];
     [self addVibeLabel:@"The virtual display and Host Display Scale are only sent to hosts that support them (Vibeshine, Apollo). Client Name and Request VRR from Host are sent to every host; hosts that don't know them ignore them. Reconnect Automatically works with any host." bold:NO];
     
@@ -761,6 +771,9 @@ static NSString* const pyroWaveBitrateNoteText = @"PyroWave uses the Bitrate sli
     [defaults setInteger:[self getChosenVirtualDisplayScale] forKey:VIBE_PREF_VIRTUAL_DISPLAY_SCALE];
     
     [defaults setBool:_clientVrrSelector.selectedSegmentIndex == 1 forKey:VIBE_PREF_CLIENT_VRR];
+    if (_audioCatchUpSelector) {
+        [defaults setBool:_audioCatchUpSelector.selectedSegmentIndex == 1 forKey:PREF_AUDIO_CATCH_UP];
+    }
     [defaults setBool:_openLastPcSelector.selectedSegmentIndex == 1 forKey:PREF_OPEN_LAST_PC];
     [defaults setBool:_autoReconnectSelector.selectedSegmentIndex == 1 forKey:PREF_AUTO_RECONNECT];
     NSArray<NSNumber*>* graceChoices = @[@0, @15, @20, @30, @60];
