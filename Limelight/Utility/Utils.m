@@ -11,6 +11,9 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <unistd.h>
 
 @implementation Utils
 
@@ -66,6 +69,86 @@ static int hexNibbleValue(char c) {
         [hex appendFormat:@"%02X" , bytes[i]];
     }
     return hex;
+}
+
+static const uint8_t* addressBytes(const struct sockaddr* address) {
+    if (address->sa_family == AF_INET) {
+        return (const uint8_t*)&((const struct sockaddr_in*)address)->sin_addr;
+    }
+    return (const uint8_t*)&((const struct sockaddr_in6*)address)->sin6_addr;
+}
+
+// UDP connect selects the source address without sending any traffic.
+static HostRoute routeForAddress(const struct addrinfo* target, const struct ifaddrs* interfaces) {
+    int family = target->ai_family;
+    if (family != AF_INET && family != AF_INET6) return HostRouteUnknown;
+    int fd = socket(family, SOCK_DGRAM, 0);
+    if (fd < 0) return HostRouteUnknown;
+    struct sockaddr_storage source = {0};
+    socklen_t len = sizeof(source);
+    BOOL selected = connect(fd, target->ai_addr, target->ai_addrlen) == 0 &&
+                    getsockname(fd, (struct sockaddr*)&source, &len) == 0;
+    close(fd);
+    if (!selected || source.ss_family != family) return HostRouteUnknown;
+
+    size_t size = family == AF_INET ? 4 : 16;
+    const uint8_t* local = addressBytes((struct sockaddr*)&source);
+    const struct ifaddrs* match = NULL;
+    for (const struct ifaddrs* it = interfaces; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != family || !(it->ifa_flags & IFF_UP) ||
+            memcmp(addressBytes(it->ifa_addr), local, size)) continue;
+        if (match) return HostRouteUnknown;
+        match = it;
+    }
+    if (!match) return HostRouteUnknown;
+    unsigned mtu = 0;
+    for (const struct ifaddrs* it = interfaces; it; it = it->ifa_next) {
+        if (it->ifa_addr && it->ifa_addr->sa_family == AF_LINK && it->ifa_data &&
+            !strcmp(it->ifa_name, match->ifa_name)) {
+            mtu = ((const struct if_data*)it->ifa_data)->ifi_mtu;
+            break;
+        }
+    }
+    const uint8_t* mask = match->ifa_netmask && match->ifa_netmask->sa_family == family ?
+        addressBytes(match->ifa_netmask) : NULL;
+    return ClassifyHostRoute(match->ifa_name, (match->ifa_flags & IFF_POINTOPOINT) != 0, mtu,
+                             addressBytes(target->ai_addr), local, mask, size);
+}
+
+static HostRoute lookupRoute(NSString* host) {
+    if (!host.length) return HostRouteUnknown;
+    struct addrinfo hints = {0}, *addresses;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(host.UTF8String, "48010", &hints, &addresses)) return HostRouteUnknown;
+
+    HostRoute result = HostRouteUnknown;
+    struct ifaddrs* interfaces;
+    if (!getifaddrs(&interfaces)) {
+        // A dual-stack host may be reached on either family by common-c.
+        for (struct addrinfo* item = addresses; item; item = item->ai_next) {
+            HostRoute route = routeForAddress(item, interfaces);
+            if (item != addresses && route != result) {
+                result = HostRouteUnknown;
+                break;
+            }
+            result = route;
+        }
+        freeifaddrs(interfaces);
+    }
+    freeaddrinfo(addresses);
+    return result;
+}
+
++ (HostRoute)routeToHost:(NSString*)host {
+    // Bound DNS time on the stream lifecycle and calibration queues.
+    dispatch_group_t group = dispatch_group_create();
+    __block HostRoute route = HostRouteUnknown;
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        route = lookupRoute(host);
+    });
+    if (dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)) == 0 &&
+        route != HostRouteUnknown) return route;
+    return [self isActiveNetworkVPN] ? HostRouteRemote : HostRouteAuto;
 }
 
 + (BOOL)isActiveNetworkVPN {

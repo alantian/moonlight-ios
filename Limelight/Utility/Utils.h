@@ -6,6 +6,8 @@
 //  Copyright (c) 2014 Moonlight Stream. All rights reserved.
 //
 
+#include "HostRoute.h"
+
 @interface Utils : NSObject
 
 typedef NS_ENUM(int, PairState) {
@@ -25,6 +27,7 @@ typedef NS_ENUM(int, State) {
 + (NSData*) hexToBytes:(NSString*) hex;
 + (void) addHelpOptionToDialog:(UIAlertController*)dialog;
 + (BOOL) isActiveNetworkVPN;
++ (HostRoute) routeToHost:(NSString*)host;
 + (BOOL) isValidIpAddress:(NSString*)address;
 + (BOOL) parseAddressPortString:(NSString*)addressPort address:(NSRange*)address port:(NSRange*)port;
 + (NSString*) addressPortStringToAddress:(NSString*)addressPort;

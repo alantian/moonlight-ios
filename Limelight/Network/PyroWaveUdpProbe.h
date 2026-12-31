@@ -9,6 +9,9 @@
 #include <atomic>
 
 namespace PyroWaveUdp {
+// Pin the IPv4-first probe destination for every pass, including route lookup.
+NSString* probeAddress(NSString* host, const std::atomic<bool>& cancelled, int& packetSize);
+
 // Runs one probe: opens an ephemeral UDP receiver for the host's address family,
 // asks the paired host over pinned HTTPS to send kbps for 2 s as packetSize-byte
 // payloads, and grades the received sequence numbers. With useHandshake

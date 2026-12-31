@@ -169,6 +169,11 @@ which builds with Xcode 27's recommended deployment target since moonlight-strea
   back afterwards, instead of limiting the stream to the display's 60 Hz. Uses a private tvOS interface
   (`CADisplay`), looked up at runtime: without it, or when the TV has no such mode, the stock frame rate limit
   applies. Any host. ([how to use](adds-doc.md#120-hz-hdmi-output-apple-tv))
+- Streaming and PyroWave calibration choose packet size from the route to the PC.
+  A local PC can keep full-size packets when an unrelated VPN is active. A tunnel, cellular link,
+  or interface below 1492 MTU uses smaller packets. Based on
+  [DELOS-apple](https://github.com/DELOS-STREAM/DELOS-apple/commit/6a5ad22dd8)
+  and its [PPPoE fix](https://github.com/DELOS-STREAM/DELOS-apple/commit/d741465926).
 - **iPad audio jitter buffer** (automatic, iPad only; iPhone and Apple TV unchanged) — from
   [Aixile/moonlight-ios PR #1](https://github.com/alantian/moonlight-ios/pull/1): stops audio crackling when
   Wi-Fi delivers audio packets in bursts after gaps of ~100 ms. Playback starts after 20 ms of audio is buffered;
