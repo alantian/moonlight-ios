@@ -149,8 +149,6 @@ int wiredLinkMbps(NSString* host, unsigned short port)
     // Fall back to the default GameStream HTTPS port so wired-link detection still has an endpoint
     const unsigned short httpsPort = host.httpsPort ? host.httpsPort : 47984;
     auto cancelled = _cancelled;
-    // As the stream: 1392-byte packets, 1024 over a VPN (Connection.m).
-    const int packetSize = [Utils isActiveNetworkVPN] ? 1024 : 1392;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         BOOL saved = NO;
         NSString* message;
@@ -182,7 +180,9 @@ int wiredLinkMbps(NSString* host, unsigned short port)
             }
             const bool udpHandshake = [[[serverInfo getStringTag:@"PyroWaveUdpHandshakeVersion"] trim] isEqualToString:@"1"];
             const int hostLinkMbps = MAX(0, [[serverInfo getStringTag:@"PyroWaveHostLinkMbps"] intValue]);
-            const int localLinkMbps = wiredLinkMbps(hostAddress, httpsPort);
+            const HostRoute route = [Utils routeToHost:hostAddress];
+            const int packetSize = HostRoutePacketSize(route);
+            const int localLinkMbps = route == HostRouteRemote ? 0 : wiredLinkMbps(hostAddress, httpsPort);
             int capKbps = PyroWaveLink::maximumKbps;
             if (hostLinkMbps > 0) capKbps = std::min(capKbps, std::min(hostLinkMbps, 3000) * 1000);
             if (localLinkMbps > 0) capKbps = std::min(capKbps, std::min(localLinkMbps, 3000) * 1000);

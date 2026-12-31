@@ -782,17 +782,6 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     // need to check for that here.
     _streamConfig.encryptionFlags = ENCFLG_ALL;
     
-    if ([Utils isActiveNetworkVPN]) {
-        // Force remote streaming mode when a VPN is connected
-        _streamConfig.streamingRemotely = STREAM_CFG_REMOTE;
-        _streamConfig.packetSize = 1024;
-    }
-    else {
-        // Detect remote streaming automatically based on the IP address of the target
-        _streamConfig.streamingRemotely = STREAM_CFG_AUTO;
-        _streamConfig.packetSize = 1392;
-    }
-
     memcpy(_streamConfig.remoteInputAesKey, [config.riKey bytes], [config.riKey length]);
     memset(_streamConfig.remoteInputAesIv, 0, 16);
     int riKeyId = htonl(config.riKeyId);
@@ -831,6 +820,10 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 -(void) start
 {
     dispatch_async(connectionLifecycleQueue, ^{
+        HostRoute route = [Utils routeToHost:[NSString stringWithUTF8String:self->_hostString]];
+        self->_streamConfig.streamingRemotely = route == HostRouteRemote ? STREAM_CFG_REMOTE :
+                                               route == HostRouteLocal ? STREAM_CFG_LOCAL : STREAM_CFG_AUTO;
+        self->_streamConfig.packetSize = HostRoutePacketSize(route);
         if ((self->_streamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
             self->_streamConfig.streamingRemotely != STREAM_CFG_REMOTE) {
             self->_streamConfig.pyrowaveLinkMbps = PyroWaveEthernetLinkMbps(self->_hostString, self->_rtspSessionUrl);

@@ -10,11 +10,32 @@
 #import <XCTest/XCTest.h>
 
 #import "WakeOnLanManager.h"
+#include "../Limelight/Utility/HostRoute.h"
 
 @interface WakeAddressesTests : XCTestCase
 @end
 
 @implementation WakeAddressesTests
+
+- (void)testSelectedHostRoute {
+    const uint8_t host[] = {192, 168, 1, 35}, local[] = {192, 168, 1, 22}, mask[] = {255, 255, 255, 0};
+    const uint8_t other[] = {192, 168, 2, 35};
+    const uint8_t nat64[16] = {0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1};
+    const uint8_t v6Mask[16] = {255, 255, 255, 255, 255, 255, 255, 255};
+    const uint8_t v6Local[16] = {0x20, 1, 0x0d, 0xb8, 0, 0, 0, 1};
+    const uint8_t v6Host[16] = {0x20, 1, 0x0d, 0xb8, 0, 0, 0, 1, 1};
+    XCTAssertEqual(ClassifyHostRoute("en0", false, 1492, host, local, mask, 4), HostRouteLocal);
+    XCTAssertEqual(ClassifyHostRoute("en0", false, 1500, v6Host, v6Local, v6Mask, 16), HostRouteLocal);
+    XCTAssertEqual(ClassifyHostRoute("en0", false, 1500, nat64, v6Local, v6Mask, 16), HostRouteRemote);
+    XCTAssertEqual(ClassifyHostRoute("utun3", false, 1500, host, local, mask, 4), HostRouteRemote);
+    XCTAssertEqual(ClassifyHostRoute("en0", false, 1400, host, local, mask, 4), HostRouteRemote);
+    XCTAssertEqual(ClassifyHostRoute("en0", true, 1500, host, local, mask, 4), HostRouteRemote);
+    XCTAssertEqual(ClassifyHostRoute("pdp_ip0", false, 1500, host, local, mask, 4), HostRouteRemote);
+    XCTAssertEqual(ClassifyHostRoute("en0", false, 1500, other, local, mask, 4), HostRouteAuto);
+    XCTAssertEqual(ClassifyHostRoute(NULL, false, 0, host, NULL, NULL, 4), HostRouteUnknown);
+    XCTAssertEqual(HostRoutePacketSize(HostRouteRemote), 1024);
+    XCTAssertEqual(HostRoutePacketSize(HostRouteLocal), 1392);
+}
 
 - (void)testTypedMacsAreReadInEveryUsualFormOnce {
     NSArray* expected = @[@"00:11:22:33:44:55", @"0a:1b:2c:3d:4e:5f", @"aa:bb:cc:dd:ee:ff"];
